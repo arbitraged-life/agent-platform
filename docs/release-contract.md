@@ -67,7 +67,14 @@ consumer. No environment-specific configuration is shipped inside the bundle.
 
 Build and install share a 64 MiB size ceiling and 10,000-entry ceiling. Oversized builds fail before returning a release lock or replacing an existing artifact. Paths containing colons are rejected during installation for cross-platform extraction safety.
 
-Builds stream committed Git archive entries, enforce entry and expanded-byte bounds before reading each body, and terminate the archive producer on rejection. Published bundle files use mode 0644; executable entry permissions come from committed Git modes.
+Builds stream committed Git archive entries through a temporary bare repository
+that reads the source checkout's object database. This preserves committed
+`.gitattributes` rules such as `export-ignore` and commit-based `export-subst`.
+Local attributes, Git configuration, and branch or tag decorations are outside
+the archive view. Use commit-based substitutions such as `$Format:%H$` for
+portable release metadata. Builds enforce entry and expanded-byte bounds before
+reading each body and terminate the archive producer on rejection. Published
+bundle files use mode 0644; executable entry permissions come from committed Git modes.
 
 ## Independent installed-byte acceptance
 

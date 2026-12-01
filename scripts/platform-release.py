@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build reproducible release bundles and install digest-pinned local bundles."""
 import argparse
+from contextlib import contextmanager
 import ctypes
 import errno
 import hashlib
@@ -60,6 +61,40 @@ def register_path(value, spellings):
     return name
 
 
+@contextmanager
+def _committed_archive(root, commit):
+    """Apply committed export attributes in a private Git configuration."""
+    # qlty-ignore(bandit:B603): Resolved executable and literal argv.
+    objects = subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'rev-parse',
+                                       '--git-path', 'objects'])
+    object_dir = Path(root).absolute() / os.fsdecode(objects).removesuffix('\n')
+    archive_env = {key: value for key, value in os.environ.items()
+                   if not key.startswith('GIT_') or key == 'GIT_ALTERNATE_OBJECT_DIRECTORIES'}
+    archive_env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM='1')
+    with tempfile.TemporaryDirectory(prefix='platform-release-git-') as git_dir:
+        # qlty-ignore(bandit:B603): Initialize only the private, template-free repository.
+        subprocess.run([GIT_EXECUTABLE, 'init', '--bare', '--quiet', '--template=', git_dir],
+                       check=True, env=archive_env)
+        archive_env['GIT_OBJECT_DIRECTORY'] = str(object_dir)
+        # Source objects are read in place. Repository refs, configuration and
+        # info/attributes belong to the disposable view, not the source checkout.
+        command = [GIT_EXECUTABLE, '-C', str(root), '--git-dir', git_dir,
+                   '-c', 'core.attributesFile=' + os.devnull, '-c', 'tar.umask=0000',
+                   'archive', '--format=tar', commit]
+        # qlty-ignore(bandit:B603): Resolved Git executable with explicit archive arguments.
+        process = subprocess.Popen(command, env=archive_env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            with tarfile.open(fileobj=process.stdout, mode='r|') as source:
+                yield source
+            if process.wait(timeout=30) != 0:
+                raise RuntimeError('Git archive failed')
+        finally:
+            process.stdout.close()
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+
+
 def build(root, output):
     if GIT_EXECUTABLE is None:
         raise RuntimeError('git executable is required to build a release')
@@ -71,33 +106,23 @@ def build(root, output):
     files, modes = {}, {}
     spellings = {}
     register_path(MANIFEST_NAME, spellings)
-    # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
-    process = subprocess.Popen([GIT_EXECUTABLE, '-c', 'tar.umask=0000', '-C', str(root), 'archive', '--format=tar', commit], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     total = 0
     entries = 0
-    try:
-        with tarfile.open(fileobj=process.stdout, mode='r|') as source:
-            for member in source:
-                entries += 1
-                total += member.size
-                if entries > 10000 or total > MAX_RELEASE_BYTES:
-                    raise ValueError('Expanded release exceeds size limit')
-                if member.isdir():
-                    continue
-                if not member.isfile():
-                    raise ValueError(f'Unsupported release entry: {member.name}')
-                register_path(member.name, spellings)
-                if member.name == MANIFEST_NAME:
-                    raise ValueError('Reserved release manifest in source')
-                files[member.name] = source.extractfile(member).read()
-                modes[member.name] = 0o755 if member.mode & 0o111 else 0o644
-        if process.wait(timeout=30) != 0:
-            raise RuntimeError('Git archive failed')
-    finally:
-        process.stdout.close()
-        if process.poll() is None:
-            process.kill()
-        process.wait()
+    with _committed_archive(root, commit) as source:
+        for member in source:
+            entries += 1
+            total += member.size
+            if entries > 10000 or total > MAX_RELEASE_BYTES:
+                raise ValueError('Expanded release exceeds size limit')
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise ValueError(f'Unsupported release entry: {member.name}')
+            register_path(member.name, spellings)
+            if member.name == MANIFEST_NAME:
+                raise ValueError('Reserved release manifest in source')
+            files[member.name] = source.extractfile(member).read()
+            modes[member.name] = 0o755 if member.mode & 0o111 else 0o644
     manifest = {'schema_version': 1, 'commit': commit, 'files': {name: sha(data) for name, data in files.items()}}
     files[MANIFEST_NAME] = (json.dumps(manifest, sort_keys=True, indent=2) + '\n').encode()
     if len(files)>10000 or sum(map(len,files.values()))>MAX_RELEASE_BYTES:
