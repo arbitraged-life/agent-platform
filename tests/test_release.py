@@ -169,9 +169,11 @@ class ReleaseTests(unittest.TestCase):
 
     def test_cli_lock_requires_a_regular_file(self):
         null_device = Path(os.devnull)
-        with self.assertRaisesRegex(ValueError, 'Release lock must be a regular file'):
-            release.cli_bundle_and_lock(null_device.with_name('bundle.tar'), null_device,
-                                        release.sha(b''))
+        with patch.object(os, 'open', wraps=os.open) as open_fd:
+            with self.assertRaisesRegex(ValueError, 'Release lock must be a regular file'):
+                release.cli_bundle_and_lock(null_device.with_name('bundle.tar'), null_device,
+                                            release.sha(b''))
+        self.assertTrue(open_fd.call_args.args[1] & os.O_NONBLOCK)
 
     def test_cli_accepts_pinned_lock_under_a_parent_directory_alias(self):
         with tempfile.TemporaryDirectory() as tmp:
