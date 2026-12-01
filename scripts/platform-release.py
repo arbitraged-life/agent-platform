@@ -292,9 +292,16 @@ def cli_bundle_and_lock(bundle_arg, lock_arg, expected_lock_sha256):
         raise ValueError('Unsafe release argument path')
     if bundle_arg.parent.absolute() != lock_arg.parent.absolute():
         raise ValueError('Release bundle and lock must use the same explicit directory')
-    trusted_lock = lock_arg.resolve(strict=True)
-    trusted_dir = trusted_lock.parent
-    with trusted_lock.open('rb') as stream:
+    require_posix_installation()
+    trusted_dir = lock_arg.parent.resolve(strict=True)
+    trusted_lock = trusted_dir / lock_arg.name
+
+    def open_lock(path, flags):
+        return os.open(path, flags | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_NOCTTY)
+
+    with open(trusted_lock, 'rb', opener=open_lock) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError('Release lock must be a regular file')
         lock_bytes = stream.read(65537)
     if len(lock_bytes) > 65536 or sha(lock_bytes) != expected_lock_sha256:
         raise ValueError('Untrusted release lock: digest or size mismatch')
