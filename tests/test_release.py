@@ -85,6 +85,10 @@ class ReleaseTests(unittest.TestCase):
             (repository / 'internal.txt').write_text('Internal\n')
             (repository / 'version.txt').write_text('$Format:%H$\n')
             (repository / '.gitattributes').write_text('internal.txt export-ignore\nversion.txt export-subst\n')
+            component = repository / 'component'
+            component.mkdir()
+            (component / '.gitattributes').write_text('revision.txt export-subst\n')
+            (component / 'revision.txt').write_text('$Format:%H$\n')
             git('-C', repository, 'add', '.')
             git('-C', repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
                 '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Add release files')
@@ -102,6 +106,8 @@ class ReleaseTests(unittest.TestCase):
 
             local_rules = 'release.txt export-ignore\nversion.txt -export-subst\n'
             (repository / '.git/info/attributes').write_text(local_rules)
+            git('-C', repository, 'update-index', '--assume-unchanged', '.gitattributes')
+            (repository / '.gitattributes').write_text(local_rules)
             override = base / 'custom-attributes'
             override.write_text(local_rules)
             git('-C', shallow, 'config', 'core.attributesFile', str(override))
@@ -111,6 +117,11 @@ class ReleaseTests(unittest.TestCase):
                     lock = release.build(checkout, result)
                     self.assertEqual(lock['commit'], commit)
                     self.assertEqual(result.read_bytes(), expected.read_bytes())
+                    release.build(checkout / 'component', result)
+                    with tarfile.open(result) as archive:
+                        self.assertEqual(set(archive.getnames()),
+                                         {'.gitattributes', 'revision.txt', release.MANIFEST_NAME})
+                        self.assertEqual(archive.extractfile('revision.txt').read(), (commit + '\n').encode())
             self.assertEqual((repository / '.git/info/attributes').read_text(), local_rules)
             self.assertEqual(git('-C', shallow, 'config', 'core.attributesFile'), str(override))
 

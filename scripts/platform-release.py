@@ -61,12 +61,20 @@ def register_path(value, spellings):
     return name
 
 
+def _repository_path(root, *query):
+    """Resolve a Git path without stripping whitespace from its components."""
+    # qlty-ignore(bandit:B603): Resolved executable and literal argv.
+    data = subprocess.check_output([GIT_EXECUTABLE, 'rev-parse', *query], cwd=root)
+    value = os.fsdecode(data)
+    ending = '\r\n' if os.name == 'nt' and value.endswith('\r\n') else '\n'
+    return Path(root).absolute() / value.removesuffix(ending)
+
+
 @contextmanager
 def _committed_archive(root, commit):
     """Apply committed export attributes in a private Git configuration."""
-    # qlty-ignore(bandit:B603): Resolved executable and literal argv.
-    objects = subprocess.check_output([GIT_EXECUTABLE, 'rev-parse', '--git-path', 'objects'], cwd=root)
-    object_dir = Path(root).absolute() / os.fsdecode(objects).removesuffix('\n')
+    object_dir = _repository_path(root, '--git-path', 'objects')
+    work_tree = _repository_path(root, '--show-toplevel')
     archive_env = {key: value for key, value in os.environ.items()
                    if not key.startswith('GIT_') or key == 'GIT_ALTERNATE_OBJECT_DIRECTORIES'}
     archive_env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM='1')
@@ -77,6 +85,9 @@ def _committed_archive(root, commit):
         (Path(git_dir) / 'HEAD').write_text(commit + '\n', encoding='ascii')
         archive_env['GIT_DIR'] = git_dir
         archive_env['GIT_OBJECT_DIRECTORY'] = str(object_dir)
+        # Preserve git archive's subtree scope when --root names a subdirectory.
+        # Git reads archive attributes from HEAD unless --worktree-attributes is set.
+        archive_env['GIT_WORK_TREE'] = str(work_tree)
         # Source objects are read in place. Repository refs, configuration and
         # info/attributes belong to the disposable view, not the source checkout.
         command = [GIT_EXECUTABLE, '-c', 'core.attributesFile=' + os.devnull, '-c', 'tar.umask=0000',
