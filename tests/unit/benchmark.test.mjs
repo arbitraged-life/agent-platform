@@ -32,9 +32,10 @@ function tasksWithReferenceFix() {
   return taskIds().filter((id) => existsSync(join(TASKS_ROOT, id, "fixed", "lib.js")));
 }
 
-function runNode(args) {
+function runNode(args, { tempRoot } = {}) {
   try {
-    const output = execFileSync("node", args, { encoding: "utf8", timeout: 20000 });
+    const env = tempRoot ? { ...process.env, TMPDIR: tempRoot, TMP: tempRoot, TEMP: tempRoot } : process.env;
+    const output = execFileSync("node", args, { encoding: "utf8", timeout: 20000, env });
     return { code: 0, output };
   } catch (error) {
     return {
@@ -241,27 +242,36 @@ test("task IDs reject traversal even when a directory exists", () => {
   assert.match(result.output, /unknown task id/);
 });
 
-test("grading kills hanging candidates and cleans its temporary files", () => {
+function gradingTempRoot(t) {
+  const root = mkdtempSync(join(tmpdir(), 'bench-grader-temp-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("grading kills hanging candidates and cleans its temporary files", (t) => {
+  const tempRoot = gradingTempRoot(t);
   const dest = mkdtempSync(join(tmpdir(), 'bench-timeout-'));
-  const before = new Set(readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-')));
   try {
     writeFileSync(join(dest, 'lib.js'), 'while (true) {}');
-    const result = runNode([RUNNER, '--task', taskIds()[0], '--grade', dest]);
+    const result = runNode([RUNNER, '--task', taskIds()[0], '--grade', dest], { tempRoot });
     assert.notEqual(result.code, 0);
     assert.match(result.output, /timed out/);
-    const remaining = readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-') && !before.has(name));
-    assert.deepEqual(remaining, []);
+    assert.deepEqual(readdirSync(tempRoot), []);
   } finally { rmSync(dest, { recursive: true, force: true }); }
 });
 
-test("failed oracles clean their temporary files", () => {
-  const before = new Set(readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-')));
+test("failed oracles clean their temporary files", (t) => {
+  const tempRoot = gradingTempRoot(t);
   for (const id of taskIds().filter(name => /^(04|06|11)-/.test(name))) {
     const dest = mkdtempSync(join(tmpdir(), 'bench-cleanup-'));
-    try { setupTask(id, dest); assert.equal(gradeTask(id, dest).pass, false); }
-    finally { rmSync(dest, { recursive: true, force: true }); }
+    try {
+      setupTask(id, dest);
+      const result = runNode([RUNNER, '--task', id, '--grade', dest], { tempRoot });
+      assert.notEqual(result.code, 0);
+      assert.ok(result.output.includes(`FAIL ${id}:`), result.output);
+    } finally { rmSync(dest, { recursive: true, force: true }); }
   }
-  assert.deepEqual(readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-') && !before.has(name)), []);
+  assert.deepEqual(readdirSync(tempRoot), []);
 });
 
 test("relative grade paths resolve from the caller directory", () => {
