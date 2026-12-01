@@ -717,9 +717,11 @@ class ReleaseTests(unittest.TestCase):
                 with self.subTest(directory=directory.name, mode=mode):
                     original = stat.S_IMODE(directory.stat().st_mode)
                     directory.chmod(mode)
-                    with self.assertRaisesRegex(ValueError, 'Unsafe writable installed release directory'):
-                        release.verify_installation(bundle, lock, destination)
-                    directory.chmod(original)
+                    try:
+                        with self.assertRaisesRegex(ValueError, 'Unsafe writable installed release directory'):
+                            release.verify_installation(bundle, lock, destination)
+                    finally:
+                        directory.chmod(original)
             self.assertEqual(release.verify_installation(bundle, lock, destination)['status'],
                              'installed-bytes-verified')
 
