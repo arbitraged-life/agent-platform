@@ -557,6 +557,8 @@ def _finish_installed_directory(frame):
     _, directory_fd, parent_fd, name, initial, entries = frame
     if not _unchanged_inode(initial, os.fstat(directory_fd)):
         raise ValueError(READBACK_DIRECTORY_CHANGED)
+    if initial.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise ValueError('Unsafe writable installed release directory')
     if parent_fd is not None:
         current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
         if not _unchanged_inode(initial, current):
