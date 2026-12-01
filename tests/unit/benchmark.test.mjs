@@ -296,18 +296,22 @@ test("backoff oracle accepts an asynchronous bounded retry", () => {
 test("cancellation terminates descendants and cleans owned temporary state", async () => {
   const dest = mkdtempSync(join(tmpdir(), 'bench-cancel-'));
   let child;
+  let closed;
   let ready;
   try {
     const marker = join(dest, 'ready.json');
     writeFileSync(join(dest, 'lib.js'), `
       const child = require('node:child_process').spawn(process.execPath,
         ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
-      require('node:fs').writeFileSync(${JSON.stringify(marker)},
+      const fs = require('node:fs');
+      const marker = ${JSON.stringify(marker)};
+      fs.writeFileSync(marker + '.tmp',
         JSON.stringify({ pid: child.pid, temporary: require('node:os').tmpdir() }));
+      fs.renameSync(marker + '.tmp', marker);
       while (true) {}
     `);
     child = spawn(process.execPath, [RUNNER, '--task', taskIds()[0], '--grade', dest], { stdio: 'ignore' });
-    const closed = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal })));
+    closed = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal })));
     for (let i = 0; i < 200 && !existsSync(marker); i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(existsSync(marker), 'candidate must report readiness');
     ready = JSON.parse(readFileSync(marker, 'utf8'));
@@ -322,7 +326,8 @@ test("cancellation terminates descendants and cleans owned temporary state", asy
     }
     assert.equal(alive, false, 'descendant must not survive cancellation');
   } finally {
-    child?.kill('SIGKILL');
+    // Let the runner clean its process group if readiness checks fail early.
+    if (child?.kill('SIGTERM')) await closed;
     if (ready) { try { process.kill(ready.pid, 'SIGKILL'); } catch {} }
     rmSync(dest, { recursive: true, force: true });
   }
