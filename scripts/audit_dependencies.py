@@ -5,8 +5,10 @@ Dependency changes come from Renovate/approved PRs. This checker does not
 install, regenerate lockfiles, or mutate provider/account settings.
 """
 import json
+import os
 from pathlib import Path
-# qlty-ignore(bandit:B404): Fixed npm audit argv, no shell or package install.
+import shutil
+# qlty-ignore(bandit:B404): Read-only Git inventory and npm audit, no shell or package install.
 import subprocess
 import sys
 
@@ -18,7 +20,33 @@ LOCKFILES = (
 SEVERITIES = ("info", "low", "moderate", "high", "critical")
 
 
+def check_source_inventory(root):
+    # Exported snapshots have no index. Never discover a parent checkout's index.
+    if not os.path.lexists(root / ".git"):
+        return
+    git = shutil.which("git")
+    if not git:
+        raise RuntimeError("Git is required to verify the npm lockfile inventory")
+    try:
+        # qlty-ignore(bandit:B603): Fixed, read-only index query against this checkout.
+        entries = subprocess.check_output(
+            [git, "--git-dir=.git", "ls-files", "--stage", "--no-recurse-submodules", "-z", "--",
+             ":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json"],
+            cwd=root, stderr=subprocess.PIPE, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("Cannot verify npm lockfile inventory from the Git index") from exc
+    tracked = {os.fsdecode(entry.split(b"\t", 1)[1]) for entry in entries.split(b"\0")
+               if entry and not entry.startswith(b"160000 ")}
+    declared = set(LOCKFILES)
+    differences = [f"unlisted: {name!r}" for name in sorted(tracked - declared)]
+    differences.extend(f"not tracked: {name!r}" for name in sorted(declared - tracked))
+    if differences:
+        raise RuntimeError("Review LOCKFILES in scripts/audit_dependencies.py: " + ", ".join(differences))
+
+
 def audit_dependencies(root=ROOT, *, runner=subprocess.run):
+    check_source_inventory(root)
     reports = []
     for relative in LOCKFILES:
         lock = root / relative

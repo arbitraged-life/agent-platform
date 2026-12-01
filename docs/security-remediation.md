@@ -15,6 +15,9 @@ consumer owns deployment, credentials, approvals and merging policy.
    review. No duplicate updater or custom parser is needed.
 2. `scripts/audit_dependencies.py` requests registry advisories for **both**
    npm lockfiles, including development packages, without installing software.
+   In a source checkout the helper first compares its declared paths with tracked
+   `package-lock.json` and `npm-shrinkwrap.json` files. Review new paths before
+   adding them to `LOCKFILES`. Exports without a Git index use the declared paths.
    High/critical advisories, missing lockfiles, malformed responses, and
    unavailable registry evidence fail closed. `scripts/validate ci` and
    `scripts/validate security` invoke this check. The existing weekday Test

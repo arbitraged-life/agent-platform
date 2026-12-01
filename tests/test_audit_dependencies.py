@@ -3,10 +3,12 @@ from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 import json
 from pathlib import Path
-# qlty-ignore(bandit:B404): Mocked subprocess.CompletedProcess fixtures only.
+import shutil
+# qlty-ignore(bandit:B404): Local Git fixtures and mocked npm results only.
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/audit_dependencies.py'
 SPEC = spec_from_loader('audit_dependencies', SourceFileLoader('audit_dependencies', str(SCRIPT)))
@@ -15,6 +17,11 @@ SPEC.loader.exec_module(module)
 
 
 class AdvisoryTests(unittest.TestCase):
+    @staticmethod
+    def git(root, *args):
+        # qlty-ignore(bandit:B603): Local Git index fixture with fixed arguments, no shell.
+        subprocess.run([shutil.which('git'), *args], cwd=root, check=True, capture_output=True)
+
     def fixture(self, root):
         for name in module.LOCKFILES:
             lock = root / name
@@ -52,6 +59,60 @@ class AdvisoryTests(unittest.TestCase):
                 self.assertIn('--include=dev', command)
                 self.assertNotIn('--omit=dev', command)
                 self.assertEqual(arguments['timeout'], 120)
+
+    def test_git_inventory_rejects_new_or_untracked_declared_locks_before_npm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'source'
+            root.mkdir()
+            self.git(root, 'init', '--quiet', '--separate-git-dir', str(root.parent / 'metadata'))
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+            package = root / 'new package'
+            package.mkdir()
+            (package / 'package.json').write_text('{}')
+            for name in ('package-lock.json', 'npm-shrinkwrap.json'):
+                with self.subTest(name=name):
+                    lock = package / name
+                    lock.write_text('{}')
+                    self.git(root, 'add', 'new package')
+                    with self.assertRaisesRegex(RuntimeError, f'new package/{name}'):
+                        module.audit_dependencies(root, runner=runner)
+                    runner.assert_not_called()
+                    self.git(root, 'rm', '--cached', '--', f'new package/{name}')
+                    lock.unlink()
+            # An untracked lock and a submodule named like a lock are outside this inventory.
+            (package / 'package-lock.json').write_text('{}')
+            self.git(root, 'update-index', '--add', '--cacheinfo',
+                     '160000,' + '1' * 40 + ',vendor/package-lock.json')
+            self.assertEqual(len(module.audit_dependencies(root, runner=runner)), len(module.LOCKFILES))
+            runner.reset_mock()
+            self.git(root, 'rm', '--cached', '--', 'package-lock.json')
+            with self.assertRaisesRegex(RuntimeError, 'package-lock.json'):
+                module.audit_dependencies(root, runner=runner)
+            runner.assert_not_called()
+
+    def test_snapshot_in_another_repository_does_not_inherit_its_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            outer = Path(tmp)
+            self.git(outer, 'init', '--quiet')
+            (outer / 'npm-shrinkwrap.json').write_text('{}')
+            self.git(outer, 'add', 'npm-shrinkwrap.json')
+            root = outer / 'export'
+            self.fixture(root)
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+            reports = module.audit_dependencies(root, runner=runner)
+            self.assertEqual([r['lockfile'] for r in reports], list(module.LOCKFILES))
+
+    def test_unreadable_checkout_marker_fails_before_npm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            (root / '.git').write_text('gitdir: missing-metadata\n')
+            runner = Mock()
+            with self.assertRaisesRegex(RuntimeError, 'Git index'):
+                module.audit_dependencies(root, runner=runner)
+            runner.assert_not_called()
 
     def test_high_advisory_is_a_failure_not_a_warning(self):
         with tempfile.TemporaryDirectory() as tmp:
