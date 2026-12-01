@@ -18,8 +18,20 @@ try:
     import yaml
 except ImportError:
     raise SystemExit('Validation dependencies missing; run ./scripts/setup') from None
-if yaml.__version__ != '6.0.3':
-    raise SystemExit('Validation dependency version mismatch; run ./scripts/setup')
+
+
+def check_yaml_version(lock, installed_version):
+    requirements = [line.strip() for line in lock.read_text().splitlines()
+                    if re.match(r'^\s*PyYAML\b', line, re.IGNORECASE)]
+    pin = (re.fullmatch(r'PyYAML\s*==\s*([0-9][a-zA-Z0-9.+!-]*)\s*\\?', requirements[0],
+                        re.IGNORECASE) if len(requirements) == 1 else None)
+    if pin is None:
+        raise SystemExit(f'Expected one exact PyYAML pin in {lock.name}')
+    if installed_version != pin[1]:
+        raise SystemExit('Validation dependency version mismatch; run ./scripts/setup')
+
+
+check_yaml_version(ROOT / 'scripts/requirements-validation.txt', yaml.__version__)
 
 
 def has_discoverable_tests(directory):

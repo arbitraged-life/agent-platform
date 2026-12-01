@@ -64,6 +64,22 @@ def workflow_condition(expression: str, values: Mapping[str, str],
 
 
 class BoundaryTests(unittest.TestCase):
+    def test_yaml_version_follows_the_exact_lock_pin(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / 'requirements.txt'
+            for version in ('1.2.3', '1.2.4'):
+                with self.subTest(version=version):
+                    lock.write_text(f'PyYAML=={version} \\\n    --hash=sha256:abc\n')
+                    validation.check_yaml_version(lock, version)
+                    with self.assertRaisesRegex(SystemExit, 'version mismatch'):
+                        validation.check_yaml_version(lock, '1.0.0')
+            for content in ('', 'PyYAML>=1.2.3', 'PyYAML==1.2.*',
+                            'PyYAML==1.2.3\nPyYAML==1.2.4'):
+                with self.subTest(content=content):
+                    lock.write_text(content)
+                    with self.assertRaisesRegex(SystemExit, 'exact PyYAML pin'):
+                        validation.check_yaml_version(lock, '1.2.3')
+
     def test_optional_discovery_requires_importable_package_ancestors(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
