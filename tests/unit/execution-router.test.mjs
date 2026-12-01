@@ -699,12 +699,18 @@ test('exceptional supervision still kills a SIGTERM-ignoring descendant',async()
  }
 });
 
-test('Darwin denied group probes release a workspace only with identified zombie-only members',async(t)=>{
+test('Darwin denied group probes require evidence of a zombie-only or reaped group',async(t)=>{
  for(const scenario of [
   {name:'zombie-only detached group',states:'Z\nZ+\n',status:'returned'},
   {name:'live member',states:'Z\nS\n'},
   {name:'unrelated zombie',states:'Z\n',otherGroup:true},
-  {name:'empty inspection',states:''},
+  {name:'empty inspection with persistent denial',states:'',confirmation:'EPERM'},
+  {name:'group reaped before empty listing',states:'',confirmation:'ESRCH',status:'returned'},
+  {name:'group reaped while polling after SIGTERM',states:'',psExit:1,confirmation:'ESRCH',transition:'poll',status:'needs-review'},
+  {name:'no-match listing with accessible group',states:'',psExit:1,confirmation:'alive'},
+  {name:'no-match listing with unexpected probe error',states:'',psExit:1,confirmation:'EINVAL'},
+  {name:'inspection error with diagnostic',states:'',psExit:1,diagnostic:'ps failed'},
+  {name:'malformed member',states:'? ?'},
   {name:'unreadable inspection',states:'unreadable'},
   {name:'zombie transition while polling',states:'Z\n',transition:'poll',status:'needs-review'},
   {name:'zombie transition before SIGTERM',states:'Z\n',transition:'SIGTERM',status:'needs-review'},
@@ -714,12 +720,14 @@ test('Darwin denied group probes release a workspace only with identified zombie
  ])await t.test(scenario.name,async()=>{
   const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
   const script=`import assert from 'node:assert/strict';import cp from 'node:child_process';import {promisify} from 'node:util';import {syncBuiltinESMExports} from 'node:module';
-const realExec=promisify(cp.execFile),realKill=process.kill,{states,status,transition,otherGroup}=${JSON.stringify(scenario)};
-let groupPid,inspectionCount=0;
+const realExec=promisify(cp.execFile),realKill=process.kill,{states,status,transition,otherGroup,psExit,diagnostic,confirmation}=${JSON.stringify(scenario)};
+let groupPid,inspectionCount=0,deniedProbes=0,pendingConfirmation=false,confirmedGone=false,confirmations=0;
 cp.execFile=Object.assign((...args)=>realExec(...args),{[promisify.custom]:async(file,args,...rest)=>{
  if(file!=='/bin/ps')return realExec(file,args,...rest);
  assert.deepEqual(args,['-x','-g',String(groupPid),'-o','pgid=,state=']);
  inspectionCount++;
+ pendingConfirmation=Boolean(confirmation);
+ if(psExit)throw Object.assign(new Error('ps exited'),{code:psExit,stdout:'',stderr:diagnostic??'',signal:null,killed:false});
  if(states==='unreadable')throw new Error('process inspection unavailable');
  return {stdout:states.trim().split('\\n').filter(Boolean).map(state=>\`\${groupPid+(otherGroup?1:0)} \${state}\`).join('\\n'),stderr:''};
 }});
@@ -728,7 +736,18 @@ let dead=!transition;
 process.kill=(pid,signal)=>{
  if(pid>=0)return realKill(pid,signal);
  groupPid=-pid;
- if(signal===0){if(!dead)return true;throw Object.assign(new Error('group probe denied'),{code:'EPERM'});}
+ if(signal===0){
+  if(pendingConfirmation){
+   pendingConfirmation=false;confirmations++;
+   if(confirmation==='alive')return true;
+   confirmedGone=confirmation==='ESRCH';
+   throw Object.assign(new Error('confirmation probe'),{code:confirmation});
+  }
+  if(confirmedGone)throw Object.assign(new Error('group gone'),{code:'ESRCH'});
+  if(!dead)return true;
+  deniedProbes++;
+  throw Object.assign(new Error('group probe denied'),{code:'EPERM'});
+ }
  if(transition){
   if(signal===(transition==='poll'?'SIGTERM':transition)){
    dead=true;
@@ -745,9 +764,11 @@ if(status){const result=await runPrepared(policy,'router-test',approval);assert.
 else{await assert.rejects(()=>runPrepared(policy,'router-test',approval),{code:'EPERM'});const state=await inspect(policy,'router-test');assert.equal(state.status,'cleanup-uncertain');assert.equal(state.lock_retained,true);}
 assert.ok(inspectionCount>0,'denied probes must inspect the detached group');
 const next=await prepare(policy,${JSON.stringify(packet(f.workspace,{task_id:'next-task'}))}),nextApproval={...approval,approved_digest:next.approval_digest};
-dead=!transition;
+dead=!transition;confirmedGone=false;
 if(status)assert.equal((await runPrepared(policy,'next-task',nextApproval)).status,status);
 else await assert.rejects(()=>runPrepared(policy,'next-task',nextApproval),/Workspace already has a run/);
+assert.equal(deniedProbes,inspectionCount,'each initial denial must be inspected');
+assert.equal(confirmations,confirmation?inspectionCount:0,'only empty no-match inspections get one confirmation');
 console.log(JSON.stringify({inspectionCount,runStatus:(await inspect(policy,'router-test')).status,lockRetained:(await inspect(policy,'router-test')).lock_retained??false}));`;
   const {stdout}=await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
   const observed=JSON.parse(stdout.trim());
