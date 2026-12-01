@@ -277,6 +277,19 @@ def validate_lock(lock):
         raise ValueError('Invalid release artifact name')
 
 
+def _read_release_input(path, read_size, kind, *, follow_symlinks):
+    def open_input(path, flags):
+        flags |= os.O_NONBLOCK | os.O_NOCTTY
+        if not follow_symlinks:
+            flags |= os.O_NOFOLLOW
+        return os.open(path, flags)
+
+    with open(path, 'rb', opener=open_input) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError(f'Release {kind} must be a regular file')
+        return stream.read(read_size)
+
+
 def cli_bundle_and_lock(bundle_arg, lock_arg, expected_lock_sha256):
     """Verify a separately pinned lock digest before accepting CLI artifact bytes.
 
@@ -296,13 +309,7 @@ def cli_bundle_and_lock(bundle_arg, lock_arg, expected_lock_sha256):
     trusted_dir = lock_arg.parent.resolve(strict=True)
     trusted_lock = trusted_dir / lock_arg.name
 
-    def open_lock(path, flags):
-        return os.open(path, flags | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_NOCTTY)
-
-    with open(trusted_lock, 'rb', opener=open_lock) as stream:
-        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
-            raise ValueError('Release lock must be a regular file')
-        lock_bytes = stream.read(65537)
+    lock_bytes = _read_release_input(trusted_lock, 65537, 'lock', follow_symlinks=False)
     if len(lock_bytes) > 65536 or sha(lock_bytes) != expected_lock_sha256:
         raise ValueError('Untrusted release lock: digest or size mismatch')
     lock = json.loads(lock_bytes)
@@ -350,14 +357,14 @@ def require_posix_installation():
         raise RuntimeError('Release installation and permission verification require POSIX filesystems')
 
 
-def _read_pinned_bundle(bundle, lock):
+def _read_pinned_bundle(bundle, lock, *, follow_symlinks):
     validate_lock(lock)
     if bundle.name != lock['artifact']:
         raise ValueError('Release artifact filename mismatch')
     # A separate stat followed by read_bytes is vulnerable to concurrent
     # growth; a bounded read cannot allocate beyond the release size cap.
-    with bundle.open('rb') as stream:
-        data = stream.read(MAX_RELEASE_BYTES + 1)
+    data = _read_release_input(bundle, MAX_RELEASE_BYTES + 1, 'bundle',
+                               follow_symlinks=follow_symlinks)
     if len(data) > MAX_RELEASE_BYTES:
         raise ValueError('Release bundle exceeds size limit')
     if sha(data) != lock['sha256']:
@@ -418,7 +425,8 @@ def _cleanup_owned_stage(temporary_fd, temporary_name, directory_fd, staged_iden
     return None
 
 
-def install(bundle, lock, destination, *, destination_is_canonical=False, destination_fd=None, directory_mode=0o700):
+def install(bundle, lock, destination, *, destination_is_canonical=False, destination_fd=None,
+            directory_mode=0o700, follow_bundle_symlinks=True):
     """Install through trusted directory fds with atomic no-replace publication.
 
     CLI callers supply a prevalidated and pinned destination descriptor.
@@ -426,7 +434,7 @@ def install(bundle, lock, destination, *, destination_is_canonical=False, destin
     """
     require_posix_installation()
     _require_directory_mode(directory_mode)
-    data = _read_pinned_bundle(bundle, lock)
+    data = _read_pinned_bundle(bundle, lock, follow_symlinks=follow_bundle_symlinks)
     # Python callers may use macOS system aliases, e.g. /tmp -> /private/tmp.
     destination = Path(destination) if destination_is_canonical else Path(os.path.realpath(destination))
     directory_fd = (os.dup(destination_fd) if destination_fd is not None
@@ -663,7 +671,7 @@ def _expected_release_inventory(data, lock):
     return names, modes, file_sizes, manifest_bytes, declared
 
 
-def verify_installation(bundle, lock, destination, *, destination_fd=None):
+def verify_installation(bundle, lock, destination, *, destination_fd=None, follow_bundle_symlinks=True):
     """Check installed bytes against the caller-supplied lock and artifact.
 
     This cannot authenticate a Python caller's choice of lock: the caller must
@@ -671,7 +679,7 @@ def verify_installation(bundle, lock, destination, *, destination_fd=None):
     or runtime acceptance or that contents remain immutable after readback.
     """
     require_posix_installation()
-    data = _read_pinned_bundle(bundle, lock)
+    data = _read_pinned_bundle(bundle, lock, follow_symlinks=follow_bundle_symlinks)
     destination = (Path(destination) if destination_fd is not None
                    else Path(os.path.realpath(destination)))
     names, expected_modes, expected_sizes, manifest_bytes, declared = _expected_release_inventory(data, lock)
@@ -730,10 +738,11 @@ def main():
             if args.command == 'install':
                 print(install(pinned_bundle, pinned_lock, destination,
                               destination_is_canonical=True, destination_fd=fd,
-                              directory_mode=directory_mode))
+                              directory_mode=directory_mode, follow_bundle_symlinks=False))
             else:
                 print(json.dumps(verify_installation(
-                    pinned_bundle, pinned_lock, destination, destination_fd=fd), indent=2))
+                    pinned_bundle, pinned_lock, destination, destination_fd=fd,
+                    follow_bundle_symlinks=False), indent=2))
         finally:
             os.close(fd)
 

@@ -187,6 +187,28 @@ class ReleaseTests(unittest.TestCase):
                                                  release.sha(lock_file.read_bytes()))
             self.assertEqual(actual, (bundle.resolve(), lock))
 
+    def test_python_api_accepts_a_trusted_bundle_symlink(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle, lock = self.bundle(root)
+            actual = bundle.rename(root / 'original.tar')
+            bundle.symlink_to(actual)
+            destination = root / 'installed'
+            release.install(bundle, lock, destination)
+            self.assertEqual(release.verify_installation(bundle, lock, destination)['status'],
+                             'installed-bytes-verified')
+
+    def test_bundle_inputs_require_a_regular_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _, lock = self.bundle(root)
+            null_device = Path(os.devnull)
+            device_lock = {**lock, 'artifact': null_device.name}
+            for operation in (release.install, release.verify_installation):
+                with self.subTest(operation=operation.__name__):
+                    with self.assertRaisesRegex(ValueError, 'Release bundle must be a regular file'):
+                        operation(null_device, device_lock, root / 'installed')
+
     def test_cli_verify_accepts_lock_pinned_colocated_bundle_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -203,7 +225,11 @@ class ReleaseTests(unittest.TestCase):
                 with patch.object(sys, 'argv', argv), patch.object(sys, 'stdout', output):
                     release.main()
                 return json.loads(output.getvalue())
-            valid = verify(bundle, lock_path)
+            with patch.object(os, 'open', wraps=os.open) as open_fd:
+                valid = verify(bundle, lock_path)
+            bundle_flags, = [call.args[1] for call in open_fd.call_args_list
+                             if call.args[0] == str(bundle.resolve())]
+            self.assertTrue(bundle_flags & os.O_NOFOLLOW)
             self.assertEqual(valid['status'], 'installed-bytes-verified')
             with self.assertRaisesRegex(ValueError, 'digest or size mismatch'):
                 verify(bundle, lock_path, '0' * 64)
