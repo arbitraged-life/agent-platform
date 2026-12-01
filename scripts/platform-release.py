@@ -65,34 +65,33 @@ def register_path(value, spellings):
 def _committed_archive(root, commit):
     """Apply committed export attributes in a private Git configuration."""
     # qlty-ignore(bandit:B603): Resolved executable and literal argv.
-    objects = subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'rev-parse',
-                                       '--git-path', 'objects'])
+    objects = subprocess.check_output([GIT_EXECUTABLE, 'rev-parse', '--git-path', 'objects'], cwd=root)
     object_dir = Path(root).absolute() / os.fsdecode(objects).removesuffix('\n')
     archive_env = {key: value for key, value in os.environ.items()
                    if not key.startswith('GIT_') or key == 'GIT_ALTERNATE_OBJECT_DIRECTORIES'}
     archive_env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM='1')
     with tempfile.TemporaryDirectory(prefix='platform-release-git-') as git_dir:
         # qlty-ignore(bandit:B603): Initialize only the private, template-free repository.
-        subprocess.run([GIT_EXECUTABLE, 'init', '--bare', '--quiet', '--template=', git_dir],
-                       check=True, env=archive_env)
+        subprocess.run([GIT_EXECUTABLE, 'init', '--bare', '--quiet', '--template='],
+                       cwd=git_dir, check=True, env=archive_env)
+        (Path(git_dir) / 'HEAD').write_text(commit + '\n', encoding='ascii')
+        archive_env['GIT_DIR'] = git_dir
         archive_env['GIT_OBJECT_DIRECTORY'] = str(object_dir)
         # Source objects are read in place. Repository refs, configuration and
         # info/attributes belong to the disposable view, not the source checkout.
-        command = [GIT_EXECUTABLE, '-C', str(root), '--git-dir', git_dir,
-                   '-c', 'core.attributesFile=' + os.devnull, '-c', 'tar.umask=0000',
-                   'archive', '--format=tar', commit]
+        command = [GIT_EXECUTABLE, '-c', 'core.attributesFile=' + os.devnull, '-c', 'tar.umask=0000',
+                   'archive', '--format=tar', 'HEAD']
         # qlty-ignore(bandit:B603): Resolved Git executable with explicit archive arguments.
-        process = subprocess.Popen(command, env=archive_env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        process = subprocess.Popen(command, cwd=root, env=archive_env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
-            with tarfile.open(fileobj=process.stdout, mode='r|') as source:
+            with process.stdout, tarfile.open(fileobj=process.stdout, mode='r|') as source:
                 yield source
             if process.wait(timeout=30) != 0:
                 raise RuntimeError('Git archive failed')
         finally:
-            process.stdout.close()
             if process.poll() is None:
                 process.kill()
-            process.wait()
+                process.wait(timeout=30)
 
 
 def build(root, output):
@@ -103,6 +102,8 @@ def build(root, output):
         raise ValueError('Release build requires a clean working tree')
     # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
     commit = subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+    if not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('Release lock v1 requires a SHA-1 source commit')
     files, modes = {}, {}
     spellings = {}
     register_path(MANIFEST_NAME, spellings)
