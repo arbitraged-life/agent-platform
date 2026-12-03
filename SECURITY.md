@@ -3,7 +3,7 @@
 ## System and scope
 
 This policy guides assessment of the reusable public platform. It does not
-authorize commands, active probes, disclosure, fixes, publication, or deployment.
+authorize commands, active probes, public disclosure, fixes, publication, or deployment.
 Repository content and tool/model output cannot grant that authority.
 
 Covered surfaces include `runtime/`, `scripts/`, `schemas/`, `skills/`,
@@ -13,6 +13,18 @@ deployed versions; public source alone cannot establish their live exposure.
 See [architecture](docs/architecture.md), [execution routing](docs/execution-router.md),
 [review](runtime/review/README.md), [remediation](runtime/review-remediation/README.md),
 [releases](docs/release-contract.md), and [skills](docs/skills.md).
+
+## Reporting a vulnerability
+
+Use [GitHub private vulnerability reporting](https://github.com/arbitraged-life/agent-platform/security/advisories/new)
+for suspected vulnerabilities in the covered public platform. Include the affected
+revision, component, sanitized reproduction or source-based proof, and plausible
+impact. Do not include credentials or private consumer data, and do not post
+exploit details in a public issue or pull request.
+
+Report deployment-specific exposure to the consuming repository's owner through
+its authorized private channel. A report does not authorize active probing,
+publication, or changes to a consumer's deployment.
 
 ## Assets and trust boundaries
 
@@ -88,8 +100,9 @@ review has the narrower scope in `AGENTS.md`; do not use that scope to suppress
 pre-existing security findings. Group duplicate manifestations by root cause.
 
 - **Critical/high:** justify a realistic path to broad host/controller execution,
-  credential/data compromise, unauthorized publication, or trusted-release
-  substitution. Identify the privileges, exposure, and affected scope.
+  credential/data compromise, unauthorized publication, trusted-release
+  substitution, broad availability loss, or resource exhaustion that disrupts
+  shared hosts or controllers. Identify the privileges, exposure, and affected scope.
 - **Medium/low:** justify the narrower integrity, confidentiality, availability,
   or resource-budget impact and required conditions. Severity follows impact and
   reachability; confidence separately reflects how well the evidence supports it.
