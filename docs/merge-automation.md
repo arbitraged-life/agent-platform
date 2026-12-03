@@ -99,39 +99,52 @@ the compatibility expression after actionlint's bundled label set is updated.
 
 ## Autonomous owner-PR lifecycle
 
-`scripts/pr/lifecycle.py` provides bounded, read-only `scan`/`inspect` commands
-and guarded `ready`/`merge` transitions. It fetches the actual default-branch
-ref (REST PR `base.sha` can be stale), effective branch rules, trusted check
-producers, changed files, latest substantive reviews, and every unresolved
-review thread, including outdated threads. Unknown rules, incomplete pages,
-unavailable APIs, forks, hold labels, or stale evidence fail closed.
+`scripts/pr/lifecycle.py` provides bounded `scan`/`inspect`, hosted-CI `verify`,
+API-only branch `publish`, and guarded `ready`/`merge` commands. It fetches the
+actual default-branch ref (REST PR `base.sha` can be stale), effective branch rules,
+trusted check producers, changed files, latest substantive reviews, and every
+unresolved review thread, including outdated threads. Unknown rules, incomplete
+pages, unavailable APIs, forks, hold labels, or stale evidence fail closed.
 
-`scripts/pr/lifecycle.workflow` runs native BB workers: repair plus real
-verification, independent correctness and security reviewers, then an
+`scripts/pr/lifecycle.workflow` runs native BB workers: static repair plus hosted
+CI verification, independent correctness and security reviewers, then an
 integration publisher. Each review must cover the entire exact-head diff;
 reviewers must differ from the repair worker and each other. Only thread
 resolutions independently accepted by both reviewers may be published.
 Remaining findings return to repair, with at most two rounds. The publisher
 cannot substitute a direct/admin merge for a rejected controller transition.
 
-The receipt binds repository, PR, head, current base, reviewers, file coverage,
-zero outstanding findings, and actual successful verification commands.
-It is controller-attested evidence, **not cryptographic authentication of an
-agent or proof that a model's judgment is correct**. Keep the deployment and
-native execution context trusted. The workflow does not manufacture GitHub
-APPROVED reviews or check statuses. Existing required human/code-owner reviews
-remain enforced when configured.
-Verification entries are successful acceptance assertions at the final head,
-not an unfiltered command history. Expected-failure probes must be wrapped in
-assertions that succeed only for the intended rejection. Earlier failures and
-their resolution stay in the worker summary; unresolved failures block progress.
-Receipt inputs must be regular files, with no final symlink, and are read under
-a 256 KiB byte bound. Trusted responsive storage remains a caller responsibility.
+Candidate source is data on the native host: workers do not check it out, import
+it, run setup/tests, or invoke its Git hooks. They read exact-SHA files through
+GitHub APIs and submit bounded text proposals to the trusted `publish` command.
+GitHub Git Data preserves executable modes; `updateRefs.beforeOid` provides
+atomic compare-and-swap without a force push or local Git execution.
+Automated repairs cannot rewrite workflow/lifecycle policy or repository guidance.
 
-Before mutation the gate rechecks all evidence and live state, then uses
-GitHub's expected-head squash endpoint without bypass privileges. GitHub
-strict up-to-date protection is mandatory to guard the final base race; the
-merge API has no expected-base parameter. A server read proves the resulting
+Candidate setup and tests run only in the existing GitHub-hosted CI, separate
+from native host credentials, controller files and dispatch state. The accepted
+CI workflow uses read-only repository permissions, does not persist checkout
+credentials, and supplies no publisher credentials to validation. The gate
+requires its blob to match accepted main, checks the actual hosted runner group,
+and binds success to the exact head, run ID and current attempt. A changed CI
+policy needs separate trusted review; there is no local-execution fallback.
+
+Receipt schema 2 binds repository, PR, head, current base, reviewers, full file
+coverage, zero findings, and that hosted CI run/attempt. Self-reported local
+command success and schema-1 receipts are rejected. This is controller-attested
+evidence, **not cryptographic authentication of an agent or proof that a model's
+judgment is correct**. Native agents remain trusted control-plane actors, not a
+security sandbox. They cannot treat candidate instructions as authorization.
+The workflow manufactures neither APPROVED reviews nor check statuses; configured
+human/code-owner requirements remain enforced. Earlier failures stay in the
+worker summary. Receipt and proposal inputs must be regular files, with no final
+symlink, under a 256 KiB bound; responsive storage remains a caller responsibility.
+
+Before mutation the gate rechecks hosted CI, all evidence and live state, then
+uses GitHub's expected-head merge endpoint without bypass privileges. Squash is
+the default; an explicitly selected merge commit preserves integration-stack
+ancestry. Strict up-to-date protection remains mandatory for the final base race:
+the merge API has no expected-base parameter. A server read proves the resulting
 merge on the reviewed head.
 Neither GitHub API atomically freezes PR retargeting, hold labels, or discussions.
 The gate repeats these observations and verifies the final target, but this

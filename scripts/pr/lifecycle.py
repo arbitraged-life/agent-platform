@@ -30,6 +30,7 @@ HOLD_LABELS = {"sdlc:hold", "review-remediation:hold", "do-not-merge"}
 SHA = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?")
+CI_WORKFLOW = ".github/workflows/ci.yml"
 
 
 class Refusal(Exception):
@@ -442,6 +443,98 @@ def scan_prs(client, repository, author, limit=30):
     return {"repository": repository, "author": author, "pull_requests": selected}
 
 
+def scoped_revision(client, repository, number, author, head, base):
+    require(isinstance(head, str) and SHA.fullmatch(head) and isinstance(base, str) and SHA.fullmatch(base),
+            "expected head/base must be full SHAs")
+    state = inspect_pr(client, repository, number, author)
+    require(state["head"] == head and state["base"] == base, "candidate revision changed")
+    require(not (set(state["dispatch_blockers"]) - {"pending_checks"}), "candidate scope is not authorized")
+    return state
+
+
+def verified_ci(client, state):
+    """Read hosted verification; never load, import or execute candidate files."""
+    root = "repos/" + state["repository"]
+    blobs = [client.api(f"{root}/contents/{CI_WORKFLOW}?ref={sha}") for sha in (state["base"], state["head"])]
+    require(all(blob.get("type") == "file" and SHA.fullmatch(blob.get("sha", "")) for blob in blobs) and
+            blobs[0]["sha"] == blobs[1]["sha"],
+            "candidate CI policy differs from accepted main; trusted policy review is required")
+    runs = [run for run in pages(client, f"{root}/actions/runs?head_sha={state['head']}", "workflow_runs")
+            if run.get("path") == CI_WORKFLOW]
+    require(runs and all(type(run.get("id")) is int for run in runs), "hosted CI run is missing")
+    run = max(runs, key=lambda item: item["id"])
+    require(run["head_sha"] == state["head"] and run["event"] == "pull_request" and
+            run["head_repository"]["full_name"].casefold() == state["repository"].casefold(),
+            "CI run provenance does not match the candidate")
+    require(run["status"] == "completed" and run["conclusion"] == "success",
+            "hosted CI is pending or unsuccessful")
+    attempt = run["run_attempt"]
+    require(type(attempt) is int and attempt > 0, "CI attempt identity is missing")
+    jobs = pages(client, f"{root}/actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")
+    require(jobs and any(job.get("conclusion") == "success" for job in jobs), "CI execution proof is empty")
+    for job in jobs:
+        require(job["head_sha"] == state["head"] and job["status"] == "completed" and
+                job["conclusion"] in {"success", "skipped"}, "CI job did not complete successfully")
+        if job["conclusion"] != "skipped":
+            require(type(job["runner_group_id"]) is int and job["runner_group_id"] == 0 and
+                    job["runner_group_name"] == "GitHub Actions" and "self-hosted" not in job["labels"],
+                    "candidate validation must use GitHub-hosted runners")
+    current = client.api(f"{root}/actions/runs/{run['id']}")
+    require(current["head_sha"] == state["head"] and current["run_attempt"] == attempt and
+            current["status"] == "completed" and current["conclusion"] == "success",
+            "CI attempt changed during verification")
+    return {"run_id": run["id"], "run_attempt": attempt}
+
+
+def publish_changes(client, repository, number, author, head, base, proposal):
+    """Publish text through GitHub Git Data and compare-and-swap, without Git hooks."""
+    state = scoped_revision(client, repository, number, author, head, base)
+    require(state["head_ref"] != "main", "cannot publish to the protected default branch")
+    require(isinstance(proposal, dict) and set(proposal) == {"message", "changes"} and
+            nonblank(proposal["message"], 256) and "\n" not in proposal["message"],
+            "invalid proposed commit")
+    changes = proposal["changes"]
+    require(isinstance(changes, list) and 0 < len(changes) <= 100, "invalid proposed file count")
+    entries, paths = [], set()
+    for change in changes:
+        require(isinstance(change, dict) and set(change) == {"path", "content", "mode"}, "invalid proposed file")
+        path, content, mode = change["path"], change["content"], change["mode"]
+        require(nonblank(path, 4096) and "\\" not in path and not any(ord(c) < 32 for c in path) and
+                all(part not in {"", ".", "..", ".git"} for part in path.casefold().split("/")) and
+                path.casefold() not in paths, "invalid or duplicate proposed path")
+        require(path not in {".mergify.yml", "AGENTS.md", "SECURITY.md"} and
+                not path.startswith((".github/workflows/", ".github/actions/", "scripts/pr/")),
+                "automated repairs cannot rewrite workflow or lifecycle policy")
+        require(mode in {"100644", "100755"} and
+                (content is None or isinstance(content, str) and "\0" not in content), "unsupported proposed file")
+        paths.add(path.casefold())
+        entry = {"path": path, "mode": mode, "type": "blob"}
+        entry.update({"sha": None} if content is None else {"content": content})
+        entries.append(entry)
+    require(len(json.dumps(proposal, allow_nan=False).encode()) <= MAX_RECEIPT_BYTES, "proposed commit exceeds bound")
+    root = "repos/" + repository
+    repo = client.api(root)
+    parent = client.api(f"{root}/git/commits/{head}")
+    require(parent["sha"] == head and SHA.fullmatch(parent["tree"]["sha"]), "parent tree is not proven")
+    tree = client.api(f"{root}/git/trees", "POST", {"base_tree": parent["tree"]["sha"], "tree": entries})
+    require(SHA.fullmatch(tree["sha"]) and tree["sha"] != parent["tree"]["sha"], "proposed tree is unchanged or invalid")
+    commit = client.api(f"{root}/git/commits", "POST",
+                        {"message": proposal["message"], "tree": tree["sha"], "parents": [head]})
+    require(SHA.fullmatch(commit["sha"]), "server did not create a commit")
+    fresh = scoped_revision(client, repository, number, author, head, base)
+    require(fresh["head_ref"] == state["head_ref"], "source branch changed before publication")
+    client.graphql("""
+mutation Publish($input:UpdateRefsInput!) { updateRefs(input:$input) { clientMutationId } }
+""", {"input": {"repositoryId": repo["node_id"], "refUpdates": [{
+        "name": "refs/heads/" + fresh["head_ref"], "beforeOid": head,
+        "afterOid": commit["sha"], "force": False}]}})
+    after = client.api(f"{root}/pulls/{number}")
+    published = client.api(f"{root}/git/ref/heads/{quote(fresh['head_ref'], safe='')}")
+    require(published["object"]["sha"] == commit["sha"] and after["head"]["ref"] == fresh["head_ref"],
+            "published source ref is not confirmed")
+    return {"repository": repository, "number": number, "head": commit["sha"], "published": True}
+
+
 def read_evidence(path):
     require(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "safe receipt input is unsupported")
     try:
@@ -468,7 +561,7 @@ def validate_evidence(evidence, state, head, base):
     require(len(raw.encode()) <= MAX_RECEIPT_BYTES, "evidence receipt exceeds size bound")
     require(set(evidence) == {"schema_version", "repository", "number", "head", "base", "repair_thread_id", "reviews", "verification"},
             "unexpected or missing evidence fields")
-    require(type(evidence["schema_version"]) is int and evidence["schema_version"] == 1, "unsupported evidence schema")
+    require(type(evidence["schema_version"]) is int and evidence["schema_version"] == 2, "unsupported evidence schema")
     require(type(evidence["number"]) is int and evidence["number"] == state["number"] and
             evidence["repository"] == state["repository"], "evidence target mismatch")
     require(evidence["head"] == head == state["head"] and evidence["base"] == base == state["base"],
@@ -498,22 +591,21 @@ def validate_evidence(evidence, state, head, base):
         require(isinstance(review["findings"], list) and not review["findings"], "remaining review findings")
         require(nonblank(review["summary"]), "review summary is empty")
     verification = evidence["verification"]
-    require(isinstance(verification, list) and 1 <= len(verification) <= 100, "verification evidence is empty or excessive")
-    for entry in verification:
-        require(isinstance(entry, dict) and set(entry) == {"command", "exit_code", "summary"}, "invalid verification fields")
-        require(nonblank(entry["command"]) and nonblank(entry["summary"]) and
-                type(entry["exit_code"]) is int and entry["exit_code"] == 0,
-                "verification must report a successful real command")
+    require(isinstance(verification, dict) and set(verification) == {"run_id", "run_attempt"} and
+            all(type(value) is int and value > 0 for value in verification.values()),
+            "verification must identify a real hosted CI run and attempt")
 
 
-def transition(client, action, repository, number, author, head, base, evidence):
+def transition(client, action, repository, number, author, head, base, evidence, *, merge_method="squash"):
     require(action in {"ready", "merge"}, "invalid lifecycle action")
+    require(merge_method in {"squash", "merge"}, "unsupported merge method")
     require(isinstance(head, str) and SHA.fullmatch(head) and isinstance(base, str) and SHA.fullmatch(base),
             "expected head/base must be full SHAs")
     state = inspect_pr(client, repository, number, author)
     validate_evidence(evidence, state, head, base)
     require(state["eligible"], "; ".join(state["blockers"]))
     require(action != "merge" or not state["draft"], "draft PR cannot merge")
+    require(verified_ci(client, state) == evidence["verification"], "hosted CI evidence is stale")
     reread = client.api(f"repos/{repository}/pulls/{number}")
     require(reread["head"]["sha"] == head and
             client.api(f"repos/{repository}/git/ref/heads/main")["object"]["sha"] == base,
@@ -524,6 +616,7 @@ def transition(client, action, repository, number, author, head, base, evidence)
     validate_evidence(evidence, fresh, head, base)
     require(fresh["eligible"], "; ".join(fresh["blockers"]))
     require(action != "merge" or not fresh["draft"], "draft PR cannot merge")
+    require(verified_ci(client, fresh) == evidence["verification"], "hosted CI evidence changed")
     root = f"repos/{repository}/pulls/{number}"
     # Final authoritative read immediately before mutation. The merge endpoint
     # atomically rejects head races; GitHub remains the enforcer of branch rules.
@@ -545,7 +638,7 @@ def transition(client, action, repository, number, author, head, base, evidence)
             require(marked["id"] == before["node_id"] and marked["isDraft"] is False, "ready mutation not confirmed")
     else:
         require(before["draft"] is False, "draft state raced before merge")
-        response = client.api(root + "/merge", "PUT", {"sha": head, "merge_method": "squash"})
+        response = client.api(root + "/merge", "PUT", {"sha": head, "merge_method": merge_method})
         require(response.get("merged") is True, "GitHub refused merge")
     after = client.api(root)
     require(after["head"]["sha"] == head and after["base"]["ref"] == "main" and
@@ -570,7 +663,7 @@ def main(argv=None):
     try:
         parser = JsonParser(description=__doc__)
         commands = parser.add_subparsers(dest="action", required=True, parser_class=JsonParser)
-        for action in ("scan", "inspect", "ready", "merge"):
+        for action in ("scan", "inspect", "verify", "publish", "ready", "merge"):
             command = commands.add_parser(action)
             command.add_argument("--repo", required=True)
             command.add_argument("--author", required=True)
@@ -578,19 +671,32 @@ def main(argv=None):
                 command.add_argument("--limit", type=int, default=30)
             else:
                 command.add_argument("--number", type=int, required=True)
-            if action in {"ready", "merge"}:
+            if action in {"verify", "publish", "ready", "merge"}:
                 command.add_argument("--head", required=True)
                 command.add_argument("--base", required=True)
+            if action in {"ready", "merge"}:
                 command.add_argument("--evidence", required=True)
+            if action == "publish":
+                command.add_argument("--changes", required=True)
+            if action == "merge":
+                command.add_argument("--merge-method", choices=["squash", "merge"], default="squash")
         args = parser.parse_args(argv)
         client = GhClient()
         if args.action == "scan":
             result = scan_prs(client, args.repo, args.author, args.limit)
         elif args.action == "inspect":
             result = inspect_pr(client, args.repo, args.number, args.author)
+        elif args.action == "verify":
+            state = scoped_revision(client, args.repo, args.number, args.author, args.head, args.base)
+            result = {"repository": args.repo, "number": args.number, "head": args.head, "base": args.base,
+                      "verification": verified_ci(client, state)}
+        elif args.action == "publish":
+            result = publish_changes(client, args.repo, args.number, args.author, args.head, args.base,
+                                     read_evidence(args.changes))
         else:
             result = transition(client, args.action, args.repo, args.number, args.author,
-                                args.head, args.base, read_evidence(args.evidence))
+                                args.head, args.base, read_evidence(args.evidence),
+                                merge_method=getattr(args, "merge_method", "squash"))
         print(json.dumps(result, sort_keys=True, allow_nan=False))
         return 1 if result.get("eligible") is False else 0
     except (Refusal, KeyError, TypeError, ValueError, AttributeError) as error:

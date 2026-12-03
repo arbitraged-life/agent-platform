@@ -26,7 +26,7 @@ class GitHub:
     """Stateful API fixture: reads observe mutations and races, not canned gate answers."""
 
     def __init__(self):
-        self.repository = {"full_name": REPO, "default_branch": "main"}
+        self.repository = {"full_name": REPO, "default_branch": "main", "node_id": "REPO_node"}
         self.base_sha = BASE
         self.pr = {"number": 7, "node_id": "PR_node", "title": "fix: safe lifecycle",
                    "html_url": "https://github.com/example/project/pull/7",
@@ -58,6 +58,19 @@ class GitHub:
         self.proof_bad = False
         self.on_read = None
         self.merge_race = False
+        self.workflow_blobs = {BASE: "c" * 40, HEAD: "c" * 40}
+        self.ci = {"id": 42, "run_attempt": 1, "head_sha": HEAD, "event": "pull_request",
+                   "head_repository": {"full_name": REPO}, "path": lifecycle.CI_WORKFLOW,
+                   "status": "completed", "conclusion": "success"}
+        self.ci_runs = [self.ci]
+        self.ci_jobs = [{"name": "validate", "head_sha": HEAD, "status": "completed",
+                         "conclusion": "success", "runner_group_id": 0,
+                         "runner_group_name": "GitHub Actions", "labels": ["ubuntu-24.04"]}]
+        self.ci_race = False
+        self.ref_race = False
+        self.published_entries = None
+        self.published_head = None
+        self.stale_published_pr = False
 
     def api(self, path, method="GET", fields=None):
         self.calls.append((method, path, fields))
@@ -93,6 +106,26 @@ class GitHub:
             return copy.deepcopy(self.statuses)
         if path.startswith(root + "/compare/"):
             return copy.deepcopy(self.compare)
+        if path == root + "/git/ref/heads/repair":
+            return {"object": {"sha": self.published_head or self.pr["head"]["sha"]}}
+        if path.startswith(root + "/contents/" + lifecycle.CI_WORKFLOW + "?ref="):
+            return {"type": "file", "sha": self.workflow_blobs[path.rsplit("=", 1)[1]]}
+        if path.startswith(root + "/actions/runs?"):
+            return {"workflow_runs": copy.deepcopy(self.ci_runs)}
+        if path.startswith(root + "/actions/runs/42/attempts/"):
+            return {"jobs": copy.deepcopy(self.ci_jobs)}
+        if path == root + "/actions/runs/42":
+            if self.ci_race:
+                self.ci["run_attempt"] += 1
+            return copy.deepcopy(self.ci)
+        if path == root + "/git/commits/" + HEAD:
+            return {"sha": HEAD, "tree": {"sha": "d" * 40}}
+        if path == root + "/git/trees" and method == "POST":
+            self.published_entries = copy.deepcopy(fields["tree"])
+            return {"sha": "e" * 40}
+        if path == root + "/git/commits" and method == "POST":
+            self.asserted_parent = fields["parents"]
+            return {"sha": "f" * 40}
         if path == root + "/pulls/7/merge" and method == "PUT":
             if self.merge_race:
                 self.pr["head"]["sha"] = "f" * 40
@@ -107,6 +140,16 @@ class GitHub:
 
     def graphql(self, query, variables):
         self.calls.append(("GRAPHQL", query, variables))
+        if "updateRefs" in query:
+            update = variables["input"]["refUpdates"][0]
+            if self.ref_race:
+                self.pr["head"]["sha"] = "0" * 40
+            if update["beforeOid"] != self.pr["head"]["sha"] or update["force"] is not False:
+                raise lifecycle.Refusal("GitHub beforeOid mismatch")
+            self.published_head = update["afterOid"]
+            if not self.stale_published_pr:
+                self.pr["head"]["sha"] = update["afterOid"]
+            return {"updateRefs": {"clientMutationId": None}}
         if "mutation" in query:
             self.pr["draft"] = False
             return {"markPullRequestReadyForReview": {"pullRequest": {"id": "PR_node", "isDraft": False}}}
@@ -119,14 +162,13 @@ class GitHub:
 
 
 def receipt():
-    return {"schema_version": 1, "repository": REPO, "number": 7, "head": HEAD,
+    return {"schema_version": 2, "repository": REPO, "number": 7, "head": HEAD,
             "base": BASE, "repair_thread_id": "repair",
             "reviews": [{"kind": kind, "reviewer_thread_id": kind, "complete": True,
                          "reviewed_files": ["src/a.py", "tests/test_a.py"], "findings": [],
                          "summary": "Reviewed the entire diff and invariants."}
                         for kind in ("correctness", "security")],
-            "verification": [{"command": "python -m unittest", "exit_code": 0,
-                              "summary": "All behavioral tests passed."}]}
+            "verification": {"run_id": 42, "run_attempt": 1}}
 
 
 class LifecycleTests(unittest.TestCase):
@@ -264,9 +306,11 @@ class LifecycleTests(unittest.TestCase):
             lambda e: e["reviews"][0].update(kind="security"),
             lambda e: e["reviews"][0].update(summary=" "),
             lambda e: e.update(verification=[]),
-            lambda e: e["verification"][0].update(exit_code=False),
-            lambda e: e["verification"][0].update(exit_code=1),
-            lambda e: e["verification"][0].update(command=""),
+            lambda e: e["verification"].update(run_id=True),
+            lambda e: e["verification"].update(run_attempt=0),
+            lambda e: e["verification"].update(run_id=43),
+            lambda e: e.update(schema_version=1, verification=[
+                {"command": "candidate/setup", "exit_code": 0, "summary": "self-reported host pass"}]),
         ]
         for mutation in mutations:
             github = GitHub()
@@ -367,6 +411,84 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaises(lifecycle.Refusal):
             self.transition(github)
         self.assertFalse(github.pr["merged"])
+
+    def test_hosted_ci_provenance_and_policy_are_required_even_with_green_checks(self):
+        mutations = [
+            lambda g: g.ci_runs.clear(),
+            lambda g: g.ci.update(path=".github/workflows/untrusted.yml"),
+            lambda g: g.ci.update(event="workflow_dispatch"),
+            lambda g: g.ci.update(head_sha="0" * 40),
+            lambda g: g.ci["head_repository"].update(full_name="fork/project"),
+            lambda g: g.ci.update(status="in_progress", conclusion=None),
+            lambda g: g.ci.update(conclusion="failure"),
+            lambda g: g.ci.update(run_attempt=2),
+            lambda g: g.workflow_blobs.update({HEAD: "d" * 40}),
+            lambda g: g.ci_jobs.clear(),
+            lambda g: g.ci_jobs[0].update(conclusion="skipped"),
+            lambda g: g.ci_jobs[0].update(conclusion="failure"),
+            lambda g: g.ci_jobs[0].update(runner_group_id=1),
+            lambda g: g.ci_jobs[0].update(labels=["self-hosted"]),
+            lambda g: setattr(g, "ci_race", True),
+        ]
+        for mutation in mutations:
+            github = GitHub()
+            mutation(github)
+            with self.subTest(mutation=mutation), self.assertRaises(lifecycle.Refusal):
+                self.transition(github)
+            self.assertIsNone(github.merge_expected)
+
+    def test_newer_failed_ci_run_cannot_reuse_an_older_success(self):
+        github = GitHub()
+        github.ci_runs.append(dict(github.ci, id=43, conclusion="failure"))
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+        self.assertIsNone(github.merge_expected)
+
+    def test_merge_commit_preserves_a_reviewed_integration_stack(self):
+        github = GitHub()
+        result = lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                                      receipt(), merge_method="merge")
+        self.assertTrue(result["merged"])
+        self.assertEqual(github.merge_expected, {"sha": HEAD, "merge_method": "merge"})
+
+    def test_api_publication_treats_candidate_code_as_data_and_preserves_mode(self):
+        github = GitHub()
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "must-not-exist"
+            source = f"from pathlib import Path\nPath({str(marker)!r}).write_text('executed')\n"
+            proposal = {"message": "fix: candidate", "changes": [
+                {"path": "scripts/candidate.py", "content": source, "mode": "100755"}]}
+            result = lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+            self.assertEqual(result["head"], "f" * 40)
+            self.assertFalse(marker.exists())
+            self.assertEqual(github.published_entries, [
+                {"path": "scripts/candidate.py", "content": source, "mode": "100755", "type": "blob"}])
+            self.assertEqual(github.asserted_parent, [HEAD])
+
+    def test_publication_uses_authoritative_ref_when_pr_head_cache_lags(self):
+        github = GitHub()
+        github.stale_published_pr = True
+        proposal = {"message": "fix: candidate", "changes": [
+            {"path": "src/a.py", "content": "updated = True\n", "mode": "100644"}]}
+        result = lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+        self.assertEqual(result["head"], github.published_head)
+        self.assertEqual(github.pr["head"]["sha"], HEAD)
+
+    def test_publication_refuses_changed_heads_paths_and_governance(self):
+        for path in ("../escape", "/absolute", ".git/config", ".github/workflows/ci.yml",
+                     "scripts/pr/lifecycle.py", ".mergify.yml"):
+            github = GitHub()
+            proposal = {"message": "fix: candidate", "changes": [
+                {"path": path, "content": "data", "mode": "100644"}]}
+            with self.subTest(path=path), self.assertRaises(lifecycle.Refusal):
+                lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+            self.assertIsNone(github.published_entries)
+        github = GitHub()
+        github.ref_race = True
+        proposal["changes"][0]["path"] = "src/safe.py"
+        with self.assertRaisesRegex(lifecycle.Refusal, "beforeOid"):
+            lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+        self.assertEqual(github.pr["head"]["sha"], "0" * 40)
 
     def test_pagination_exhaustion_and_unpinned_checks_refuse(self):
         github = GitHub()
