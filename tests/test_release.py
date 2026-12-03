@@ -5,7 +5,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch, Mock
+from unittest.mock import patch
 import os
 # qlty-ignore(bandit:B404): Required CLI execution uses argv arrays without a shell.
 import subprocess
@@ -69,12 +69,164 @@ class ReleaseTests(unittest.TestCase):
                 release.build(root, previous)
             self.assertEqual(previous.read_bytes(), b'previous verified artifact')
 
+    @unittest.skipUnless(GIT_EXECUTABLE, "Git is required only for release building")
+    def test_release_uses_committed_export_attributes_across_checkouts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            repository, shallow, linked = (base / name for name in ('source', 'shallow', 'linked'))
+
+            def git(*args):
+                # qlty-ignore(bandit:B603): Resolved Git executable operates on temporary fixtures.
+                return subprocess.check_output([GIT_EXECUTABLE, *args], text=True).strip()
+
+            git('init', '-q', repository)
+            git('-C', repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'Initial commit')
+            (repository / 'release.txt').write_text('Exported\n')
+            (repository / 'internal.txt').write_text('Internal\n')
+            (repository / 'version.txt').write_text('$Format:%H$\n')
+            (repository / '.gitattributes').write_text('internal.txt export-ignore\nversion.txt export-subst\n')
+            component = repository / 'component'
+            component.mkdir()
+            (component / '.gitattributes').write_text('revision.txt export-subst\n')
+            (component / 'revision.txt').write_text('$Format:%H$\n')
+            git('-C', repository, 'add', '.')
+            git('-C', repository, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Add release files')
+            commit = git('-C', repository, 'rev-parse', 'HEAD')
+            git('clone', '--quiet', '--depth=1', repository.as_uri(), shallow)
+            git('-C', repository, 'worktree', 'add', '--quiet', '--detach', linked)
+            self.assertEqual(git('-C', shallow, 'rev-parse', '--is-shallow-repository'), 'true')
+
+            expected = base / 'expected.tar'
+            release.build(repository, expected)
+            with tarfile.open(expected) as archive:
+                self.assertIn('release.txt', archive.getnames())
+                self.assertNotIn('internal.txt', archive.getnames())
+                self.assertEqual(archive.extractfile('version.txt').read(), (commit + '\n').encode())
+
+            local_rules = 'release.txt export-ignore\nversion.txt -export-subst\n'
+            (repository / '.git/info/attributes').write_text(local_rules)
+            git('-C', repository, 'update-index', '--assume-unchanged', '.gitattributes')
+            (repository / '.gitattributes').write_text(local_rules)
+            override = base / 'custom-attributes'
+            override.write_text(local_rules)
+            git('-C', shallow, 'config', 'core.attributesFile', str(override))
+            for checkout in (repository, linked, shallow):
+                with self.subTest(checkout=checkout.name):
+                    result = base / (checkout.name + '.tar')
+                    lock = release.build(checkout, result)
+                    self.assertEqual(lock['commit'], commit)
+                    self.assertEqual(result.read_bytes(), expected.read_bytes())
+                    release.build(checkout / 'component', result)
+                    with tarfile.open(result) as archive:
+                        self.assertEqual(set(archive.getnames()),
+                                         {'.gitattributes', 'revision.txt', release.MANIFEST_NAME})
+                        self.assertEqual(archive.extractfile('revision.txt').read(), (commit + '\n').encode())
+            self.assertEqual((repository / '.git/info/attributes').read_text(), local_rules)
+            self.assertEqual(git('-C', shallow, 'config', 'core.attributesFile'), str(override))
+
+    @unittest.skipUnless(GIT_EXECUTABLE, "Git is required only for release building")
+    def test_missing_committed_attributes_fail_without_replacing_artifact(self):
+        for scope in ('.', 'component/deeper'):
+            with self.subTest(scope=scope), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                repository = base / 'source'
+
+                def git(*args):
+                    # qlty-ignore(bandit:B603): Resolved Git executable operates on temporary fixtures.
+                    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                    return subprocess.check_output([GIT_EXECUTABLE, '-C', repository, *args], text=True).strip()
+
+                repository.mkdir()
+                git('init', '-q')
+                component = repository / 'component'
+                (component / 'deeper').mkdir(parents=True)
+                (repository / '.gitattributes').write_text('**/.gitattributes export-ignore\n')
+                attribute_file = component / '.gitattributes'
+                attribute_file.write_text('**/internal.txt export-ignore\n**/version.txt export-subst\n')
+                (component / 'deeper/internal.txt').write_text('Internal\n')
+                (component / 'deeper/version.txt').write_text('$Format:%H$\n')
+                git('add', '.')
+                git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Committed export rules')
+                commit = git('rev-parse', 'HEAD')
+                expected = base / 'full.tar'
+                release.build(repository / scope, expected)
+                prefix = 'component/deeper/' if scope == '.' else ''
+                with tarfile.open(expected) as archive:
+                    self.assertNotIn(prefix + 'internal.txt', archive.getnames())
+                    self.assertEqual(archive.extractfile(prefix + 'version.txt').read(), (commit + '\n').encode())
+
+                oid = git('rev-parse', 'HEAD:component/.gitattributes')
+                git('update-index', '--skip-worktree', 'component/.gitattributes')
+                attribute_file.unlink()
+                # A deterministic incomplete store: all export data remains local,
+                # but the ignored attribute blob cannot be read or fetched.
+                missing_object = repository / '.git/objects' / oid[:2] / oid[2:]
+                saved_object = missing_object.read_bytes()
+                missing_object.unlink()
+                self.assertEqual(git('status', '--porcelain'), '')
+                self.assertIn('?' + oid, git('rev-list', '--objects', '--missing=print', 'HEAD'))
+                previous = base / 'previous.tar'
+                previous.write_bytes(b'previous verified artifact')
+                with self.assertRaisesRegex(RuntimeError, 'Committed archive attributes'):
+                    release.build(repository / scope, previous)
+                self.assertEqual(previous.read_bytes(), b'previous verified artifact')
+                self.assertFalse(missing_object.exists())
+                missing_object.write_bytes(saved_object)
+                release.build(repository / scope, previous)
+                self.assertEqual(previous.read_bytes(), expected.read_bytes())
+                tree_oid = git('rev-parse', 'HEAD:component/deeper')
+                (repository / '.git/objects' / tree_oid[:2] / tree_oid[2:]).unlink()
+                # Exercise the isolated view directly: a source status query may
+                # independently reject an unreadable committed tree first.
+                with self.assertRaisesRegex(RuntimeError, 'Committed archive attributes or trees'):
+                    with release._committed_archive(repository / scope, commit):
+                        self.fail('An unavailable selected tree must reject the archive')
+
+    @unittest.skipUnless(GIT_EXECUTABLE, "Git is required only for release building")
+    def test_release_reads_relative_chained_alternate_object_stores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            backing, intermediate, shared = (base / name for name in ('backing', 'intermediate', 'shared'))
+
+            def git(*args):
+                # qlty-ignore(bandit:B603): Resolved Git executable operates on temporary fixtures.
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                return subprocess.check_output([GIT_EXECUTABLE, *args], text=True).strip()
+
+            git('init', '-q', backing)
+            (backing / '.gitattributes').write_text('internal.txt export-ignore\nversion.txt export-subst\n')
+            (backing / 'internal.txt').write_text('Internal\n')
+            (backing / 'version.txt').write_text('$Format:%H$\n')
+            git('-C', backing, 'add', '.')
+            git('-C', backing, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Backing objects')
+            git('clone', '--quiet', '--shared', backing, intermediate)
+            git('clone', '--quiet', '--shared', intermediate, shared)
+            for checkout, alternate in ((intermediate, backing), (shared, intermediate)):
+                objects = checkout / '.git/objects'
+                relative = os.path.relpath(alternate / '.git/objects', objects)
+                (objects / 'info/alternates').write_text(relative + '\n')
+                self.assertEqual((objects / 'info/alternates').read_text(), relative + '\n')
+                self.assertEqual(list(objects.glob('[0-9a-f][0-9a-f]/*')), [])
+                self.assertEqual(list((objects / 'pack').glob('*.pack')), [])
+            expected = base / 'expected.tar'
+            release.build(backing, expected)
+            for checkout in (intermediate, shared):
+                with self.subTest(checkout=checkout.name):
+                    result = base / (checkout.name + '.tar')
+                    release.build(checkout, result)
+                    self.assertEqual(result.read_bytes(), expected.read_bytes())
+
     def test_oversized_header_rejected_before_waiting_for_archive_body(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             git = root / 'git-fixture'
-            git.write_text(f"#!{sys.executable}\n" + "import sys, tarfile, time\n"
-                           "if 'status' in sys.argv: sys.exit(0)\n"
+            git.write_text(f"#!{sys.executable}\n" + "import os, sys, tarfile, time\n"
+                           "if any(arg in sys.argv for arg in ('status', 'init', 'ls-tree')): sys.exit(0)\n"
+                           "if '--show-toplevel' in sys.argv: print(os.getcwd()); sys.exit(0)\n"
                            "if 'rev-parse' in sys.argv: print('a' * 40); sys.exit(0)\n"
                            "header = tarfile.TarInfo('huge.bin'); header.size = 100 * 1024 * 1024\n"
                            "sys.stdout.buffer.write(header.tobuf() + bytes(10240)); sys.stdout.buffer.flush()\n"
@@ -90,8 +242,9 @@ class ReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             git = root / 'git-fixture'
-            git.write_text(f"#!{sys.executable}\n" + "import sys, tarfile\n"
-                           "if 'status' in sys.argv: sys.exit(0)\n"
+            git.write_text(f"#!{sys.executable}\n" + "import os, sys, tarfile\n"
+                           "if any(arg in sys.argv for arg in ('status', 'init', 'ls-tree')): sys.exit(0)\n"
+                           "if '--show-toplevel' in sys.argv: print(os.getcwd()); sys.exit(0)\n"
                            "if 'rev-parse' in sys.argv: print('a' * 40); sys.exit(0)\n"
                            "with tarfile.open(fileobj=sys.stdout.buffer, mode='w|') as archive:\n"
                            " directory=tarfile.TarInfo('src'); directory.type=tarfile.DIRTYPE; archive.addfile(directory)\n"
@@ -123,10 +276,8 @@ class ReleaseTests(unittest.TestCase):
                 with tarfile.open(fileobj=payload, mode='w') as archive:
                     for name in names:
                         archive.addfile(tarfile.TarInfo(name))
-                process = Mock(stdout=io.BytesIO(payload.getvalue()))
-                process.wait.return_value = 0
-                process.poll.return_value = 0
-                with patch.object(release, 'GIT_EXECUTABLE', '/mock/git'), patch.object(release.subprocess, 'check_output', side_effect=['', 'a' * 40]), patch.object(release.subprocess, 'Popen', return_value=process):
+                source = tarfile.open(fileobj=io.BytesIO(payload.getvalue()))
+                with patch.object(release, 'GIT_EXECUTABLE', '/mock/git'), patch.object(release.subprocess, 'check_output', side_effect=['', 'a' * 40]), patch.object(release, '_committed_archive', return_value=source):
                     with self.assertRaisesRegex(ValueError, 'path alias'):
                         release.build(Path(tmp), Path(tmp) / 'release.tar')
                 self.assertFalse((Path(tmp) / 'release.tar').exists())
