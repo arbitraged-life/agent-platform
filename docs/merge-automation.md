@@ -160,6 +160,15 @@ in this public repository. Use native `auto` permission review, not `full`;
 discover and validate the actual provider/model/reasoning tuple before launch.
 No alternate API-key provider or billing fallback is selected by these scripts.
 
+GitHub operations use the execution host's preconfigured `gh` authentication for
+`github.com`, including branch updates, discussion publication, and the trusted
+merge gate. Verify that authority can write the selected repository and its
+workflow files before enabling unattended operation. Connected-app GitHub tools
+may use a different installation identity; they are not this workflow's executor.
+Workers neither switch identities nor read/copy tokens after an authorization
+failure. Fix the consuming host's authorized configuration rather than weakening
+repository protections or silently selecting another credential.
+
 Copy the committed controller, trigger, and workflow into a private deployment
 directory. The JSON configuration requires `repository`, `author`, `project`,
 `provider`, `model`, `reasoning`, `permission_mode` (`auto`), `state_dir`,
