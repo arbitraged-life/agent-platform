@@ -16,6 +16,10 @@ a lock and bundle chosen together by an untrusted agent are not an authenticated
 release. An independently reviewed consuming repository or an approved release
 manifest must supply that digest. Canonicalized parent-path aliases (including
 system `/tmp` symlinks) are accepted only after the lock content pin matches.
+Lock inputs must be regular files of at most 64 KiB. `O_NONBLOCK` avoids waiting
+for FIFO writers; it does not impose a wall-clock deadline on regular-file or
+filesystem I/O. Consumers must stage artifacts on trusted, responsive storage;
+the byte limit is not an availability guarantee against stalled storage.
 
 ```sh
 # EXPECTED_LOCK_SHA256 must be copied from independently reviewed and pinned
