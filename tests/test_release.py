@@ -198,6 +198,27 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(release.verify_installation(bundle, lock, destination)['status'],
                              'installed-bytes-verified')
 
+    def test_cli_rejects_a_bundle_symlink_after_valid_readback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle, lock = self.bundle(root)
+            destination = root / 'installed'
+            release.install(bundle, lock, destination)
+            lock_path = root / 'release.lock.json'
+            lock_path.write_text(json.dumps(lock))
+            argv = ['platform-release.py', 'verify', '--bundle', str(bundle),
+                    '--lock', str(lock_path), '--expected-lock-sha256', release.sha(lock_path.read_bytes()),
+                    '--destination', str(destination)]
+            output = io.StringIO()
+            with patch.object(sys, 'argv', argv), patch.object(sys, 'stdout', output):
+                release.main()
+            self.assertEqual(json.loads(output.getvalue())['status'], 'installed-bytes-verified')
+            original = bundle.rename(root / 'original.tar')
+            bundle.symlink_to(original)
+            with patch.object(sys, 'argv', argv), patch.object(sys, 'stdout', io.StringIO()):
+                with self.assertRaises(ValueError):
+                    release.main()
+
     def test_bundle_inputs_require_a_regular_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
