@@ -82,8 +82,11 @@ This read-only command validates the lock and artifact digest, archive manifest,
 installed file inventory and hashes, and reports a source commit, release digest
 and `installed-bytes-verified` state. Verification checks exact installed file
 sizes, all permission bits, and bounded SHA-256 reads before issuing that
-receipt. The Python API verifies byte consistency against a **caller-supplied**
-lock; it cannot independently authenticate that lock's origin. The receipt's
+receipt. It rejects group or other write bits in the POSIX mode of the version
+directory and its descendants. Consumers must independently control extended
+ACLs and other filesystem-specific access grants. The Python API verifies byte
+consistency against a **caller-supplied** lock; it cannot independently
+authenticate that lock's origin. The receipt's
 `lock_origin_authenticated` is explicitly unknown. CLI users must independently
 pin the lock digest and Python callers must enforce an equivalent source of
 trust. Verification is a point-in-time readback, not a guarantee against

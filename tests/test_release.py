@@ -10,6 +10,7 @@ import os
 # qlty-ignore(bandit:B404): Required CLI execution uses argv arrays without a shell.
 import subprocess
 import shutil
+import stat
 import sys
 import time
 
@@ -705,6 +706,24 @@ class ReleaseTests(unittest.TestCase):
             (target / 'runtime/main.mjs').chmod(0o755)
             with self.assertRaisesRegex(ValueError, 'permission mismatch'):
                 release.verify_installation(bundle, lock, root / 'installed')
+
+    def test_release_readback_rejects_writable_release_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle, lock = self.bundle(root)
+            destination = root / 'installed'
+            target = release.install(bundle, lock, destination, directory_mode=0o750)
+            for directory, mode in ((target, 0o770), (target / 'runtime', 0o757)):
+                with self.subTest(directory=directory.name, mode=mode):
+                    original = stat.S_IMODE(directory.stat().st_mode)
+                    directory.chmod(mode)
+                    try:
+                        with self.assertRaisesRegex(ValueError, 'Unsafe writable installed release directory'):
+                            release.verify_installation(bundle, lock, destination)
+                    finally:
+                        directory.chmod(original)
+            self.assertEqual(release.verify_installation(bundle, lock, destination)['status'],
+                             'installed-bytes-verified')
 
     def test_release_readback_rejects_oversized_installed_file_without_reading_it(self):
         with tempfile.TemporaryDirectory() as tmp:
