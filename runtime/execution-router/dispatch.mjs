@@ -151,15 +151,24 @@ async function groupAlive(child) {
   // omits them, so an empty inspection cannot establish that the group died.
   // Confirm both group identity and zombie state before treating EPERM as dead.
   if(process.platform==='darwin'&&error.code==='EPERM'){
+   let noMatch;
    try{
-    const {stdout}=await exec('/bin/ps',['-x','-g',String(child.pid),'-o','pgid=,state='],{timeout:2000,maxBuffer:65536,env:{COMMAND_MODE:'unix2003'}});
+    const {stdout,stderr}=await exec('/bin/ps',['-x','-g',String(child.pid),'-o','pgid=,state='],{timeout:2000,maxBuffer:65536,env:{COMMAND_MODE:'unix2003'}});
     const listing=stdout.trim();
     if(listing&&listing.split('\n').every(line=>{
      const member=/^\s*(\d+)\s+(\S+)\s*$/.exec(line);
      return member&&Number(member[1])===child.pid&&member[2].startsWith('Z');
     }))return false;
-    // Empty, malformed, mismatched or unavailable inspection is not proof.
-   }catch{}
+    noMatch=listing===''&&stderr==='';
+   }catch(inspection){
+    // ps may exit 1 with no output when no process matches the group.
+    noMatch=inspection.code===1&&!inspection.killed&&!inspection.signal&&inspection.stdout===''&&inspection.stderr==='';
+   }
+   if(noMatch){
+    // The group may have been reaped between the denied probe and ps.
+    // Only a fresh ESRCH establishes disappearance after an empty listing.
+    try{process.kill(-child.pid,0);}catch(confirmation){if(confirmation.code==='ESRCH')return false;}
+   }
   }
   throw error;
  }
