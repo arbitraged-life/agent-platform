@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
+# qlty-ignore(bandit:B404): Resolved Git runs test-owned temporary-repository fixture argv without a shell.
 import subprocess
 import tempfile
 import unittest
@@ -23,6 +25,10 @@ class GitFixtures(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
+        executable = shutil.which("git")
+        if executable is None:
+            self.fail("Git executable is required for upstream drift fixtures")
+        self.git_executable = str(Path(executable).resolve())
         self.git("init", "--quiet")
         self.git("config", "user.name", "Fixture")
         self.git("config", "user.email", "fixture@example.invalid")
@@ -44,7 +50,8 @@ class GitFixtures(unittest.TestCase):
     def git(self, *args):
         env = dict(os.environ, GIT_AUTHOR_DATE="2026-01-01T00:00:00+00:00",
                    GIT_COMMITTER_DATE="2026-01-01T00:00:00+00:00")
-        return subprocess.check_output(["git", "-C", str(self.root), *args], env=env).decode().strip()
+        # qlty-ignore(bandit:B603): Resolved Git with literal commands, test-owned argv and local fixture paths; no shell.
+        return subprocess.check_output([self.git_executable, "-C", str(self.root), *args], env=env).decode().strip()
 
     def write(self, path, text):
         target = self.root / path

@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import runpy
 import shutil
+# qlty-ignore(bandit:B404): Resolved Git executes fixed tree-inspection/fetch argv without a shell; upstream content is never executed.
 import subprocess
 import tempfile
 
@@ -31,6 +32,7 @@ def git(git_dir, *args):
                "-c", "protocol.ext.allow=never", "-c", "protocol.file.allow=never"]
     if git_dir is not None:
         command.append(f"--git-dir={git_dir}")
+    # qlty-ignore(bandit:B603): Resolved Git, fixed subcommands, validated commit IDs and a constant upstream URL; argv only, no shell.
     return subprocess.check_output(command + list(args), timeout=180,
                                    env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
 
