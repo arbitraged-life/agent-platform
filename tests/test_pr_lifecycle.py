@@ -1,0 +1,493 @@
+"""Behavioral tests for the fail-closed PR lifecycle, without credentials/network."""
+import contextlib
+import copy
+import importlib.util
+import io
+import json
+from pathlib import Path
+import tempfile
+# qlty-ignore(bandit:B404): Only the trusted lifecycle transport is exercised with isolated process fixtures.
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+SPEC = importlib.util.spec_from_file_location(
+    "pr_lifecycle", Path(__file__).resolve().parents[1] / "scripts/pr/lifecycle.py")
+lifecycle = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(lifecycle)
+REPO = "example/project"
+HEAD = "a" * 40
+BASE = "b" * 40
+
+
+class GitHub:
+    """Stateful API fixture: reads observe mutations and races, not canned gate answers."""
+
+    def __init__(self):
+        self.repository = {"full_name": REPO, "default_branch": "main"}
+        self.base_sha = BASE
+        self.pr = {"number": 7, "node_id": "PR_node", "title": "fix: safe lifecycle",
+                   "html_url": "https://github.com/example/project/pull/7",
+                   "head": {"sha": HEAD, "ref": "repair", "repo": {"full_name": REPO}},
+                   "base": {"sha": BASE, "ref": "main", "repo": {"full_name": REPO}},
+                   "user": {"login": "trusted"}, "draft": False, "state": "open",
+                   "mergeable": True, "labels": [], "auto_merge": None,
+                   "changed_files": 2, "merged": False}
+        self.rules = [{"type": "required_status_checks", "parameters": {
+            "strict_required_status_checks_policy": True,
+            "required_status_checks": [{"context": "validate", "integration_id": 15368},
+                                       {"context": "Mergify Merge Protections", "integration_id": 10562}]}}]
+        self.runs = [{"id": 1, "name": "validate", "head_sha": HEAD,
+                      "app": {"id": 15368}, "status": "completed", "conclusion": "success"},
+                     {"id": 2, "name": "Mergify Merge Protections", "head_sha": HEAD,
+                      "app": {"id": 10562}, "status": "completed", "conclusion": "success"}]
+        self.statuses = []
+        self.files = [{"filename": "src/a.py"}, {"filename": "tests/test_a.py"}]
+        self.reviews = []
+        self.threads = []
+        self.classic = None
+        self.review_decision = None
+        self.compare = {"status": "ahead", "behind_by": 0, "base_commit": {"sha": BASE}}
+        self.calls = []
+        self.reads = 0
+        self.race = None
+        self.deny = None
+        self.merge_expected = None
+        self.proof_bad = False
+        self.on_read = None
+        self.merge_race = False
+
+    def api(self, path, method="GET", fields=None):
+        self.calls.append((method, path, fields))
+        if self.deny and self.deny in path:
+            raise lifecycle.Refusal("GitHub API denied")
+        root = f"repos/{REPO}"
+        if path == root:
+            return copy.deepcopy(self.repository)
+        if path == root + "/pulls/7":
+            self.reads += 1
+            if self.race and self.reads >= 2:
+                self.pr[self.race]["sha"] = "c" * 40
+                if self.race == "base":
+                    self.base_sha = "c" * 40
+            if self.on_read:
+                self.on_read(self)
+            return copy.deepcopy(self.pr)
+        if path == root + "/git/ref/heads/main":
+            return {"object": {"sha": self.base_sha}}
+        if path.startswith(root + "/pulls?state=open"):
+            return [copy.deepcopy(self.pr)]
+        if path.startswith(root + "/rules/branches/"):
+            size = int(path.split("per_page=")[1].split("&")[0]) if "per_page=" in path else 30
+            page = int(path.rsplit("&page=", 1)[1]) if "&page=" in path else 1
+            return copy.deepcopy(self.rules[(page - 1) * size:page * size])
+        if path.startswith(root + "/pulls/7/files?"):
+            return copy.deepcopy(self.files)
+        if path.startswith(root + "/pulls/7/reviews?"):
+            return copy.deepcopy(self.reviews)
+        if path.startswith(root + "/commits/" + HEAD + "/check-runs?"):
+            return {"total_count": len(self.runs), "check_runs": copy.deepcopy(self.runs)}
+        if path.startswith(root + "/commits/" + HEAD + "/statuses?"):
+            return copy.deepcopy(self.statuses)
+        if path.startswith(root + "/compare/"):
+            return copy.deepcopy(self.compare)
+        if path == root + "/pulls/7/merge" and method == "PUT":
+            if self.merge_race:
+                self.pr["head"]["sha"] = "f" * 40
+            if fields["sha"] != self.pr["head"]["sha"]:
+                raise lifecycle.Refusal("GitHub SHA mismatch")
+            self.merge_expected = fields
+            self.pr.update(merged=True, state="closed")
+            if self.proof_bad:
+                self.pr["head"]["sha"] = "d" * 40
+            return {"merged": True, "sha": "e" * 40}
+        raise AssertionError(f"Unexpected API request {method} {path}")
+
+    def graphql(self, query, variables):
+        self.calls.append(("GRAPHQL", query, variables))
+        if "mutation" in query:
+            self.pr["draft"] = False
+            return {"markPullRequestReadyForReview": {"pullRequest": {"id": "PR_node", "isDraft": False}}}
+        return {"repository": {"defaultBranchRef": {
+            "name": "main", "target": {"oid": self.base_sha},
+            "branchProtectionRule": copy.deepcopy(self.classic)},
+            "pullRequest": {"id": "PR_node", "reviewDecision": self.review_decision,
+                            "reviewThreads": {"nodes": copy.deepcopy(self.threads),
+                                              "pageInfo": {"hasNextPage": False, "endCursor": None}}}}}
+
+
+def receipt():
+    return {"schema_version": 1, "repository": REPO, "number": 7, "head": HEAD,
+            "base": BASE, "repair_thread_id": "repair",
+            "reviews": [{"kind": kind, "reviewer_thread_id": kind, "complete": True,
+                         "reviewed_files": ["src/a.py", "tests/test_a.py"], "findings": [],
+                         "summary": "Reviewed the entire diff and invariants."}
+                        for kind in ("correctness", "security")],
+            "verification": [{"command": "python -m unittest", "exit_code": 0,
+                              "summary": "All behavioral tests passed."}]}
+
+
+class LifecycleTests(unittest.TestCase):
+    def inspect(self, github):
+        return lifecycle.inspect_pr(github, REPO, 7, "trusted")
+
+    def transition(self, github, evidence=None, action="merge"):
+        return lifecycle.transition(github, action, REPO, 7, "trusted", HEAD, BASE,
+                                    receipt() if evidence is None else evidence)
+
+    def assert_blocked(self, github, text):
+        result = self.inspect(github)
+        self.assertFalse(result["eligible"])
+        self.assertIn(text, " ".join(result["blockers"]))
+
+    def test_inspect_and_exact_head_merge(self):
+        github = GitHub()
+        snapshot = self.inspect(github)
+        self.assertTrue(snapshot["eligible"])
+        self.assertEqual(snapshot["files"], ["src/a.py", "tests/test_a.py"])
+        result = self.transition(github)
+        self.assertTrue(result["merged"])
+        self.assertEqual(github.merge_expected, {"sha": HEAD, "merge_method": "squash"})
+        self.assertGreaterEqual(github.reads, 4)
+
+    def test_cached_pr_base_does_not_replace_current_branch_tip(self):
+        github = GitHub()
+        github.pr["base"]["sha"] = "0" * 40
+        self.assertEqual(self.inspect(github)["base"], BASE)
+        self.assertTrue(self.transition(github)["merged"])
+
+    def test_identity_fork_hold_and_base(self):
+        for mutation, expected in (
+            (lambda g: g.pr["user"].update(login="stranger"), "author"),
+            (lambda g: g.pr["head"]["repo"].update(full_name="fork/project"), "fork"),
+            (lambda g: g.pr.update(labels=[{"name": "sdlc:hold"}]), "hold"),
+            (lambda g: g.pr.update(labels=[{"name": "review-remediation:hold"}]), "hold"),
+            (lambda g: g.pr.update(labels=[{"name": "do-not-merge"}]), "hold"),
+            (lambda g: g.pr["base"].update(ref="release"), "base"),
+            (lambda g: g.repository.update(default_branch="release"), "main"),
+            (lambda g: g.pr.update(state="closed"), "open"),
+            (lambda g: g.pr.update(mergeable=None), "mergeable"),
+            (lambda g: g.compare.update(behind_by=1), "behind"),
+        ):
+            with self.subTest(expected=expected):
+                github = GitHub()
+                mutation(github)
+                self.assert_blocked(github, expected)
+
+    def test_required_check_states_and_app_provenance(self):
+        for mutation in (
+            lambda g: g.runs.pop(),
+            lambda g: g.runs[1].update(status="in_progress", conclusion=None),
+            lambda g: g.runs[1]["app"].update(id=999),
+            lambda g: g.runs[1].update(conclusion="neutral"),
+            lambda g: g.runs[1].update(head_sha="f" * 40),
+            lambda g: g.runs.append(dict(g.runs[1], id=3, conclusion="failure")),
+        ):
+            github = GitHub()
+            mutation(github)
+            self.assert_blocked(github, "check")
+
+    def test_missing_strict_protection_cannot_accept_a_base_race(self):
+        github = GitHub()
+        github.rules[0]["parameters"]["strict_required_status_checks_policy"] = False
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+        self.assertFalse(github.pr["merged"])
+
+    def test_later_status_does_not_impersonate_required_app(self):
+        github = GitHub()
+        github.runs.pop()
+        github.statuses = [{"id": 99, "context": "Mergify Merge Protections", "state": "success"}]
+        self.assert_blocked(github, "check")
+
+    def test_classic_rules_are_combined_and_unknown_rules_refuse(self):
+        github = GitHub()
+        github.classic = {"requiresStatusChecks": True,
+                          "requiredStatusChecks": [{"context": "classic", "app": {"databaseId": 42}}],
+                          "requiresApprovingReviews": False, "requiresCommitSignatures": False}
+        self.assert_blocked(github, "classic")
+        github = GitHub()
+        github.rules.append({"type": "required_deployments", "parameters": {"required_deployment_environments": ["production"]}})
+        self.assert_blocked(github, "unsupported")
+        github = GitHub()
+        github.rules = []
+        self.assert_blocked(github, "rules")
+
+    def test_changed_reviews_and_outdated_unresolved_threads(self):
+        github = GitHub()
+        github.reviews = [{"id": 1, "user": {"login": "reviewer"}, "state": "APPROVED"},
+                          {"id": 2, "user": {"login": "reviewer"}, "state": "CHANGES_REQUESTED"},
+                          {"id": 3, "user": {"login": "reviewer"}, "state": "COMMENTED"}]
+        self.assert_blocked(github, "review")
+        github.reviews.append({"id": 4, "user": {"login": "reviewer"}, "state": "APPROVED"})
+        self.assertTrue(self.inspect(github)["eligible"])
+        github.threads = [{"id": "thread", "isResolved": False, "isOutdated": True}]
+        self.assert_blocked(github, "unresolved")
+        github.threads[0]["isResolved"] = True
+        self.assertTrue(self.inspect(github)["eligible"])
+
+    def test_rule_required_approvals_are_not_replaced_by_receipts(self):
+        github = GitHub()
+        github.rules.append({"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1, "require_code_owner_review": True}})
+        self.assert_blocked(github, "approval")
+        github.reviews = [{"id": 1, "user": {"login": "reviewer"}, "state": "APPROVED", "commit_id": HEAD}]
+        github.review_decision = "APPROVED"
+        self.assertTrue(self.inspect(github)["eligible"])
+
+    def test_draft_ready_requires_evidence_but_merge_refuses_draft(self):
+        github = GitHub()
+        github.pr["draft"] = True
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+        result = self.transition(github, action="ready")
+        self.assertTrue(result["ready"])
+        self.assertFalse(github.pr["draft"])
+        self.assertIsNone(github.merge_expected)
+
+    def test_stale_evidence_and_duplicate_or_incomplete_reviews(self):
+        mutations = [
+            lambda e: e.update(head="c" * 40),
+            lambda e: e.update(base="c" * 40),
+            lambda e: e.update(number=True),
+            lambda e: e.update(schema_version=True),
+            lambda e: e["reviews"][0].update(complete=False),
+            lambda e: e["reviews"][0].update(complete=1),
+            lambda e: e["reviews"][0].update(reviewed_files=[]),
+            lambda e: e["reviews"][0].update(reviewed_files=["src/a.py"]),
+            lambda e: e["reviews"][0].update(reviewed_files=["src/a.py", "tests/test_a.py", "fake"]),
+            lambda e: e["reviews"][0].update(findings=[{"remaining": "unsafe"}]),
+            lambda e: e["reviews"][0].update(reviewer_thread_id="repair"),
+            lambda e: e["reviews"][0].update(reviewer_thread_id="security"),
+            lambda e: e["reviews"][0].update(kind="security"),
+            lambda e: e["reviews"][0].update(summary=" "),
+            lambda e: e.update(verification=[]),
+            lambda e: e["verification"][0].update(exit_code=False),
+            lambda e: e["verification"][0].update(exit_code=1),
+            lambda e: e["verification"][0].update(command=""),
+        ]
+        for mutation in mutations:
+            github = GitHub()
+            evidence = receipt()
+            mutation(evidence)
+            with self.subTest(evidence=evidence):
+                with self.assertRaises(lifecycle.Refusal):
+                    self.transition(github, evidence)
+                self.assertIsNone(github.merge_expected)
+
+    def test_premerge_head_and_base_races_refuse_before_mutation(self):
+        for side in ("head", "base"):
+            github = GitHub()
+            github.race = side
+            with self.subTest(side=side), self.assertRaises(lifecycle.Refusal):
+                self.transition(github)
+            self.assertIsNone(github.merge_expected)
+
+    def test_final_snapshot_retarget_or_hold_cannot_mutate(self):
+        for action in ("ready", "merge"):
+            for change in (
+                lambda g: g.pr["base"].update(ref="unreviewed"),
+                lambda g: g.pr.update(labels=[{"name": "sdlc:hold"}]),
+                lambda g: g.pr["head"]["repo"].update(full_name="fork/project"),
+            ):
+                github = GitHub()
+                github.pr["draft"] = action == "ready"
+                github.on_read = lambda g: change(g) if g.reads == 4 else None
+                with self.subTest(action=action), self.assertRaises(lifecycle.Refusal):
+                    self.transition(github, action=action)
+                self.assertFalse(github.pr["merged"])
+                if action == "ready":
+                    self.assertTrue(github.pr["draft"])
+
+    def test_rule_beyond_default_page_still_blocks(self):
+        github = GitHub()
+        github.rules.extend({"type": "deletion"} for _ in range(29))
+        github.rules.append({"type": "required_status_checks", "parameters": {
+            "required_status_checks": [{"context": "late-required", "integration_id": 42}]}})
+        self.assertFalse(self.inspect(github)["eligible"])
+
+    def test_server_merge_response_is_not_sufficient_proof(self):
+        github = GitHub()
+        github.proof_bad = True
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+
+    def test_renovate_requires_native_auto_merge(self):
+        github = GitHub()
+        github.pr["user"]["login"] = "renovate[bot]"
+        result = lifecycle.inspect_pr(github, REPO, 7, "renovate[bot]")
+        self.assertFalse(result["eligible"])
+        github.pr["auto_merge"] = {"merge_method": "squash"}
+        self.assertTrue(lifecycle.inspect_pr(github, REPO, 7, "renovate[bot]")["eligible"])
+
+    def test_denied_api_and_partial_file_lists_fail_closed(self):
+        github = GitHub()
+        github.deny = "/rules/"
+        with self.assertRaises(lifecycle.Refusal):
+            self.inspect(github)
+        github = GitHub()
+        github.files.pop()
+        with self.assertRaises(lifecycle.Refusal):
+            self.inspect(github)
+
+    def test_gates_are_repeated_after_evidence_validation(self):
+        for gate in ("review", "discussion", "hold", "ci"):
+            github = GitHub()
+
+            def change(g):
+                if g.reads != 2:
+                    return
+                if gate == "review":
+                    g.reviews = [{"id": 1, "user": {"login": "independent"},
+                                  "state": "CHANGES_REQUESTED"}]
+                elif gate == "discussion":
+                    g.threads = [{"id": "new", "isResolved": False, "isOutdated": False}]
+                elif gate == "hold":
+                    g.pr["labels"] = [{"name": "sdlc:hold"}]
+                else:
+                    g.runs[0]["conclusion"] = "failure"
+
+            github.on_read = change
+            with self.subTest(gate=gate), self.assertRaises(lifecycle.Refusal):
+                self.transition(github)
+            self.assertIsNone(github.merge_expected)
+
+    def test_atomic_expected_head_endpoint_rejects_last_instant_race(self):
+        github = GitHub()
+        github.merge_race = True
+        with self.assertRaisesRegex(lifecycle.Refusal, "SHA mismatch"):
+            self.transition(github)
+        self.assertIsNone(github.merge_expected)
+
+    def test_merge_api_denial_is_not_reported_as_success(self):
+        github = GitHub()
+        github.deny = "/merge"
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+        self.assertFalse(github.pr["merged"])
+
+    def test_pagination_exhaustion_and_unpinned_checks_refuse(self):
+        github = GitHub()
+        github.files = [{"filename": f"src/{number}.py"} for number in range(100)]
+        github.pr["changed_files"] = 100
+        with self.assertRaisesRegex(lifecycle.Refusal, "pagination"):
+            self.inspect(github)
+        github = GitHub()
+        github.rules[0]["parameters"]["required_status_checks"][0]["integration_id"] = None
+        self.assert_blocked(github, "pinned")
+
+    def test_stale_approval_and_review_decision_are_enforced(self):
+        github = GitHub()
+        github.rules.append({"type": "pull_request", "parameters": {
+            "required_approving_review_count": 1, "dismiss_stale_reviews_on_push": True}})
+        github.review_decision = "APPROVED"
+        github.reviews = [{"id": 1, "state": "APPROVED", "user": {"login": "reviewer"},
+                           "commit_id": "0" * 40}]
+        self.assert_blocked(github, "approval")
+        github.reviews[0]["commit_id"] = HEAD
+        github.review_decision = "REVIEW_REQUIRED"
+        self.assert_blocked(github, "approval")
+        github.review_decision = "APPROVED"
+        self.assertTrue(self.inspect(github)["eligible"])
+
+    def test_dispatchability_is_structured_and_distinct_from_merge_eligibility(self):
+        github = GitHub()
+        github.runs[0]["conclusion"] = "failure"
+        github.pr["mergeable"] = False
+        github.threads = [{"id": "unresolved", "isResolved": False, "isOutdated": True}]
+        state = self.inspect(github)
+        self.assertFalse(state["eligible"])
+        self.assertTrue(state["dispatchable"])
+        self.assertEqual(state["dispatch_blockers"], [])
+        github.runs[0].update(status="in_progress", conclusion=None)
+        state = self.inspect(github)
+        self.assertFalse(state["dispatchable"])
+        self.assertEqual(state["dispatch_blockers"], ["pending_checks"])
+        self.assertEqual(state["pending_checks"], [
+            {"context": "validate", "app_id": 15368, "status": "in_progress"}])
+        github.runs[0].update(status="completed", conclusion="failure")
+        github.pr["labels"] = [{"name": "do-not-merge"}]
+        self.assertEqual(self.inspect(github)["dispatch_blockers"], ["held"])
+        github.pr["labels"] = []
+        github.pr["head"]["repo"]["full_name"] = "fork/project"
+        self.assertEqual(self.inspect(github)["dispatch_blockers"], ["fork"])
+
+    def test_pending_optional_and_latest_legacy_statuses_block_dispatch(self):
+        github = GitHub()
+        github.runs.append({"id": 4, "name": "optional", "head_sha": HEAD,
+                            "app": {"id": 999}, "status": "queued", "conclusion": None})
+        self.assertFalse(self.inspect(github)["dispatchable"])
+        github.runs.pop()
+        github.statuses = [{"id": 1, "context": "legacy", "state": "pending"},
+                           {"id": 2, "context": "legacy", "state": "success"}]
+        self.assertTrue(self.inspect(github)["dispatchable"])
+        github.statuses.append({"id": 3, "context": "legacy", "state": "pending"})
+        self.assertFalse(self.inspect(github)["dispatchable"])
+
+    def test_scan_is_bounded_and_author_filtered(self):
+        github = GitHub()
+        result = lifecycle.scan_prs(github, REPO, "trusted", 10)
+        self.assertEqual([p["number"] for p in result["pull_requests"]], [7])
+        self.assertEqual(lifecycle.scan_prs(github, REPO, "other", 10)["pull_requests"], [])
+        with self.assertRaises(lifecycle.Refusal):
+            lifecycle.scan_prs(github, REPO, "trusted", 101)
+        with self.assertRaises(lifecycle.Refusal):
+            lifecycle.scan_prs(github, REPO, "trusted", 1)
+
+    def test_oversize_receipt_and_duplicate_json_keys_refuse(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(" " * (lifecycle.MAX_RECEIPT_BYTES + 1))
+            with self.assertRaises(lifecycle.Refusal):
+                lifecycle.read_evidence(path)
+            path.write_text('{"schema_version":1,"schema_version":1}')
+            with self.assertRaises(lifecycle.Refusal):
+                lifecycle.read_evidence(path)
+
+    def test_cli_json_refusal(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(lifecycle, "GhClient", return_value=GitHub()):
+            code = lifecycle.main(["inspect", "--repo", REPO, "--number", "7", "--author", "other"])
+        self.assertNotEqual(code, 0)
+        self.assertFalse(json.loads(output.getvalue())["eligible"])
+
+    def test_transport_uses_fixed_argv_and_bounds_actual_process_output(self):
+        actual_popen = subprocess.Popen
+        seen = []
+
+        def spawn(argv, **kwargs):
+            seen.append(argv)
+            self.assertNotIn("shell", kwargs)
+            return actual_popen([sys.executable, "-c",
+                                "import json,sys; print(json.dumps(json.load(sys.stdin)))"], **kwargs)
+
+        with patch.object(lifecycle.shutil, "which", return_value="/synthetic/gh"):
+            client = lifecycle.GhClient()
+        with patch.object(lifecycle.subprocess, "Popen", side_effect=spawn):
+            response = client.api("graphql", "POST", {"query": "query { viewer { login } }"})
+        self.assertEqual(response, {"query": "query { viewer { login } }"})
+        self.assertEqual(seen[0][:6], ["/synthetic/gh", "api", "--hostname", "github.com", "--method", "POST"])
+        self.assertEqual(seen[0][-3:], ["graphql", "--input", "-"])
+
+        def oversized(argv, **kwargs):
+            return actual_popen([sys.executable, "-c", "print('x' * 2000)"], **kwargs)
+
+        with patch.object(lifecycle, "MAX_API_BYTES", 1000), \
+                patch.object(lifecycle.subprocess, "Popen", side_effect=oversized):
+            with self.assertRaisesRegex(lifecycle.Refusal, "bound"):
+                client.api("repos/example/project")
+
+        def denied(argv, **kwargs):
+            return actual_popen([sys.executable, "-c", "import sys; print('{}'); sys.exit(1)"], **kwargs)
+
+        with patch.object(lifecycle.subprocess, "Popen", side_effect=denied):
+            with self.assertRaisesRegex(lifecycle.Refusal, "denied"):
+                client.api("repos/example/project")
+        client.calls = lifecycle.MAX_API_CALLS
+        with self.assertRaisesRegex(lifecycle.Refusal, "call bound"):
+            client.api("repos/example/project")
+
+
+if __name__ == "__main__":
+    unittest.main()

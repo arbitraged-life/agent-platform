@@ -29,12 +29,14 @@ Linux has a 30-minute job limit for these three executions; macOS retains 15.
 The lower minor lines select their latest available patches, while a narrowly
 scoped Renovate rule prevents those two CI inputs from being upgraded to another
 minor. Renovate still owns dependency/toolchain updates, and Mergify's required
-checks and merge rules are unchanged.
+CI and security checks are unchanged.
 
 The platform contains the execution router, bounded review and remediation,
 portable skills, deterministic evaluations, and reusable validation, review and
-stale-item workflows. Commodity dependency updates and merge coordination are
-delegated to Renovate and Mergify rather than maintained as platform runtime code.
+stale-item workflows. Renovate owns dependency proposals and native auto-merge;
+Mergify supplies required checks. The [bounded owner-PR lifecycle](docs/merge-automation.md)
+adds native repair, independent reviews, and protected integration, with the
+consuming project owning scheduling, provider selection, credentials, and state.
 Mend Bolt's configuration is committed in [`.whitesource`](.whitesource), but
 hosted activation remains pending until a genuine scan check is observed.
 The configuration keeps vulnerability checks failing and includes low-severity

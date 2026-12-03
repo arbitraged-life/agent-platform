@@ -3,13 +3,13 @@
 ## Ownership
 
 Renovate owns dependency discovery, eligibility, PR updates, and housekeeping.
-For this public repository, it requests GitHub native squash auto-merge. GitHub
-Free supports native auto-merge on public repositories. Mergify owns other PRs:
-new owner-authored, same-repository PRs (number greater than **87**) are
-automatically queued when the existing Merge Protections and CI checks pass.
-Older PRs and external contributions require the existing `merge-ready` label.
-Renovate remains excluded from Mergify's queue and continues using GitHub
-native auto-merge under its narrower dependency eligibility rules.
+It requests GitHub-native squash auto-merge under `renovate.json`; its restricted
+dependency classes and age gates are unchanged.
+
+The bounded PR lifecycle owns trusted owner-authored, same-repository PRs.
+Mergify supplies required Merge Protections and non-Renovate housekeeping,
+not a competing owner-PR queue. A title containing `security` is neither
+approval nor an indefinite queue exclusion: actual security review decides.
 
 The repository-local `renovate.json` extends official Renovate presets directly.
 The reusable `default.json` remains unchanged, so consuming repositories do not
@@ -85,47 +85,104 @@ and has no bypass actors. These settings are not relaxed.
 
 The generic protection requires Linux and macOS validation, the GitHub secrets
 job, Qlty, GitGuardian, Socket, no changes-requested reviews, and a Conventional
-Commit title. These checks are not weakened by automatic queueing: if any
-required check is absent, pending, or failing, Mergify cannot merge.
-Mergify's required **Merge Protections** check evaluates *every* PR,
-including Renovate, under the same CI and security gates. The configuration
-**omits** `merge_protections_settings.auto_merge_conditions`: that field
-actually triggers automatic queueing, not just check reporting. Instead, an
-explicit non-Renovate `pull_request_rules` action queues eligible owner PRs
-or deliberately `merge-ready`-selected PRs only after Merge Protections pass.
-The queue rule independently excludes `renovate[bot]`. Renovate remains the
-native GitHub merge owner, with major/high-risk upgrades review-only; its PRs
-still must pass the normal required Mergify status. Existing Renovate PRs do
-not enter a competing Mergify queue. Conflict and stale-PR housekeeping also
-exclude Renovate.
+Commit title. If a required check is absent, pending, failed, or produced by
+the wrong integration, the lifecycle refuses to merge. Mergify's required
+**Merge Protections** check evaluates every PR, including Renovate.
+`auto_merge_conditions`, queue rules, and queue/merge actions are deliberately
+absent so they cannot bypass the lifecycle's independent review receipts.
+Conflict and stale-PR housekeeping continue to exclude Renovate.
 
 The temporary `.github/actionlint.yaml` suppresses only the stale diagnostic
 `label "ubuntu-26.04" is unknown.` for workflow files. This hosted image is
 supported by GitHub; it does **not** suppress other actionlint checks. Remove
 the compatibility expression after actionlint's bundled label set is updated.
 
-## CI-green automatic queueing
+## Autonomous owner-PR lifecycle
 
-`.mergify.yml` retains an explicit `merge-ready` route for PRs opened before
-the cutover (including existing PR #85) or manually reviewed exceptions.
-For new PRs, automatic queueing additionally requires the PR author to be
-`arbitraged-life`, the head to be in this repository rather than a fork,
-and PR number to be greater than 87. This prevents an unrelated contributor
-or previously open PR from merging without deliberate selection.
-No separate polling agent, duplicate merge executor, or paid CI lane is added.
-This policy activates only after the configuration is merged to `main`;
-merging the configuration PR itself follows the previous label-based gate.
+`scripts/pr/lifecycle.py` provides bounded, read-only `scan`/`inspect` commands
+and guarded `ready`/`merge` transitions. It fetches the actual default-branch
+ref (REST PR `base.sha` can be stale), effective branch rules, trusted check
+producers, changed files, latest substantive reviews, and every unresolved
+review thread, including outdated threads. Unknown rules, incomplete pages,
+unavailable APIs, forks, hold labels, or stale evidence fail closed.
 
-GitHub waits for required checks, not every optional installed integration.
-Additional blocking findings must be investigated before selecting an exceptional
-PR. Do not turn optional scan failures into synthetic passing statuses.
+`scripts/pr/lifecycle.workflow` runs native BB workers: repair plus real
+verification, independent correctness and security reviewers, then an
+integration publisher. Each review must cover the entire exact-head diff;
+reviewers must differ from the repair worker and each other. Only thread
+resolutions independently accepted by both reviewers may be published.
+Remaining findings return to repair, with at most two rounds. The publisher
+cannot substitute a direct/admin merge for a rejected controller transition.
+
+The receipt binds repository, PR, head, current base, reviewers, file coverage,
+zero outstanding findings, and actual successful verification commands.
+It is controller-attested evidence, **not cryptographic authentication of an
+agent or proof that a model's judgment is correct**. Keep the deployment and
+native execution context trusted. The workflow does not manufacture GitHub
+APPROVED reviews or check statuses. Existing required human/code-owner reviews
+remain enforced when configured.
+
+Before mutation the gate rechecks all evidence and live state, then uses
+GitHub's expected-head squash endpoint without bypass privileges. GitHub
+strict up-to-date protection is mandatory to guard the final base race; the
+merge API has no expected-base parameter. A server read proves the resulting
+merge on the reviewed head.
+Neither GitHub API atomically freezes PR retargeting, hold labels, or discussions.
+The gate repeats these observations and verifies the final target, but this
+is not a transaction across concurrent actors or strong worker isolation.
+
+`scripts/pr/lifecycle_trigger.py` supplies the inexpensive scheduled scan.
+It starts no model while checks are pending or the observed state is unchanged.
+SQLite reservations survive process restarts; idle origin threads do not
+release running durable workflows. Attempt budgets persist across branch
+pushes and base updates. An uncertain spawn is quarantined rather than retried
+into a possibly duplicated writer. `sdlc:hold`, `review-remediation:hold`, and
+`do-not-merge` stop lifecycle execution. Exhausted budgets, credentials,
+irreducible failures, and genuine human approval requirements are exceptions,
+not permission to weaken safeguards.
+
+Native error recovery checks origin-scoped durable workflows, the core queued
+work, and the retry decision for the latest requested turn. A historical retry
+decline or an empty, truncated project-wide workflow listing is not clearance.
+Uncertain workers continue consuming capacity and are reported as exceptions.
+
+## Deployment boundary
+
+The consuming native BB project owns the schedule, authenticated provider/model
+selection, private state directory, and deployment configuration. None belong
+in this public repository. Use native `auto` permission review, not `full`;
+discover and validate the actual provider/model/reasoning tuple before launch.
+No alternate API-key provider or billing fallback is selected by these scripts.
+
+Copy the committed controller, trigger, and workflow into a private deployment
+directory. The JSON configuration requires `repository`, `author`, `project`,
+`provider`, `model`, `reasoning`, `permission_mode` (`auto`), `state_dir`,
+`source_sha` (full committed source SHA), `controller`, `controller_sha256`,
+`workflow`, `workflow_sha256`, `max_attempts` (1–4), and `max_active` (1–2).
+The trigger must remain beside the controller for completion recording.
+Keep configuration/components non-group/other-writable and state mode 0700.
+Start conservatively with one active PR and three attempts.
+
+Register a project-owned BB **script** automation using the trigger, a bounded
+timeout, and `SDLC_CONFIG` pointing to that private JSON. Create it disabled;
+exercise `tick --dry-run`, a real native workflow and protected merge, inspect
+durable `status`, then enable the schedule. Updating public source does not
+silently update the deployed copy: explicitly review, recopy, and re-pin its
+commit/digests and the automation's stored script. Pausing the BB automation
+stops new dispatches; it does not cancel already-running workers.
+
+Do not revive retired host PR pollers or deploy duplicate merge executors.
+This native project automation does not modify unrelated host schedules.
 
 ## Verification
 
-Run `python3 -m unittest discover -s tests -p test_merge_policy.py` and
-`./scripts/validate`, then validate Renovate and Mergify configuration.
-Verify configuration on main, the live required-check ruleset, and a native
-auto-merge request separately from observing an actual autonomous merge.
+Run the native repository validation and `test_pr_lifecycle*.py` /
+`test_merge_policy.py` regressions, then validate the BB workflow and Mergify
+configuration. Exercise the real CLI against GitHub: unit fixtures alone do
+not validate GraphQL schemas or stale PR metadata. Verify deployed commit and
+digests, schedule state, native child completion, independent review evidence,
+and an actual merged PR separately. A dry-run or green configuration check
+does not establish autonomous integration.
 
 References: [GitHub auto-merge](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/automatically-merging-a-pull-request),
 [Renovate platform automerge](https://docs.renovatebot.com/configuration-options/#platformautomerge).
