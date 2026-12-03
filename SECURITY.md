@@ -74,8 +74,10 @@ identity, consumer data, telemetry, and authorized compute/provider budgets.
 
 ## Reportable findings and severity
 
-A finding needs a concrete broken invariant or security-relevant control, an
-attacker-controlled entry point, a reachable operation, and plausible impact.
+A finding needs a concrete broken invariant or security-relevant control, a
+reachable operation, and plausible impact. Identify an attacker-controlled
+entry point when the issue depends on one; confidentiality failures such as
+private prompts sent to an unauthorized destination do not require one.
 Include exact revision and path/lines, preconditions and affected component,
 the data/control flow across the boundary, and a minimal sanitized reproduction
 or source-based proof. State evidence strength, assumptions, and missing context;
