@@ -15,6 +15,17 @@ consumer owns deployment, credentials, approvals and merging policy.
    review. No duplicate updater or custom parser is needed.
 2. `scripts/audit_dependencies.py` requests registry advisories for **both**
    npm lockfiles, including development packages, without installing software.
+   In a source checkout the helper compares its declared paths with tracked
+   `package-lock.json` and `npm-shrinkwrap.json` files before and after the npm
+   lookups, using the checkout's index without inherited `GIT_*` overrides.
+   Review new paths before adding them to `LOCKFILES`. Changed tracked paths or
+   staged lockfile revisions still present at the final observation fail closed.
+   Exports without a checkout marker use the declared paths. A package directory
+   containing both lockfile types is rejected, even if the sibling is untracked:
+   npm prefers shrinkwrap and would otherwise silently ignore the package lock.
+   These observations do not form an atomic Git or working-tree snapshot; keep
+   the checkout unchanged during the audit. Changes reverted before the final
+   observation, or made after it, are not detected.
    High/critical advisories, missing lockfiles, malformed responses, and
    unavailable registry evidence fail closed. `scripts/validate ci` and
    `scripts/validate security` invoke this check. The existing weekday Test
