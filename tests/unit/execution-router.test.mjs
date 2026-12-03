@@ -735,7 +735,8 @@ syncBuiltinESMExports();Object.defineProperty(process,'platform',{value:'darwin'
 let dead=!transition;
 process.kill=(pid,signal)=>{
  if(pid>=0)return realKill(pid,signal);
- groupPid=-pid;
+ if(pendingConfirmation)assert.equal(-pid,groupPid,'confirmation must probe the originally inspected group');
+ else groupPid=-pid;
  if(signal===0){
   if(pendingConfirmation){
    pendingConfirmation=false;confirmations++;
