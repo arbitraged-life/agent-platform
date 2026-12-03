@@ -56,7 +56,7 @@ def strict_json(raw):
     try:
         return json.loads(raw, object_pairs_hook=pairs,
                           parse_constant=lambda _: (_ for _ in ()).throw(Refusal("nonfinite JSON value")))
-    except (ValueError, UnicodeError, RecursionError) as error:
+    except (ValueError, RecursionError) as error:
         raise Refusal("invalid JSON") from error
 
 
@@ -413,7 +413,7 @@ def _inspect_pr(client, repository, number, author, merge_method):
     classic = default["branchProtectionRule"]
     if classic is not None:
         # GraphQL does not expose classic last-push approval; REST supplies it.
-        protection = client.api(f"{root}/branches/{quote(pr['base']['ref'], safe='')}/protection")
+        protection = client.api(f"{root}/branches/{quote(default['name'], safe='')}/protection")
         reviews = protection.get("required_pull_request_reviews")
         require(reviews is None or isinstance(reviews, dict), "unreadable classic approval policy")
         last_push = reviews.get("require_last_push_approval", False) if reviews is not None else False

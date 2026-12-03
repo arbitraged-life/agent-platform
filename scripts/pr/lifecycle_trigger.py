@@ -18,6 +18,50 @@ import time
 import uuid
 
 ACTIVE = ("reserved", "running")
+MAX_COMMAND_OUTPUT = 8_388_608
+
+
+def _write_command_input(process, selector, payload):
+    try:
+        written = os.write(process.stdin.fileno(), payload[:65536])
+        payload = payload[written:]
+    except BrokenPipeError:
+        payload = payload[:0]
+    if not payload:
+        selector.unregister(process.stdin)
+        process.stdin.close()
+    return payload
+
+
+def _read_command_output(process, selector, output):
+    chunk = os.read(process.stdout.fileno(), min(65536, MAX_COMMAND_OUTPUT - len(output) + 1))
+    if not chunk:
+        selector.unregister(process.stdout)
+        return
+    output.extend(chunk)
+    if len(output) > MAX_COMMAND_OUTPUT:
+        raise ValueError("Native integration command failed or exceeded output limit")
+
+
+def _command_output(process, payload, deadline, timeout):
+    output = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(process.stdout, selectors.EVENT_READ)
+        if payload:
+            os.set_blocking(process.stdin.fileno(), False)
+            selector.register(process.stdin, selectors.EVENT_WRITE)
+        elif payload is not None:
+            process.stdin.close()
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(process.args, timeout)
+            for key, _ in selector.select(remaining):
+                if key.fileobj is process.stdin:
+                    payload = _write_command_input(process, selector, payload)
+                else:
+                    _read_command_output(process, selector, output)
+    return output
 
 
 def command_json(arguments, *, stdin=None, timeout=90):
@@ -25,43 +69,13 @@ def command_json(arguments, *, stdin=None, timeout=90):
     if not executable:
         raise ValueError("Required executable is unavailable")
     argv = [executable, *arguments[1:]]
-    output = bytearray()
-    limit = 8_388_608
     payload = memoryview(stdin.encode()) if stdin is not None else None
     # qlty-ignore(bandit:B603): Executable resolved above; argument arrays, no shell.
     with subprocess.Popen(argv, stdin=subprocess.PIPE if payload is not None else None,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0) as process:
         deadline = time.monotonic() + timeout
         try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(process.stdout, selectors.EVENT_READ)
-                if payload:
-                    os.set_blocking(process.stdin.fileno(), False)
-                    selector.register(process.stdin, selectors.EVENT_WRITE)
-                elif payload is not None:
-                    process.stdin.close()
-                while selector.get_map():
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0:
-                        raise subprocess.TimeoutExpired(argv, timeout)
-                    for key, _ in selector.select(remaining):
-                        if key.fileobj is process.stdin:
-                            try:
-                                written = os.write(process.stdin.fileno(), payload[:65536])
-                                payload = payload[written:]
-                            except BrokenPipeError:
-                                payload = payload[:0]
-                            if not payload:
-                                selector.unregister(process.stdin)
-                                process.stdin.close()
-                        else:
-                            chunk = os.read(process.stdout.fileno(), min(65536, limit - len(output) + 1))
-                            if not chunk:
-                                selector.unregister(process.stdout)
-                            else:
-                                output.extend(chunk)
-                                if len(output) > limit:
-                                    raise ValueError("Native integration command failed or exceeded output limit")
+            output = _command_output(process, payload, deadline, timeout)
             code = process.wait(timeout=max(0, deadline - time.monotonic()))
             if code:
                 raise ValueError("Native integration command failed or exceeded output limit")
@@ -229,8 +243,10 @@ def reconcile(connection, runner=command_json):
         if not thread_id:
             # An unknown successful spawn remains capacity-consuming until reconciled.
             if int(time.time()) - row["created"] > 900:
-                connection.execute("UPDATE attempts SET status='uncertain',detail='Uncertain dispatch; inspect native thread history' WHERE ticket=?",
-                                   (row["ticket"],))
+                connection.execute(
+                    "UPDATE attempts SET status='uncertain',detail='Uncertain dispatch; inspect native thread history' "
+                    "WHERE ticket=? AND thread_id IS NULL AND status IN ('reserved','uncertain')",
+                    (row["ticket"],))
             continue
         thread = runner(["bb", "thread", "show", thread_id, "--json"]).get("thread", {})
         if thread.get("id") != thread_id:
@@ -250,11 +266,15 @@ def reconcile(connection, runner=command_json):
                     diagnostic.get("decision", {}).get("kind") == "decline")
         if not declined and not stopped:
             if row["error_request"] != request_id or row["error_since"] is None:
-                connection.execute("UPDATE attempts SET error_request=?,error_since=? WHERE ticket=?",
-                                   (request_id, int(time.time()), row["ticket"]))
+                connection.execute(
+                    "UPDATE attempts SET error_request=?,error_since=? "
+                    "WHERE ticket=? AND thread_id=? AND status IN ('running','uncertain')",
+                    (request_id, int(time.time()), row["ticket"], thread_id))
             elif int(time.time()) - row["error_since"] >= 60:
-                connection.execute("UPDATE attempts SET status='uncertain',detail='Native error has no matching retry decision; inspect origin' WHERE ticket=?",
-                                   (row["ticket"],))
+                connection.execute(
+                    "UPDATE attempts SET status='uncertain',detail='Native error has no matching retry decision; inspect origin' "
+                    "WHERE ticket=? AND thread_id=? AND status IN ('running','uncertain')",
+                    (row["ticket"], thread_id))
             continue
         # Recheck after the retry handoff: a queued retry or new requested turn owns it.
         fresh = runner(["bb", "thread", "show", thread_id, "--json"]).get("thread", {})
@@ -263,8 +283,10 @@ def reconcile(connection, runner=command_json):
                 active_workflows(thread_id, runner) or native_queue(thread_id, runner) or
                 latest_turn_request(thread_id, runner) != request_id):
             continue
-        connection.execute("UPDATE attempts SET status='blocked',detail='Native origin stopped with no durable work or current retry' WHERE ticket=?",
-                           (row["ticket"],))
+        connection.execute(
+            "UPDATE attempts SET status='blocked',detail='Native origin stopped with no durable work or current retry' "
+            "WHERE ticket=? AND thread_id=? AND status IN ('running','uncertain')",
+            (row["ticket"], thread_id))
 
 
 def origin_prompt(config, pr, ticket):

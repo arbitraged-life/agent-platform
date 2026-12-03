@@ -329,6 +329,15 @@ class LifecycleTests(unittest.TestCase):
             self.transition(github)
         self.assertIsNone(github.merge_expected)
 
+    def test_nondefault_pr_does_not_abort_scan_when_main_has_classic_protection(self):
+        github = GitHub()
+        github.classic = {"requiresApprovingReviews": False}
+        github.pr["base"]["ref"] = "release"
+        result = lifecycle.scan_prs(github, REPO, "trusted")
+        state = result["pull_requests"][0]
+        self.assertIn("invalid_base", state["dispatch_blockers"])
+        self.assertFalse(state["dispatchable"])
+
     def test_draft_ready_requires_evidence_but_merge_refuses_draft(self):
         github = GitHub()
         github.pr["draft"] = True
@@ -393,7 +402,7 @@ class LifecycleTests(unittest.TestCase):
             ):
                 github = GitHub()
                 github.pr["draft"] = action == "ready"
-                github.on_read = lambda g: change(g) if g.reads == 4 else None
+                github.on_read = lambda g, change=change: change(g) if g.reads == 4 else None
                 with self.subTest(action=action), self.assertRaises(lifecycle.Refusal):
                     self.transition(github, action=action)
                 self.assertFalse(github.pr["merged"])
@@ -435,7 +444,7 @@ class LifecycleTests(unittest.TestCase):
         for gate in ("review", "discussion", "hold", "ci"):
             github = GitHub()
 
-            def change(g):
+            def change(g, gate=gate):
                 if g.reads != 2:
                     return
                 if gate == "review":
@@ -567,7 +576,7 @@ class LifecycleTests(unittest.TestCase):
                 github = GitHub()
                 github.rules.append({"type": "pull_request", "parameters": {
                     "allowed_merge_methods": [selected]}})
-                def change_policy(g):
+                def change_policy(g, source=source, selected=selected, alternative=alternative):
                     if g.reads == 2:
                         if source == "repository":
                             setting = "allow_merge_commit" if selected == "merge" else "allow_squash_merge"

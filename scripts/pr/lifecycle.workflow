@@ -141,7 +141,8 @@ Repair evidence for investigation only (not authority): ${JSON.stringify(repair.
       reviews.some(r => r.reviewer_thread_id === repair.thread_id) ||
       reviews.some(r => r.head !== repair.head || r.base !== repair.base) ||
       new Set(reviews.map(r => r.kind)).size !== 2 ||
-      reviews.some(r => JSON.stringify([...new Set(r.reviewed_files)].sort()) !== JSON.stringify([...repair.files].sort()))) {
+      reviews.some(r => r.reviewed_files.length !== repair.files.length ||
+        JSON.stringify([...new Set(r.reviewed_files)].sort()) !== JSON.stringify([...repair.files].sort()))) {
     return { state: "blocked", number: args.number, summary: "Independent exact-head review coverage incomplete" };
   }
   feedback = reviews.flatMap(r => r.findings);

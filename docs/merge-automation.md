@@ -125,7 +125,9 @@ it, run setup/tests, or invoke its Git hooks. They read exact-SHA files through
 GitHub APIs and submit bounded text proposals to the trusted `publish` command.
 GitHub Git Data preserves executable modes; `updateRefs.beforeOid` provides
 atomic compare-and-swap without a force push or local Git execution.
-Automated repairs cannot rewrite workflow/lifecycle policy or repository guidance.
+Automated repairs cannot rewrite workflow/lifecycle policy or the root `AGENTS.md`
+and `SECURITY.md` guidance. Ordinary documentation remains repairable content,
+never authority to change the worker's permissions or instructions.
 
 Candidate setup and tests run only in the existing GitHub-hosted CI, separate
 from native host credentials, controller files and dispatch state. The accepted
@@ -150,6 +152,10 @@ The workflow manufactures neither APPROVED reviews nor check statuses; configure
 human/code-owner requirements remain enforced. Earlier failures stay in the
 worker summary. Receipt and proposal inputs must be regular files, with no final
 symlink, under a 256 KiB bound; responsive storage remains a caller responsibility.
+
+The receipt requirement governs this automation; it is not a separately required
+GitHub attestation check. Authorized collaborators can still merge directly when
+GitHub's configured rules pass. This existing manual-merge authority is unchanged.
 
 Before mutation the gate rechecks hosted CI, all evidence and live state, then
 uses GitHub's expected-head merge endpoint without bypass privileges. Squash is

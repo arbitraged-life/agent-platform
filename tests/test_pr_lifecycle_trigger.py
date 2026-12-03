@@ -3,8 +3,10 @@ import copy
 from contextlib import redirect_stdout
 import importlib.util
 import io
+from itertools import product
 import json
 from pathlib import Path
+# qlty-ignore(bandit:B404): Fixed local Python subprocess fixtures; no shell or untrusted code.
 import subprocess
 import sys
 import tempfile
@@ -125,6 +127,43 @@ class DispatchTests(unittest.TestCase):
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
         TRIGGER.reconcile(self.db, self.native())
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
+
+    def test_reconciliation_cannot_overwrite_concurrent_completion(self):
+        other = TRIGGER.database(self.temporary.name)
+        self.addCleanup(other.close)
+        for branch, outcome in product(("record", "quarantine", "release"),
+                                       ("completed", "waiting", "blocked")):
+            with self.subTest(branch=branch, outcome=outcome):
+                self.pr["number"] += 1
+                ticket = self.start()
+                if branch == "quarantine":
+                    self.db.execute("UPDATE attempts SET error_request='request-current',error_since=0 WHERE ticket=?",
+                                    (ticket,))
+                request = "request-current" if branch == "release" else "request-previous"
+                normal = self.native(diagnostic_request=request)
+                saved = []
+                def runner(arguments, normal=normal, ticket=ticket, outcome=outcome, saved=saved):
+                    if arguments[1:3] == ["provider-retry", "explain"]:
+                        TRIGGER.finish(other, ticket, "thr_owner", outcome)
+                        saved.append(tuple(other.execute("SELECT * FROM attempts WHERE ticket=?", (ticket,)).fetchone()))
+                    return normal(arguments)
+                TRIGGER.reconcile(self.db, runner)
+                self.assertEqual(tuple(self.db.execute("SELECT * FROM attempts WHERE ticket=?", (ticket,)).fetchone()),
+                                 saved[0])
+
+    def test_unpublished_reservation_reconciliation_preserves_late_completion(self):
+        ticket = TRIGGER.reserve(self.db, self.config, self.pr)
+        self.db.execute("UPDATE attempts SET created=0 WHERE ticket=?", (ticket,))
+        other = TRIGGER.database(self.temporary.name)
+        self.addCleanup(other.close)
+        def publish_and_finish():
+            other.execute("UPDATE attempts SET status='running',thread_id='thr_owner' WHERE ticket=?", (ticket,))
+            TRIGGER.finish(other, ticket, "thr_owner", "completed")
+            return 1000
+        with patch.object(TRIGGER.time, "time", side_effect=publish_and_finish):
+            TRIGGER.reconcile(self.db, lambda _: self.fail("Unpublished origin has no queryable identity"))
+        row = self.db.execute("SELECT status,thread_id FROM attempts WHERE ticket=?", (ticket,)).fetchone()
+        self.assertEqual(tuple(row), ("completed", "thr_owner"))
 
     def test_new_queued_work_wins_over_terminal_error_observation(self):
         self.start()

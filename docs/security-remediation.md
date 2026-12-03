@@ -88,8 +88,9 @@ disproved before integration. Exact-head correctness and security receipts repla
 the former Mergify owner-queue approval condition, not GitHub review approvals.
 Configured human, code-owner and last-push approval requirements remain additional
 mandatory gates. Draft transitions or green checks alone never authorize a merge.
-Automated repair cannot rewrite the protected workflow/lifecycle policy or repository
-guidance; those changes need a separately trusted operator.
+Automated repair cannot rewrite protected workflow/lifecycle policy, root `AGENTS.md`
+or `SECURITY.md`; those changes need a separately trusted operator. Other documentation
+is repairable content, not an authorization source.
 
 ## Limits and escalation
 

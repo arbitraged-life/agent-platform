@@ -243,7 +243,7 @@ class AdvisoryTests(unittest.TestCase):
                 index = root / '.git' / 'index'
                 staged = index.read_bytes()
                 calls = []
-                def runner(command, **kwargs):
+                def runner(command, root=root, relative=relative, **kwargs):
                     calls.append(kwargs['cwd'])
                     if len(calls) == len(module.LOCKFILES):
                         (root / relative).write_text('{"lockfileVersion":3,"packages":{}}')

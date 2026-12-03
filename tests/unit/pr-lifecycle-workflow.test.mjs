@@ -25,16 +25,20 @@ function scenario() {
   };
 }
 
-async function run(input) {
-  const responses = [input.repair, ...input.reviews, input.integration];
+async function run(input, responses = [input.repair, ...input.reviews, input.integration]) {
   let calls = 0;
+  let publisherCalled = false;
   const result = await execute(
     { repository: 'example/project', author: 'trusted', number: 7, controller: '/trusted/lifecycle.py' },
-    async () => responses[calls++],
+    async prompt => {
+      const response = responses[calls++];
+      if (response === input.integration) publisherCalled = true;
+      return typeof response === 'function' ? response(prompt) : response;
+    },
     async jobs => Promise.all(jobs.map(job => job())),
     () => {},
   );
-  return { result, publisherCalled: calls === 4 };
+  return { result, publisherCalled };
 }
 
 for (const [index, kind] of ['correctness', 'security'].entries()) {
@@ -47,6 +51,24 @@ for (const [index, kind] of ['correctness', 'security'].entries()) {
       assert.equal(publisherCalled, false);
     });
   }
+}
+
+for (const [name, mutate] of [
+  ['failed review', input => { input.reviews[0] = null; }],
+  ['incomplete review', input => { input.reviews[0].complete = false; }],
+  ['duplicate reviewer', input => { input.reviews[1].reviewer_thread_id = input.reviews[0].reviewer_thread_id; }],
+  ['repair-owned review', input => { input.reviews[0].reviewer_thread_id = input.repair.thread_id; }],
+  ['missing file coverage', input => { input.reviews[0].reviewed_files = ['src/a.py']; }],
+  ['extraneous file coverage', input => { input.reviews[0].reviewed_files = [...input.repair.files, 'unexpected.py']; }],
+  ['duplicate file coverage', input => { input.reviews[0].reviewed_files = [...input.repair.files, 'src/a.py']; }],
+]) {
+  test(`blocks ${name} before publication`, async () => {
+    const input = scenario();
+    mutate(input);
+    const { result, publisherCalled } = await run(input);
+    assert.equal(result.state, 'blocked');
+    assert.equal(publisherCalled, false);
+  });
 }
 
 for (const invalid of ['missing', 'different PR', 'different head']) {
@@ -73,3 +95,42 @@ for (const state of ['merged', 'waiting', 'blocked']) {
     assert.equal(result.head, input.repair.head);
   });
 }
+
+test('repairs an independent finding and integrates only the newly reviewed revision', async () => {
+  const first = scenario();
+  const second = scenario();
+  const finding = {
+    severity: 'high', file: 'src/a.py',
+    detail: 'Missing signatures are accepted before publication.',
+    fix: 'Reject a missing signature before updating the branch.',
+  };
+  first.reviews[0].findings = [finding];
+  second.repair.head = 'c'.repeat(40);
+  second.repair.thread_id = 'repair-next';
+  second.repair.verification.run_id = 43;
+  for (const review of second.reviews) review.head = second.repair.head;
+  second.integration.head = second.repair.head;
+  const repairFromFeedback = prompt => prompt.includes(finding.detail) && prompt.includes(finding.fix)
+    ? second.repair
+    : { ...second.repair, state: 'blocked', summary: 'Missing actionable review feedback.' };
+  const { result, publisherCalled } = await run(second, [
+    first.repair, ...first.reviews, repairFromFeedback, ...second.reviews, second.integration,
+  ]);
+  assert.equal(result.state, 'merged');
+  assert.equal(result.head, second.repair.head);
+  assert.equal(publisherCalled, true);
+});
+
+test('stops without publication when both independent review rounds retain findings', async () => {
+  const first = scenario();
+  const second = scenario();
+  const finding = { severity: 'high', file: 'src/a.py', detail: 'An unsigned publication is accepted.', fix: 'Require a signature.' };
+  first.reviews[0].findings = [finding];
+  second.reviews[0].findings = [finding];
+  const { result, publisherCalled } = await run(second, [
+    first.repair, ...first.reviews, second.repair, ...second.reviews,
+  ]);
+  assert.equal(result.state, 'blocked');
+  assert.equal(result.findings[0].detail, finding.detail);
+  assert.equal(publisherCalled, false);
+});
