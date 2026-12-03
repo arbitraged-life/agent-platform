@@ -49,10 +49,13 @@ with the consuming repository.
 
 ### Findings and verification
 
-- Anchor PR regression findings to the smallest relevant changed-line range in
-  the exact reviewed head. Security scans may use accurate unchanged-line or
-  file-level locations when no relevant changed line exists. Honor a tool's
-  allowed location set; report coverage limits rather than inventing locations.
+- Anchor PR regression findings to the smallest accurate location in the exact
+  reviewed diff. Prefer changed-line ranges in the reviewed head; for
+  deletion-only regressions with no valid head-side changed line, use an accurate
+  deletion-side or file-level location and identify its revision. Security scans
+  may use accurate unchanged-line or file-level locations when no relevant
+  changed line exists. Honor a tool's allowed location set; report coverage
+  limits rather than inventing locations.
 - State the triggering input or preconditions, concrete failing behavior,
   affected consumer or asset, and evidence from code or a focused reproduction.
   Distinguish observed facts from assumptions; give severity and confidence
