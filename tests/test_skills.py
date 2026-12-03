@@ -16,7 +16,7 @@ class SkillTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         for name in ['skills', 'licenses']:
-            shutil.copytree(ROOT / name, self.root / name)
+            shutil.copytree(ROOT / name, self.root / name, ignore=shutil.ignore_patterns('node_modules'))
         shutil.copyfile(ROOT / 'LICENSE', self.root / 'LICENSE')
 
     def edit(self, name, action):
