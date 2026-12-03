@@ -121,6 +121,12 @@ agent or proof that a model's judgment is correct**. Keep the deployment and
 native execution context trusted. The workflow does not manufacture GitHub
 APPROVED reviews or check statuses. Existing required human/code-owner reviews
 remain enforced when configured.
+Verification entries are successful acceptance assertions at the final head,
+not an unfiltered command history. Expected-failure probes must be wrapped in
+assertions that succeed only for the intended rejection. Earlier failures and
+their resolution stay in the worker summary; unresolved failures block progress.
+Receipt inputs must be regular files, with no final symlink, and are read under
+a 256 KiB byte bound. Trusted responsive storage remains a caller responsibility.
 
 Before mutation the gate rechecks all evidence and live state, then uses
 GitHub's expected-head squash endpoint without bypass privileges. GitHub

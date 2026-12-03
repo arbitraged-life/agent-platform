@@ -10,10 +10,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path
 import re
 import selectors
 import shutil
+import stat
 # qlty-ignore(bandit:B404): Fixed GitHub CLI argv with bounded pipes; never executes candidate code or a shell.
 import subprocess
 import sys
@@ -443,8 +443,11 @@ def scan_prs(client, repository, author, limit=30):
 
 
 def read_evidence(path):
+    require(hasattr(os, "O_NOFOLLOW") and hasattr(os, "O_NONBLOCK"), "safe receipt input is unsupported")
     try:
-        with Path(path).open("rb") as stream:
+        flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            require(stat.S_ISREG(os.fstat(stream.fileno()).st_mode), "evidence receipt must be a regular file")
             raw = stream.read(MAX_RECEIPT_BYTES + 1)
         require(len(raw) <= MAX_RECEIPT_BYTES, "evidence receipt exceeds size bound")
         return strict_json(raw)

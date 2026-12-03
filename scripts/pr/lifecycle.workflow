@@ -19,9 +19,9 @@ if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(args.repository) ||
 }
 
 const verificationSchema = {
-  type: "array", minItems: 1,
+  type: "array",
   items: { type: "object", properties: {
-    command: { type: "string", minLength: 1 }, exit_code: { type: "integer" },
+    command: { type: "string", minLength: 1 }, exit_code: { type: "integer", enum: [0] },
     summary: { type: "string", minLength: 1 }
   }, required: ["command", "exit_code", "summary"], additionalProperties: false }
 };
@@ -77,19 +77,25 @@ Use a clean isolated branch in this origin worktree; fetch the exact remote PR h
 If behind, use GitHub update-branch with expected_head_sha, then fetch the resulting head; never rebase/force-push.
 Read the actual failing job logs before proposing a fix. Fix root causes and relevant review findings, not scanner
 suppression unless independently established as a false positive with narrow documented evidence. Preserve user intent.
-Run repository-native setup/validation and exercise the changed public CLI/API/runtime surface. Record actual commands,
-exit codes and observable results. Do not assert a test ran if CI alone ran it. Do not add incidental wording/wiring tests.
+Run repository-native setup/validation and exercise the changed public CLI/API/runtime surface.
+The verification array contains only successful acceptance assertion commands at the final head, each with actual
+exit code 0 and observable results. For an expected rejection, run an assertion wrapper that exits 0 only when
+the expected failure is observed; do not list the raw failing probe as a successful verification.
+Report earlier failures and their resolution in summary. Omit a failed acceptance check from verification only
+after its cause is explained and that check passes in the appropriate permitted environment; unresolved failure
+means blocked. Do not assert a test ran if CI alone ran it. Do not add incidental wording/wiring tests.
 Commit only intended files; push a fast-forward to the existing source branch after verifying the remote parent.
 Do not resolve review threads or publish approvals. Do not modify governance to make your own failure green.
 If checks are in flight, return waiting; do not spawn another agent or schedule a retry. If no edit is needed,
 verify the exact head anyway. Reinspect immediately before returning. Ready requires current head/base, full changed
-file list, and successful actual verification. Include the actual verification for blocked/waiting observations,
-not an invented successful command. Prior independent review findings: ${JSON.stringify(feedback)}`, {
+file list, and at least one successful actual verification. For blocked/waiting states, verification may be empty;
+describe failed commands and unavailable evidence in summary rather than inventing a pass.
+Prior independent review findings: ${JSON.stringify(feedback)}`, {
     label: `Repair and verify ${attempt + 1}`, schema: repairSchema
   });
   if (!repair) return { state: "blocked", number: args.number, summary: "Repair worker failed; no merge attempted" };
   if (repair.state !== "ready") return { ...repair, number: args.number };
-  if (!repair.files.length || repair.verification.some(v => v.exit_code !== 0)) {
+  if (!repair.files.length || !repair.verification.length || repair.verification.some(v => v.exit_code !== 0)) {
     return { state: "blocked", number: args.number, summary: "Incomplete verification" };
   }
 

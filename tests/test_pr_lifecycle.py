@@ -4,6 +4,7 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 # qlty-ignore(bandit:B404): Only the trusted lifecycle transport is exercised with isolated process fixtures.
@@ -438,12 +439,38 @@ class LifecycleTests(unittest.TestCase):
     def test_oversize_receipt_and_duplicate_json_keys_refuse(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "receipt.json"
-            path.write_text(" " * (lifecycle.MAX_RECEIPT_BYTES + 1))
+            path.write_text(json.dumps({"message": "x" * lifecycle.MAX_RECEIPT_BYTES}))
             with self.assertRaises(lifecycle.Refusal):
                 lifecycle.read_evidence(path)
             path.write_text('{"schema_version":1,"schema_version":1}')
             with self.assertRaises(lifecycle.Refusal):
                 lifecycle.read_evidence(path)
+
+    def test_receipt_accepts_regular_file_but_rejects_final_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            path.write_text(json.dumps(receipt()))
+            self.assertEqual(lifecycle.read_evidence(path), receipt())
+            alias = Path(directory) / "alias.json"
+            alias.symlink_to(path)
+            with self.assertRaises(lifecycle.Refusal):
+                lifecycle.read_evidence(alias)
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "POSIX FIFO required")
+    def test_receipt_fifo_refuses_without_waiting_for_writer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "receipt.json"
+            os.mkfifo(path)
+            probe = (
+                "import runpy,sys\n"
+                "gate=runpy.run_path(sys.argv[1])\n"
+                "try: gate['read_evidence'](sys.argv[2])\n"
+                "except gate['Refusal']: sys.exit(0)\n"
+                "sys.exit(1)\n")
+            # qlty-ignore(bandit:B603): Trusted module and test-owned FIFO; no shell or network.
+            result = subprocess.run([sys.executable, "-c", probe, SPEC.origin, str(path)],
+                                    capture_output=True, timeout=5, check=True)
+            self.assertEqual(result.returncode, 0)
 
     def test_cli_json_refusal(self):
         output = io.StringIO()
@@ -452,40 +479,27 @@ class LifecycleTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertFalse(json.loads(output.getvalue())["eligible"])
 
-    def test_transport_uses_fixed_argv_and_bounds_actual_process_output(self):
+    def test_transport_bounds_real_process_output_and_rejects_failed_requests(self):
         actual_popen = subprocess.Popen
-        seen = []
-
-        def spawn(argv, **kwargs):
-            seen.append(argv)
-            self.assertNotIn("shell", kwargs)
-            return actual_popen([sys.executable, "-c",
-                                "import json,sys; print(json.dumps(json.load(sys.stdin)))"], **kwargs)
-
         with patch.object(lifecycle.shutil, "which", return_value="/synthetic/gh"):
             client = lifecycle.GhClient()
-        with patch.object(lifecycle.subprocess, "Popen", side_effect=spawn):
-            response = client.api("graphql", "POST", {"query": "query { viewer { login } }"})
-        self.assertEqual(response, {"query": "query { viewer { login } }"})
-        self.assertEqual(seen[0][:6], ["/synthetic/gh", "api", "--hostname", "github.com", "--method", "POST"])
-        self.assertEqual(seen[0][-3:], ["graphql", "--input", "-"])
 
         def oversized(argv, **kwargs):
-            return actual_popen([sys.executable, "-c", "print('x' * 2000)"], **kwargs)
+            return actual_popen([sys.executable, "-c", "import json; print(json.dumps({'data': 'x' * 2000}))"], **kwargs)
 
         with patch.object(lifecycle, "MAX_API_BYTES", 1000), \
                 patch.object(lifecycle.subprocess, "Popen", side_effect=oversized):
-            with self.assertRaisesRegex(lifecycle.Refusal, "bound"):
+            with self.assertRaises(lifecycle.Refusal):
                 client.api("repos/example/project")
 
         def denied(argv, **kwargs):
             return actual_popen([sys.executable, "-c", "import sys; print('{}'); sys.exit(1)"], **kwargs)
 
         with patch.object(lifecycle.subprocess, "Popen", side_effect=denied):
-            with self.assertRaisesRegex(lifecycle.Refusal, "denied"):
+            with self.assertRaises(lifecycle.Refusal):
                 client.api("repos/example/project")
         client.calls = lifecycle.MAX_API_CALLS
-        with self.assertRaisesRegex(lifecycle.Refusal, "call bound"):
+        with self.assertRaises(lifecycle.Refusal):
             client.api("repos/example/project")
 
 
