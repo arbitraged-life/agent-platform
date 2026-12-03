@@ -1,19 +1,30 @@
 """Generated architecture excludes installed dependencies and build output."""
 import json
 from pathlib import Path
-import subprocess
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/generate_architecture.py'
+SPEC = spec_from_loader('architecture', SourceFileLoader('architecture', str(SCRIPT)))
+architecture = module_from_spec(SPEC)
+with patch.object(sys, 'path', [str(SCRIPT.parent), *sys.path]):
+    SPEC.loader.exec_module(architecture)
+
+
+def generate(root, mode):
+    with patch.object(sys, 'argv', [str(SCRIPT), mode, '--root', str(root)]):
+        architecture.main()
 
 
 class ArchitectureInventoryTests(unittest.TestCase):
     def test_ignored_dependencies_do_not_become_runtime_nodes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            subprocess.run(['git', 'init', '--quiet', str(root)], check=True)
+            architecture.git_output(root, 'init', '--quiet')
             (root / '.gitignore').write_text('node_modules/\ndist/\n')
             for relative in (
                 'runtime/plugin/connection.mjs',
@@ -23,8 +34,7 @@ class ArchitectureInventoryTests(unittest.TestCase):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('export const value = 1;\n')
-            subprocess.run([sys.executable, str(SCRIPT), '--write', '--root', str(root)],
-                           check=True, capture_output=True, text=True)
+            generate(root, '--write')
             document = (root / 'docs/generated/runtime-map.md').read_text()
             self.assertIn('plugin/connection.mjs', document)
             self.assertNotIn('node_modules', document)
@@ -43,12 +53,9 @@ class ArchitectureInventoryTests(unittest.TestCase):
                 ignored = module.parent / relative
                 ignored.parent.mkdir(parents=True, exist_ok=True)
                 ignored.write_text('export const ignored = 1;\n')
-            subprocess.run([sys.executable, str(SCRIPT), '--write', '--root', str(root)],
-                           check=True, capture_output=True, text=True)
+            generate(root, '--write')
             document = (root / 'docs/generated/runtime-map.md').read_text()
             self.assertIn('plugin/connection.mjs', document)
             self.assertNotIn('node_modules', document)
             self.assertNotIn('dist/bundle.mjs', document)
-            subprocess.run(
-                [sys.executable, str(SCRIPT), '--check', '--root', str(root)],
-                check=True, capture_output=True, text=True)
+            generate(root, '--check')
