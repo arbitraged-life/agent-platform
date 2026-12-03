@@ -102,7 +102,7 @@ def safe_path(path):
     # Escape controls/bidi/invalid UTF-8, HTML, mentions and Markdown syntax before
     # bounding the rendered text. Inline HTML alone does not disable Markdown.
     text = json.dumps(path, ensure_ascii=True).replace("@", "\\u0040")
-    escaped = html.escape(text).translate(
+    escaped = html.escape(text, quote=False).translate(
         {ord(char): f"&#{ord(char)};" for char in "\\`*_[]!|{}():~#"})
     if len(escaped) > 240:
         escaped = escaped[:237]

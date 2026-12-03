@@ -77,9 +77,12 @@ identity, consumer data, telemetry, and authorized compute/provider budgets.
   not select or deploy a runtime. Bootstrap the installer from pinned trusted
   code. Skill catalog, upstream hashes/revisions, licenses, and explicit overlays
   must remain consistent. Installing skills grants no tools or permissions.
-- **Data and supply chain:** telemetry must remain approved structured metadata,
+- **Data and supply chain:** default telemetry is approved structured metadata,
   excluding raw prompts, tool arguments, credentials, and local file paths.
-  Provider/export destinations and credential use remain consumer-authorized.
+  Explicitly authorized opt-in evidence capture may include bounded, sanitized
+  tool argument/result previews and local paths. Sanitization does not prove all
+  sensitive content was removed; consumers must authorize content and destinations.
+  Never use capture to collect credentials. Credential use remains consumer-authorized.
   Preserve commit-pinned actions, trusted workflow execution contexts, dependency
   locks, and secret boundaries; development dependencies and bundled templates
   are included when they provide a realistic attack path.

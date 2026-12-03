@@ -410,13 +410,22 @@ def _inspect_pr(client, repository, number, author, merge_method):
     if behind != 0 or comparison["status"] not in {"ahead", "identical"} or comparison["base_commit"]["sha"] != base:
         blockers.append("head is behind or compare API does not prove current base")
     rules = pages(client, f"{root}/rules/branches/{quote(pr['base']['ref'], safe='')}")
+    classic = default["branchProtectionRule"]
+    if classic is not None:
+        # GraphQL does not expose classic last-push approval; REST supplies it.
+        protection = client.api(f"{root}/branches/{quote(pr['base']['ref'], safe='')}/protection")
+        reviews = protection.get("required_pull_request_reviews")
+        require(reviews is None or isinstance(reviews, dict), "unreadable classic approval policy")
+        last_push = reviews.get("require_last_push_approval", False) if reviews is not None else False
+        require(type(last_push) is bool, "invalid classic last-push approval policy")
+        classic["requiresLastPushApproval"] = last_push
     methods = set()
     for method, setting in (("squash", "allow_squash_merge"), ("merge", "allow_merge_commit")):
         require(type(repo.get(setting)) is bool, "unreadable repository merge methods")
         if repo[setting] and (merge_method is None or merge_method == method):
             methods.add(method)
     required, approvals, stale, decision_required = rule_requirements(
-        rules, default["branchProtectionRule"], blockers, methods)
+        rules, classic, blockers, methods)
     if not methods:
         blockers.append("no permitted merge method" if merge_method is None else
                         "merge method is forbidden: " + merge_method)
@@ -615,7 +624,7 @@ def validate_evidence(evidence, state, head, base):
     require(len(raw.encode()) <= MAX_RECEIPT_BYTES, "evidence receipt exceeds size bound")
     require(set(evidence) == {"schema_version", "repository", "number", "head", "base", "repair_thread_id", "reviews", "verification"},
             "unexpected or missing evidence fields")
-    require(type(evidence["schema_version"]) is int and evidence["schema_version"] == 2, "unsupported evidence schema")
+    require(type(evidence["schema_version"]) is int and evidence["schema_version"] == 3, "unsupported evidence schema")
     require(type(evidence["number"]) is int and evidence["number"] == state["number"] and
             evidence["repository"] == state["repository"], "evidence target mismatch")
     require(evidence["head"] == head == state["head"] and evidence["base"] == base == state["base"],
@@ -627,7 +636,7 @@ def validate_evidence(evidence, state, head, base):
     kinds = set()
     identities = {repair.strip()}
     for review in reviews:
-        require(isinstance(review, dict) and set(review) == {"kind", "reviewer_thread_id", "complete", "reviewed_files", "findings", "summary"},
+        require(isinstance(review, dict) and set(review) == {"kind", "reviewer_thread_id", "head", "base", "complete", "reviewed_files", "findings", "summary"},
                 "unexpected or missing review fields")
         kind = review["kind"]
         require(isinstance(kind, str) and kind in {"correctness", "security"} and kind not in kinds,
@@ -638,6 +647,7 @@ def validate_evidence(evidence, state, head, base):
                 "reviewer identities must differ from repair and each other")
         identities.add(identity.strip())
         require(review["complete"] is True, "incomplete independent review")
+        require(review["head"] == head and review["base"] == base, "stale independent review head/base")
         coverage = review["reviewed_files"]
         require(isinstance(coverage, list) and len(coverage) == len(state["files"]) and
                 all(isinstance(path, str) for path in coverage) and set(coverage) == set(state["files"]),

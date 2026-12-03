@@ -18,8 +18,10 @@ consumer owns deployment, credentials, approvals and merging policy.
    In a source checkout the helper compares its declared paths with tracked
    `package-lock.json` and `npm-shrinkwrap.json` files before and after the npm
    lookups, using the checkout's index without inherited `GIT_*` overrides.
-   Review new paths before adding them to `LOCKFILES`. Changed tracked paths or
-   staged lockfile revisions still present at the final observation fail closed.
+   Each audited lockfile must byte-match its indexed blob before and after those
+   lookups. Matching staged content is allowed; a pre-existing or sustained
+   index/working-file mismatch fails closed. Changed tracked paths or index
+   revisions also fail closed. Review new paths before adding them to `LOCKFILES`.
    Exports without a checkout marker use the declared paths. A package directory
    containing both lockfile types is rejected, even if the sibling is untracked:
    npm prefers shrinkwrap and would otherwise silently ignore the package lock.
@@ -78,17 +80,16 @@ Remove this override only after Miniflare's normal dependency graph resolves a
 patched version and the advisory, Worker, and local runtime checks pass.
 No deployed Worker or consumer installation is changed by this source fix.
 
-## Manual security merge boundary
+## Independent security review boundary
 
-Security-titled PRs are excluded from both the Mergify automatic owner
-fast lane and its queue rule even when CI and security checks pass. The
-matching condition is case-insensitive. **In addition**, all owner-authored
-PRs entering the Mergify queue require at least one independent approved review,
-so renaming a security PR cannot bypass review through the generic fast lane.
-This deliberately narrows unattended owner merges; Renovate's separate native
-automerge policy is unchanged. Review and disposition of security findings
-must precede an explicit manual merge. A draft transition or green check alone
-does not authorize merging security-sensitive changes.
+Security titles or labels neither authorize a merge nor exclude an owner PR from
+the native lifecycle. Actual security findings must be fixed or independently
+disproved before integration. Exact-head correctness and security receipts replace
+the former Mergify owner-queue approval condition, not GitHub review approvals.
+Configured human, code-owner and last-push approval requirements remain additional
+mandatory gates. Draft transitions or green checks alone never authorize a merge.
+Automated repair cannot rewrite the protected workflow/lifecycle policy or repository
+guidance; those changes need a separately trusted operator.
 
 ## Limits and escalation
 
@@ -101,11 +102,11 @@ consumer must be read back independently.
 For source-code findings, prefer vendor-provided deterministic autofixes or
 CodeQL/Copilot Autofix suggestions where available. Do not treat the existence
 of an advisory, fix suggestion, or bot label as verified installation or safe
-publication. A coding agent may be used for a *bounded* unresolved fix under
-the existing review-remediation contract: exact trusted finding, restricted
-paths, limited attempts, offline verification, independently approved PR
-publication, and no inferred merge/deploy authorization. Do not build another
-agent queue or scheduler in `agent-platform`.
+publication. A coding agent may be used for a *bounded* unresolved fix through
+the native lifecycle: exact trusted finding, restricted paths, limited attempts,
+GitHub-hosted candidate verification, independent exact-revision reviews, and the
+guarded integration publisher. This is not authorization to deploy or change
+consumer infrastructure. Do not add a second queue or scheduler.
 
 Permissions, sandbox configuration, credentials, CI protections, major-version
 changes, provider accounts and runtime deployments remain human-reviewed.

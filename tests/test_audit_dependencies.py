@@ -20,8 +20,10 @@ SPEC.loader.exec_module(module)
 class AdvisoryTests(unittest.TestCase):
     @staticmethod
     def git(root, *args):
+        environment = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
         # qlty-ignore(bandit:B603): Local Git index fixture with fixed arguments, no shell.
-        subprocess.run([shutil.which('git'), *args], cwd=root, check=True, capture_output=True)
+        subprocess.run([shutil.which('git'), *args], cwd=root, env=environment,
+                       check=True, capture_output=True)
 
     def fixture(self, root):
         for name in module.LOCKFILES:
@@ -170,6 +172,86 @@ class AdvisoryTests(unittest.TestCase):
                 runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
                 reports = module.audit_dependencies(root, runner=runner)
                 self.assertEqual([r['lockfile'] for r in reports], list(module.LOCKFILES))
+
+    def test_prestaged_lockfile_divergence_fails_without_mutating_source_or_index(self):
+        for relative in module.LOCKFILES:
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.git(root, 'init', '--quiet')
+                self.fixture(root)
+                self.git(root, 'add', '.')
+                lock = root / relative
+                original = lock.read_bytes()
+                lock.write_text('{"lockfileVersion":3,"packages":{}}')
+                self.git(root, 'add', relative)
+                lock.write_bytes(original)
+                index = root / '.git' / 'index'
+                staged = index.read_bytes()
+                runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+                with self.assertRaisesRegex(RuntimeError, 'lockfile differs from the Git index'):
+                    module.audit_dependencies(root, runner=runner)
+                runner.assert_not_called()
+                self.assertEqual(lock.read_bytes(), original)
+                self.assertEqual(index.read_bytes(), staged)
+
+    def test_matching_staged_lockfile_contents_are_audited_without_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, 'init', '--quiet')
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            contents = b'{"lockfileVersion":3,"packages":{}}'
+            for relative in module.LOCKFILES:
+                (root / relative).write_bytes(contents)
+                self.git(root, 'add', relative)
+            index = root / '.git' / 'index'
+            staged = index.read_bytes()
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+            reports = module.audit_dependencies(root, runner=runner)
+            self.assertEqual([r['lockfile'] for r in reports], list(module.LOCKFILES))
+            self.assertEqual(runner.call_count, len(module.LOCKFILES))
+            self.assertEqual(index.read_bytes(), staged)
+            for relative in module.LOCKFILES:
+                self.assertEqual((root / relative).read_bytes(), contents)
+
+    def test_symlinked_lockfile_cannot_stand_in_for_index_contents(self):
+        for staged_link in (False, True):
+            with self.subTest(staged_link=staged_link), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.git(root, 'init', '--quiet')
+                self.fixture(root)
+                self.git(root, 'add', '.')
+                lock = root / module.LOCKFILES[0]
+                target = root / 'lock-target.json'
+                target.write_bytes(lock.read_bytes())
+                lock.unlink()
+                lock.symlink_to(target.name)
+                if staged_link:
+                    self.git(root, 'add', module.LOCKFILES[0])
+                runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+                with self.assertRaisesRegex(RuntimeError, 'lockfile differs from the Git index'):
+                    module.audit_dependencies(root, runner=runner)
+                runner.assert_not_called()
+
+    def test_unstaged_lockfile_drift_during_the_last_lookup_fails_closed(self):
+        for relative in module.LOCKFILES:
+            with self.subTest(relative=relative), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.git(root, 'init', '--quiet')
+                self.fixture(root)
+                self.git(root, 'add', '.')
+                index = root / '.git' / 'index'
+                staged = index.read_bytes()
+                calls = []
+                def runner(command, **kwargs):
+                    calls.append(kwargs['cwd'])
+                    if len(calls) == len(module.LOCKFILES):
+                        (root / relative).write_text('{"lockfileVersion":3,"packages":{}}')
+                    return subprocess.CompletedProcess(command, 0, self.report())
+                with self.assertRaisesRegex(RuntimeError, 'lockfile differs from the Git index'):
+                    module.audit_dependencies(root, runner=runner)
+                self.assertEqual(len(calls), len(module.LOCKFILES))
+                self.assertEqual(index.read_bytes(), staged)
 
     def test_lockfiles_staged_during_the_last_advisory_lookup_fail_closed(self):
         for name in ('package-lock.json', 'npm-shrinkwrap.json'):

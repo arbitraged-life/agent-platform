@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import selectors
 import shutil
 import sqlite3
 # qlty-ignore(bandit:B404): Fixed executable/argv calls; no shell or candidate code.
@@ -23,12 +24,53 @@ def command_json(arguments, *, stdin=None, timeout=90):
     executable = shutil.which(arguments[0])
     if not executable:
         raise ValueError("Required executable is unavailable")
+    argv = [executable, *arguments[1:]]
+    output = bytearray()
+    limit = 8_388_608
+    payload = memoryview(stdin.encode()) if stdin is not None else None
     # qlty-ignore(bandit:B603): Executable resolved above; argument arrays, no shell.
-    result = subprocess.run([executable, *arguments[1:]], input=stdin,
-                            capture_output=True, text=True, timeout=timeout)
-    if result.returncode or len(result.stdout.encode()) > 8_388_608:
-        raise ValueError("Native integration command failed or exceeded output limit")
-    return json.loads(result.stdout)
+    with subprocess.Popen(argv, stdin=subprocess.PIPE if payload is not None else None,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0) as process:
+        deadline = time.monotonic() + timeout
+        try:
+            with selectors.DefaultSelector() as selector:
+                selector.register(process.stdout, selectors.EVENT_READ)
+                if payload:
+                    os.set_blocking(process.stdin.fileno(), False)
+                    selector.register(process.stdin, selectors.EVENT_WRITE)
+                elif payload is not None:
+                    process.stdin.close()
+                while selector.get_map():
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise subprocess.TimeoutExpired(argv, timeout)
+                    for key, _ in selector.select(remaining):
+                        if key.fileobj is process.stdin:
+                            try:
+                                written = os.write(process.stdin.fileno(), payload[:65536])
+                                payload = payload[written:]
+                            except BrokenPipeError:
+                                payload = payload[:0]
+                            if not payload:
+                                selector.unregister(process.stdin)
+                                process.stdin.close()
+                        else:
+                            chunk = os.read(process.stdout.fileno(), min(65536, limit - len(output) + 1))
+                            if not chunk:
+                                selector.unregister(process.stdout)
+                            else:
+                                output.extend(chunk)
+                                if len(output) > limit:
+                                    raise ValueError("Native integration command failed or exceeded output limit")
+            code = process.wait(timeout=max(0, deadline - time.monotonic()))
+            if code:
+                raise ValueError("Native integration command failed or exceeded output limit")
+        finally:
+            # Only the invoked CLI belongs to us; never signal native daemon groups.
+            if process.poll() is None:
+                process.kill()
+            process.wait()
+    return json.loads(output.decode())
 
 
 def load_config(path):

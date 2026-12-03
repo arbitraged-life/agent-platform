@@ -28,6 +28,7 @@ class GitHub:
     def __init__(self):
         self.repository = {"full_name": REPO, "default_branch": "main", "node_id": "REPO_node",
                            "allow_squash_merge": True, "allow_merge_commit": True}
+        self.classic_reviews = None
         self.base_sha = BASE
         self.pr = {"number": 7, "node_id": "PR_node", "title": "fix: safe lifecycle",
                    "html_url": "https://github.com/example/project/pull/7",
@@ -108,6 +109,8 @@ class GitHub:
             return copy.deepcopy(self.pr)
         if path == root + "/git/ref/heads/main":
             return {"object": {"sha": self.base_sha}}
+        if path == root + "/branches/main/protection":
+            return {"required_pull_request_reviews": copy.deepcopy(self.classic_reviews)}
         if path.startswith(root + "/pulls?state=open"):
             return [copy.deepcopy(self.pr)]
         if path.startswith(root + "/rules/branches/"):
@@ -182,9 +185,10 @@ class GitHub:
 
 
 def receipt():
-    return {"schema_version": 2, "repository": REPO, "number": 7, "head": HEAD,
+    return {"schema_version": 3, "repository": REPO, "number": 7, "head": HEAD,
             "base": BASE, "repair_thread_id": "repair",
             "reviews": [{"kind": kind, "reviewer_thread_id": kind, "complete": True,
+                         "head": HEAD, "base": BASE,
                          "reviewed_files": ["src/a.py", "tests/test_a.py"], "findings": [],
                          "summary": "Reviewed the entire diff and invariants."}
                         for kind in ("correctness", "security")],
@@ -299,6 +303,32 @@ class LifecycleTests(unittest.TestCase):
         github.review_decision = "APPROVED"
         self.assertTrue(self.inspect(github)["eligible"])
 
+    def test_classic_last_push_approval_is_read_from_rest(self):
+        github = GitHub()
+        github.classic = {"requiresApprovingReviews": False}
+        github.classic_reviews = {"require_last_push_approval": True}
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+        self.assertIsNone(github.merge_expected)
+        github.review_decision = "APPROVED"
+        self.assertTrue(self.transition(github)["merged"])
+
+    def test_unreadable_classic_approval_policy_refuses_merge(self):
+        for policy in ([], False, {"require_last_push_approval": "true"}):
+            with self.subTest(policy=policy):
+                github = GitHub()
+                github.classic = {}
+                github.classic_reviews = policy
+                with self.assertRaises(lifecycle.Refusal):
+                    self.transition(github)
+                self.assertIsNone(github.merge_expected)
+        github = GitHub()
+        github.classic = {}
+        github.deny = "/branches/main/protection"
+        with self.assertRaises(lifecycle.Refusal):
+            self.transition(github)
+        self.assertIsNone(github.merge_expected)
+
     def test_draft_ready_requires_evidence_but_merge_refuses_draft(self):
         github = GitHub()
         github.pr["draft"] = True
@@ -315,6 +345,11 @@ class LifecycleTests(unittest.TestCase):
             lambda e: e.update(base="c" * 40),
             lambda e: e.update(number=True),
             lambda e: e.update(schema_version=True),
+            lambda e: e.update(schema_version=2),
+            lambda e: e["reviews"][0].update(head="c" * 40),
+            lambda e: e["reviews"][0].update(base="c" * 40),
+            lambda e: e["reviews"][0].pop("head"),
+            lambda e: e["reviews"][0].pop("base"),
             lambda e: e["reviews"][0].update(complete=False),
             lambda e: e["reviews"][0].update(complete=1),
             lambda e: e["reviews"][0].update(reviewed_files=[]),

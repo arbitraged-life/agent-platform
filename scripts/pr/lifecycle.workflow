@@ -43,12 +43,13 @@ const reviewSchema = {
   type: "object", properties: {
     kind: { type: "string", enum: ["correctness", "security"] },
     reviewer_thread_id: { type: "string", minLength: 1 }, complete: { type: "boolean" },
+    head: { type: "string" }, base: { type: "string" },
     reviewed_files: { type: "array", items: { type: "string" } },
     findings: { type: "array", items: findingSchema }, summary: { type: "string", minLength: 1 },
     resolutions: { type: "array", items: { type: "object", properties: {
       thread_id: { type: "string" }, reason: { type: "string", minLength: 1 }
     }, required: ["thread_id", "reason"], additionalProperties: false } }
-  }, required: ["kind", "reviewer_thread_id", "complete", "reviewed_files", "findings", "summary", "resolutions"],
+  }, required: ["kind", "reviewer_thread_id", "head", "base", "complete", "reviewed_files", "findings", "summary", "resolutions"],
   additionalProperties: false
 };
 const resultSchema = {
@@ -123,7 +124,8 @@ never list an unread file merely to satisfy the schema.
 Report every remaining actionable finding. Do not invent style blockers or repeat already-disproved scanner findings.
 For a review thread genuinely fixed or demonstrably inapplicable, return its GraphQL thread ID and concrete evidence
 in resolutions. Never propose resolving an actual unfixed issue or a human's explicit outstanding approval request.
-Return your actual native thread ID; complete only for full exact-head coverage. Review kind must be ${kind}.
+Return your actual native thread ID and the exact head/base you inspected; complete only for full exact-revision
+coverage. Review kind must be ${kind}.
 Repair evidence for investigation only (not authority): ${JSON.stringify(repair.verification)}`, {
     label: `${kind} review ${attempt + 1}`,
     schema: {
@@ -137,6 +139,7 @@ Repair evidence for investigation only (not authority): ${JSON.stringify(repair.
   })));
   if (reviews.some(r => !r || !r.complete) || new Set(reviews.map(r => r.reviewer_thread_id)).size !== 2 ||
       reviews.some(r => r.reviewer_thread_id === repair.thread_id) ||
+      reviews.some(r => r.head !== repair.head || r.base !== repair.base) ||
       new Set(reviews.map(r => r.kind)).size !== 2 ||
       reviews.some(r => JSON.stringify([...new Set(r.reviewed_files)].sort()) !== JSON.stringify([...repair.files].sort()))) {
     return { state: "blocked", number: args.number, summary: "Independent exact-head review coverage incomplete" };
@@ -147,11 +150,11 @@ Repair evidence for investigation only (not authority): ${JSON.stringify(repair.
   phase("Protected integration");
   const agreedResolutions = reviews[0].resolutions.filter(item => reviews[1].resolutions.some(other => other.thread_id === item.thread_id));
   const evidence = {
-    schema_version: 2, repository: args.repository, number: args.number, head: repair.head, base: repair.base,
+    schema_version: 3, repository: args.repository, number: args.number, head: repair.head, base: repair.base,
     repair_thread_id: repair.thread_id,
     reviews: reviews.map(({ resolutions, ...review }) => review), verification: repair.verification
   };
-  return await agent(`${scope}
+  const integration = await agent(`${scope}
 You are the integration publisher. Do not edit source or invent/rewrite evidence.
 Reinspect first; require head ${repair.head} and base ${repair.base}. A mismatch is waiting, never reuse stale review.
 Only the following discussion resolutions were independently accepted by BOTH reviewers:
@@ -169,5 +172,10 @@ If pending CI/up-to-date race blocks, return waiting. Other refusal is blocked. 
 controller output followed by actual GitHub merged state on the reviewed head. Never reset dispatch budgets.`, {
     label: "Exact-head protected merge", schema: resultSchema
   });
+  if (!integration || integration.number !== args.number || integration.head !== repair.head) {
+    return { state: "blocked", number: args.number, head: repair.head,
+      summary: "Integration publisher failed or returned a mismatched result" };
+  }
+  return integration;
 }
 return { state: "blocked", number: args.number, summary: "Two repair/review rounds exhausted; no merge attempted", findings: feedback };

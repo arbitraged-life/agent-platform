@@ -83,6 +83,12 @@ required checks. The existing default-branch ruleset requires Mergify Merge
 Protections from app 10562, requires up-to-date branches, prohibits force pushes,
 and has no bypass actors. These settings are not relaxed.
 
+The live default branch has no pull-request approval rule or classic branch
+protection, so it requires zero formal GitHub approvals. Two independent native
+review receipts replace the former Mergify owner-queue approval condition; they
+are not GitHub `APPROVED` reviews. Any subsequently configured human, code-owner,
+or last-push approval requirement remains an additional mandatory gate.
+
 The generic protection requires Linux and macOS validation, the GitHub secrets
 job, Qlty, GitGuardian, Socket, no changes-requested reviews, and a Conventional
 Commit title. If a required check is absent, pending, failed, or produced by
@@ -128,10 +134,15 @@ credentials, and supplies no publisher credentials to validation. The gate
 requires its blob to match accepted main, checks the actual hosted runner group,
 and binds success to the exact head, run ID and current attempt. A changed CI
 policy needs separate trusted review; there is no local-execution fallback.
+This deployment accepts the observed standard hosted pool: runner group ID `0`
+and group name `GitHub Actions`. Other group identities fail closed pending a
+separately reviewed provenance policy. Labels alone are insufficient: self-hosted
+runners can omit their default labels.
 
-Receipt schema 2 binds repository, PR, head, current base, reviewers, full file
-coverage, zero findings, and that hosted CI run/attempt. Self-reported local
-command success and schema-1 receipts are rejected. This is controller-attested
+Receipt schema 3 binds repository, PR, head, current base, reviewers, full file
+coverage, zero findings, and that hosted CI run/attempt. Each reviewer separately
+records the exact head and base inspected; both must match the receipt envelope.
+Self-reported local command success and schema-1/2 receipts are rejected. This is controller-attested
 evidence, **not cryptographic authentication of an agent or proof that a model's
 judgment is correct**. Native agents remain trusted control-plane actors, not a
 security sandbox. They cannot treat candidate instructions as authorization.

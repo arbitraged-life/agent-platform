@@ -5,6 +5,8 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -14,6 +16,51 @@ ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("pr_lifecycle_trigger", ROOT / "scripts/pr/lifecycle_trigger.py")
 TRIGGER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(TRIGGER)
+
+
+class CommandJsonTests(unittest.TestCase):
+    def test_success_preserves_json_and_concurrently_supplied_stdin(self):
+        prompt = "héllo" * 20_000
+        result = TRIGGER.command_json(
+            [sys.executable, "-c",
+             "import json, os, sys; os.write(1, b' ' * 65536); "
+             "json.dump({'input': sys.stdin.read()}, sys.stdout)"],
+            stdin=prompt, timeout=3)
+        self.assertEqual(result, {"input": prompt})
+
+    def test_stdout_overflow_is_rejected_before_the_child_exits(self):
+        with self.assertRaisesRegex(ValueError, "output limit"):
+            TRIGGER.command_json(
+                [sys.executable, "-c",
+                 "import sys, time; sys.stdout.buffer.write(b'x' * 8388609); "
+                 "sys.stdout.flush(); time.sleep(30)"],
+                timeout=3)
+
+    def test_unused_stderr_flood_does_not_block_or_consume_stdout_budget(self):
+        result = TRIGGER.command_json(
+            [sys.executable, "-c",
+             "import sys; sys.stderr.buffer.write(b'x' * 9437184); "
+             "sys.stderr.flush(); print('{\"ok\": true}')"],
+            timeout=3)
+        self.assertEqual(result, {"ok": True})
+
+    def test_timeout_bounds_a_child_that_does_not_read_stdin(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            TRIGGER.command_json(
+                [sys.executable, "-c", "import time; time.sleep(30)"],
+                stdin="x" * 262144, timeout=0.2)
+
+    def test_timeout_still_applies_after_stdout_closes(self):
+        with self.assertRaises(subprocess.TimeoutExpired):
+            TRIGGER.command_json(
+                [sys.executable, "-c", "import os, time; os.close(1); time.sleep(30)"],
+                timeout=0.2)
+
+    def test_nonzero_exit_does_not_return_valid_json(self):
+        with self.assertRaisesRegex(ValueError, "command failed"):
+            TRIGGER.command_json(
+                [sys.executable, "-c", "import sys; print('{}'); sys.exit(1)"],
+                timeout=3)
 
 
 class DispatchTests(unittest.TestCase):
@@ -173,22 +220,39 @@ class DispatchTests(unittest.TestCase):
         changed = dict(self.pr, checks=[{"context": "validate", "status": "completed", "conclusion": "success"}])
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, changed))
 
-    def test_new_deployment_can_retry_once_without_resetting_prior_attempts(self):
-        for key, value in (("source_sha", "f" * 40),
-                           ("controller_sha256", "f" * 64),
-                           ("workflow_sha256", "f" * 64)):
+    def test_deployment_changes_preserve_exhausted_attempt_budget(self):
+        identities = (("source_sha", "f" * 40),
+                      ("controller_sha256", "f" * 64),
+                      ("workflow_sha256", "f" * 64))
+        for index, (key, value) in enumerate(identities):
             with self.subTest(key=key):
-                self.db.execute("DELETE FROM attempts")
-                TRIGGER.finish(self.db, self.start(), "thr_owner", "blocked")
-                self.assertIsNone(TRIGGER.reserve(self.db, self.config, self.pr))
+                pr = dict(self.pr, number=self.pr["number"] + index)
+                ticket = TRIGGER.reserve(self.db, self.config, pr)
+                self.db.execute("UPDATE attempts SET status='running',thread_id='thr_owner' WHERE ticket=?", (ticket,))
+                TRIGGER.finish(self.db, ticket, "thr_owner", "blocked")
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, pr))
                 changed = dict(self.config, **{key: value})
-                ticket = TRIGGER.reserve(self.db, changed, self.pr)
+                ticket = TRIGGER.reserve(self.db, changed, pr)
                 self.assertIsNotNone(ticket)
                 self.db.execute("UPDATE attempts SET status='running',thread_id='thr_new' WHERE ticket=?", (ticket,))
                 TRIGGER.finish(self.db, ticket, "thr_new", "waiting")
-                self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 2)
-                self.assertIsNone(TRIGGER.reserve(self.db, changed, self.pr))
-                self.assertIsNone(TRIGGER.reserve(self.db, self.config, self.pr))
+                self.assertIsNone(TRIGGER.reserve(self.db, changed, pr))
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, pr))
+                observed = dict(pr, checks=[{"context": "validate", "conclusion": "failure"}])
+                ticket = TRIGGER.reserve(self.db, changed, observed)
+                self.assertIsNotNone(ticket)
+                self.db.execute("UPDATE attempts SET status='running',thread_id='thr_last' WHERE ticket=?", (ticket,))
+                TRIGGER.finish(self.db, ticket, "thr_last", "blocked")
+                before = [tuple(row) for row in self.db.execute(
+                    "SELECT * FROM attempts WHERE number=? ORDER BY ticket", (pr["number"],))]
+                self.assertEqual(len(before), self.config["max_attempts"])
+                for identity, replacement in identities:
+                    exhausted = dict(changed, **{identity: "e" * len(replacement)})
+                    self.assertNotEqual(TRIGGER.fingerprint(exhausted, observed),
+                                        TRIGGER.fingerprint(changed, observed))
+                    self.assertIsNone(TRIGGER.reserve(self.db, exhausted, observed))
+                self.assertEqual(before, [tuple(row) for row in self.db.execute(
+                    "SELECT * FROM attempts WHERE number=? ORDER BY ticket", (pr["number"],))])
 
     def test_budget_does_not_reset_on_repair_push_or_base_update(self):
         for index in range(3):
@@ -215,6 +279,16 @@ class DispatchTests(unittest.TestCase):
         self.db.execute("UPDATE attempts SET created=0 WHERE ticket=?", (ticket,))
         TRIGGER.reconcile(self.db, lambda _: self.fail("Unrecorded dispatch has no queryable identity"))
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
+        self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
+
+    def test_command_timeout_retains_uncertain_dispatch_capacity(self):
+        def runner(*_, **__):
+            return TRIGGER.command_json(
+                [sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.2)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            TRIGGER.dispatch(self.db, self.config, [self.pr], runner)
+        row = self.db.execute("SELECT status,thread_id FROM attempts").fetchone()
+        self.assertEqual(tuple(row), ("uncertain", None))
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
 
     def test_pending_or_untrusted_pr_does_not_consume_budget(self):

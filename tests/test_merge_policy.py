@@ -178,6 +178,7 @@ class MergePolicyTests(unittest.TestCase):
         # auto_merge_conditions triggers autoqueue, not just a required check.
         # A required Mergify status can evaluate Renovate without queueing it.
         self.assertNotIn("auto_merge_conditions", self.mergify["merge_protections_settings"])
+        self.assertNotIn("queue_rules", self.mergify)
         for rule in self.mergify["pull_request_rules"]:
             self.assertFalse({"queue", "merge"} & set(rule["actions"]))
             self.assertIn("-author = renovate[bot]", rule["conditions"])

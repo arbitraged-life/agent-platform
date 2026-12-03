@@ -153,6 +153,12 @@ class GitFixtures(unittest.TestCase):
             self.assertNotIn(syntax, rendered)
         self.assertIn("&#91;", rendered)
 
+    def test_apostrophes_survive_report_rendering(self):
+        path = "skills/agents-sdk/author's-guide.md"
+        self.write(path, "review\n")
+        body = self.report()["body"]
+        self.assertIn(json.dumps(path), html.unescape(body))
+
     def test_missing_commit_fails_not_clean(self):
         with self.assertRaises(subprocess.CalledProcessError):
             drift.inspect(self.lock, self.root / ".git", "f" * 40)

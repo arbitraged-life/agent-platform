@@ -48,6 +48,26 @@ def check_source_inventory(root):
     differences.extend(f"not tracked: {name!r}" for name in sorted(declared - tracked))
     if differences:
         raise RuntimeError("Review LOCKFILES in scripts/audit_dependencies.py: " + ", ".join(differences))
+    # npm reads working files, not index blobs. Require the same bytes at both
+    # observations, without filters or stat-cache shortcuts hiding divergence.
+    for entry in entries:
+        metadata, name = entry.split(b"\t", 1)
+        mode, object_id, stage = metadata.split()
+        relative = os.fsdecode(name)
+        if (mode not in {b"100644", b"100755"} or stage != b"0"
+                or (root / relative).is_symlink()):
+            raise RuntimeError(f"Audited npm lockfile differs from the Git index: {relative}")
+        try:
+            # qlty-ignore(bandit:B603): PATH-resolved Git, read-only blob hash, no shell or filters.
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+            working_id = subprocess.check_output(
+                [git, "--git-dir=.git", "hash-object", "--no-filters", "--", relative],
+                cwd=root, env=environment, stderr=subprocess.PIPE, timeout=30,
+            ).strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"Cannot verify npm lockfile contents against the Git index: {relative}") from exc
+        if working_id != object_id:
+            raise RuntimeError(f"Audited npm lockfile differs from the Git index: {relative}")
     return entries
 
 
