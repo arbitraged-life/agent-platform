@@ -1,17 +1,21 @@
 """Offline, deterministic git fixtures for the read-only upstream drift check."""
 import copy
 import importlib.util
+import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location("skill_upstream_drift", ROOT / "scripts/skill_upstream_drift.py")
 drift = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(drift)
+REPORT = runpy.run_path(str(ROOT / "scripts/skills/upstream_drift_report.py"))
 
 
 class GitFixtures(unittest.TestCase):
@@ -83,6 +87,17 @@ class GitFixtures(unittest.TestCase):
         self.assertIn("R100", report["body"])
         self.assertIn("overlay", report["body"])
 
+    def test_removed_group_stays_visible_without_guessing_unrelated_replacement(self):
+        (self.root / "skills/agents-sdk/SKILL.md").unlink()
+        (self.root / "skills/agents-sdk/reference.md").unlink()
+        self.write("skills/unrelated-new/SKILL.md", "different skill\n")
+        self.write("skills/unrelated-new/guide.md", "different guide\n")
+        report = self.report()
+        self.assertTrue(report["drift"])
+        self.assertEqual(report["count"], 2)
+        self.assertIn("D:", report["body"])
+        self.assertNotIn("unrelated-new", report["body"])
+
     def test_unrelated_head_advance_does_not_change_material_fingerprint(self):
         self.write("skills/agents-sdk/reference.md", "changed\n")
         first = self.report()
@@ -114,13 +129,13 @@ class GitFixtures(unittest.TestCase):
         self.assertIn("&lt;script&gt;", report["body"])
 
     def test_path_limit_applies_after_html_expansion(self):
-        rendered = drift.safe_path('"' * 400 + "@someone\n<script>")
+        rendered = REPORT["safe_path"]('"' * 400 + "@someone\n<script>")
         self.assertLessEqual(len(rendered), 253)
         self.assertNotIn("<script>", rendered)
         self.assertNotIn("@someone", rendered)
 
     def test_path_cannot_inject_markdown_links_or_code(self):
-        rendered = drift.safe_path("[click](https://example.invalid)`**@someone")
+        rendered = REPORT["safe_path"]("[click](https://example.invalid)`**@someone")
         for syntax in ("[", "]", "(", ")", "`", "*", "@"):
             self.assertNotIn(syntax, rendered)
         self.assertIn("&#91;", rendered)
@@ -131,7 +146,43 @@ class GitFixtures(unittest.TestCase):
 
     def test_raw_parser_rejects_truncation(self):
         with self.assertRaises(ValueError):
-            drift.parse_diff(b":100644 100644 " + b"a" * 40 + b" " + b"b" * 40 + b" R100\0old\0")
+            REPORT["parse_diff"](b":100644 100644 " + b"a" * 40 + b" " + b"b" * 40 + b" R100\0old\0")
+
+    def test_material_fingerprint_uses_sorted_changes(self):
+        self.write("skills/agents-sdk/second.md", "second\n")
+        self.write("skills/agents-sdk/first.md", "first\n")
+        latest = self.commit()
+        changes = REPORT["parse_diff"](drift.git(
+            self.root / ".git", "diff", "--raw", "-z", "--no-abbrev", self.base, latest))
+        first = REPORT["build_report"](self.lock, self.base, latest, changes)
+        second = REPORT["build_report"](self.lock, self.base, latest, list(reversed(changes)))
+        self.assertEqual(first, second)
+
+    def test_lock_validation_rejects_invalid_source_commit_and_groups(self):
+        changes = ({"schema_version": 2}, {"repository": "https://example.invalid/skills"},
+                   {"commit": "--help"}, {"skills": []}, {"skills": ["../outside"]})
+        for change in changes:
+            with self.subTest(change=change):
+                with self.assertRaises(ValueError):
+                    drift.inspect(dict(self.lock, **change), self.root / ".git", self.base)
+
+    def test_lock_inventory_must_match_pinned_tree(self):
+        lock = copy.deepcopy(self.lock)
+        lock["files"]["skills/agents-sdk/missing.md"] = {}
+        with self.assertRaisesRegex(ValueError, "pinned upstream tree"):
+            drift.inspect(lock, self.root / ".git", self.base)
+
+    def test_raw_parser_preserves_header_object_and_path_validation(self):
+        header = b":100644 100644 " + b"a" * 40 + b" " + b"b" * 40 + b" M"
+        invalid = (header + b"\0path", b"invalid\0path\0",
+                   header.replace(b":100644", b":999999") + b"\0path\0",
+                   header.replace(b" 100644 ", b" 999999 ") + b"\0path\0",
+                   header.replace(b"a" * 40, b"g" * 40) + b"\0path\0",
+                   header[:-1] + b"Q\0path\0", header + b"\0", header + b"\0\0")
+        for raw in invalid:
+            with self.subTest(raw=raw):
+                with self.assertRaises(ValueError):
+                    REPORT["parse_diff"](raw)
 
 
 class FakeAPI:
@@ -139,16 +190,31 @@ class FakeAPI:
         self.issues = copy.deepcopy(list(issues))
         self.writes = []
 
+    def query_issues(self, path):
+        query = parse_qs(urlsplit(path).query)
+        page = int(query["page"][0])
+        state = query.get("state", ["open"])[0]
+        creator = query.get("creator", [None])[0]
+        rows = self.issues
+        if state != "all":
+            rows = [issue for issue in rows if issue["state"] == state]
+        if creator is not None:
+            rows = [issue for issue in rows if issue["user"]["login"] == creator]
+        return rows[(page - 1) * 100:page * 100]
+
     def request(self, method, path, data=None):
         if method == "GET":
-            page = int(parse_qs(urlsplit(path).query)["page"][0])
-            return self.issues[(page - 1) * 100:page * 100]
+            return self.query_issues(path)
         self.writes.append((method, path, data))
         if method == "POST":
             self.issues.append(dict(data, state="open", number=7,
                                     user={"login": drift.BOT, "type": "Bot"}))
         else:
             number = int(path.rsplit("/", 1)[1])
+            if data.get("state") == "open" and "state_reason" in data:
+                raise ValueError("Reopening must omit state_reason")
+            if "state_reason" in data and data["state_reason"] != "completed":
+                raise ValueError("Closing must use completed")
             next(issue for issue in self.issues if issue["number"] == number).update(data)
         return {}
 
@@ -156,7 +222,7 @@ class FakeAPI:
 class IssueFixtures(unittest.TestCase):
     def report(self, changed=True, fingerprint="a" * 64):
         return {"drift": changed, "fingerprint": fingerprint,
-                "body": drift.MARKER + "\n" + drift.fingerprint_marker(fingerprint) + "\nfixture"}
+                "body": drift.MARKER + "\n" + REPORT["fingerprint_marker"](fingerprint) + "\nfixture"}
 
     def test_create_noop_material_update_resolve_and_reoccur(self):
         api = FakeAPI()
@@ -171,10 +237,12 @@ class IssueFixtures(unittest.TestCase):
         clean = self.report(False, "c" * 64)
         drift.sync_issue(api, clean)
         self.assertEqual(api.writes[-1][2]["state"], "closed")
+        self.assertEqual(api.writes[-1][2]["state_reason"], "completed")
         drift.sync_issue(api, clean)
         self.assertEqual(len(api.writes), 3)
         drift.sync_issue(api, report)
         self.assertEqual(api.writes[-1][2]["state"], "open")
+        self.assertNotIn("state_reason", api.writes[-1][2])
         self.assertEqual(len(api.issues), 1)
 
     def test_clean_never_creates_issue(self):
@@ -186,7 +254,9 @@ class IssueFixtures(unittest.TestCase):
         rows = [dict(number=1, body=self.report()["body"], state="open",
                      user={"login": "human", "type": "User"}),
                 dict(number=2, body=self.report()["body"], state="open",
-                     user={"login": drift.BOT, "type": "Bot"}, pull_request={})]
+                     user={"login": drift.BOT, "type": "Bot"}, pull_request={}),
+                dict(number=3, body=self.report()["body"], state="open",
+                     user={"login": drift.BOT, "type": "User"})]
         api = FakeAPI(rows)
         drift.sync_issue(api, self.report())
         self.assertEqual(api.writes[0][0], "POST")
@@ -201,12 +271,26 @@ class IssueFixtures(unittest.TestCase):
 
     def test_marker_discovery_paginates_closed_and_open_issues(self):
         rows = [dict(number=number, body="unrelated", state="closed",
-                     user={"login": "human", "type": "User"}) for number in range(100)]
+                     user={"login": drift.BOT, "type": "Bot"}) for number in range(100)]
         rows.append(dict(number=101, body=self.report()["body"], state="open",
                          user={"login": drift.BOT, "type": "Bot"}))
         api = FakeAPI(rows)
         drift.sync_issue(api, self.report())
         self.assertEqual(api.writes, [])
+
+    def test_issue_lookup_page_limit_refuses_writes(self):
+        issue = dict(body="unrelated", state="open",
+                     user={"login": drift.BOT, "type": "Bot"})
+        api = FakeAPI([dict(issue, number=number) for number in range(2000)])
+        with self.assertRaisesRegex(ValueError, "page limit"):
+            drift.sync_issue(api, self.report())
+        self.assertEqual(api.writes, [])
+
+    def test_creator_filter_matches_github_issue_query(self):
+        issue = dict(number=1, body="unrelated", state="open",
+                     user={"login": "human", "type": "User"})
+        api = FakeAPI([issue])
+        self.assertEqual(api.request("GET", "/issues?creator=github-actions%5Bbot%5D&page=1"), [])
 
     def test_publish_guard_rejects_dry_run_nondefault_and_other_repo(self):
         trusted = dict(GITHUB_REPOSITORY=drift.TARGET, GITHUB_REF="refs/heads/main",
@@ -222,6 +306,80 @@ class IssueFixtures(unittest.TestCase):
         self.assertFalse(drift.trusted_write(manual, event))
         event["inputs"]["dry_run"] = "false"
         self.assertTrue(drift.trusted_write(manual, event))
+
+    def test_publish_rejects_dry_run_before_constructing_api(self):
+        event = {"repository": {"default_branch": "main", "private": False},
+                 "inputs": {"dry_run": "true"}}
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps(event))
+            environment = dict(GITHUB_EVENT_PATH=str(event_path), GITHUB_REPOSITORY=drift.TARGET,
+                               GITHUB_REF="refs/heads/main", GITHUB_EVENT_NAME="workflow_dispatch")
+            with patch.dict(os.environ, environment, clear=True), patch.object(drift, "GitHub") as api:
+                with self.assertRaisesRegex(ValueError, "trusted default-branch"):
+                    drift.publish()
+            api.assert_not_called()
+
+
+class RequestFixtures(unittest.TestCase):
+    def test_https_connection_uses_fixed_host_and_auth(self):
+        response = Mock(status=200)
+        response.read.return_value = b'{"login":"github-actions[bot]"}'
+        with patch.object(drift.http.client, "HTTPSConnection") as connect:
+            connection = connect.return_value
+            connection.getresponse.return_value = response
+            self.assertEqual(drift.GitHub("fixture-token").request("GET", "/user"),
+                             {"login": drift.BOT})
+        connect.assert_called_once_with("api.github.com", timeout=60)
+        method, path = connection.request.call_args.args
+        self.assertEqual((method, path), ("GET", "/user"))
+        self.assertEqual(connection.request.call_args.kwargs["headers"]["Authorization"],
+                         "Bearer fixture-token")
+        response.read.assert_called_once_with(drift.MAX_RESPONSE_BYTES + 1)
+        connection.close.assert_called_once()
+
+    def test_http_status_errors_do_not_follow_redirects(self):
+        for status in (302, 401, 422, 503):
+            with self.subTest(status=status):
+                with patch.object(drift.http.client, "HTTPSConnection") as connect:
+                    connection = connect.return_value
+                    connection.getresponse.return_value = Mock(status=status)
+                    with self.assertRaisesRegex(RuntimeError, f"HTTP {status}"):
+                        drift.GitHub("fixture-token").request("PATCH", "/issues/7", {"state": "open"})
+                self.assertEqual(connection.request.call_count, 1)
+                connection.close.assert_called_once()
+
+    def test_json_response_size_is_bounded(self):
+        response = Mock(status=200)
+        response.read.return_value = b" " * (drift.MAX_RESPONSE_BYTES + 1)
+        with patch.object(drift.http.client, "HTTPSConnection") as connect:
+            connect.return_value.getresponse.return_value = response
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                drift.GitHub("fixture-token").request("GET", "/issues")
+        response.read.assert_called_once_with(drift.MAX_RESPONSE_BYTES + 1)
+
+    def test_json_request_and_malformed_response(self):
+        response = Mock(status=201)
+        response.read.return_value = b"not json"
+        with patch.object(drift.http.client, "HTTPSConnection") as connect:
+            connection = connect.return_value
+            connection.getresponse.return_value = response
+            with self.assertRaises(json.JSONDecodeError):
+                drift.GitHub("fixture-token").request("POST", "/issues", {"title": "fixture"})
+        self.assertEqual(json.loads(connection.request.call_args.kwargs["body"]), {"title": "fixture"})
+        connection.close.assert_called_once()
+
+    def test_git_executable_is_resolved_to_absolute_path(self):
+        with patch.object(drift.shutil, "which", return_value="relative/git"):
+            with patch.object(drift.subprocess, "check_output", return_value=b"fixture") as execute:
+                self.assertEqual(drift.git(None, "--version"), b"fixture")
+        self.assertEqual(execute.call_args.args[0][0], str(Path("relative/git").resolve()))
+        self.assertNotIn("shell", execute.call_args.kwargs)
+
+    def test_git_missing_executable_fails_explicitly(self):
+        with patch.object(drift.shutil, "which", return_value=None):
+            with self.assertRaisesRegex(FileNotFoundError, "Git executable"):
+                drift.git(None, "--version")
 
 
 if __name__ == "__main__":

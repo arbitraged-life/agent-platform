@@ -34,6 +34,8 @@ bare repository. It never checks out upstream content or changes the skills.
 New, changed, renamed or removed files in imported skill groups are in scope,
 as are local overlay paths and the upstream `LICENSE`. The report counts every
 change and shows up to 30 paths, with license and overlay changes first.
+Renamed group roots are followed only when Git identifies a renamed `SKILL.md`;
+removing an imported group remains drift, not an inferred replacement.
 
 Pull requests affecting the checker get a read-only preview. Manual runs also
 default to `dry_run: true`. Only the schedule or an explicitly writable dispatch

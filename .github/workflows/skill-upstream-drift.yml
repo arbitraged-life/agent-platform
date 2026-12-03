@@ -14,6 +14,7 @@ on:
     paths:
       - '.github/workflows/skill-upstream-drift.yml'
       - 'scripts/skill_upstream_drift.py'
+      - 'scripts/skills/upstream_drift_report.py'
       - 'tests/test_skill_upstream_drift.py'
       - 'skills/upstream-lock.json'
       - 'docs/skills.md'
