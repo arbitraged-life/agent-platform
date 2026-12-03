@@ -136,7 +136,7 @@ query Lifecycle($owner:String!, $name:String!, $number:Int!, $cursor:String) {
       branchProtectionRule {
         requiresStatusChecks requiresStrictStatusChecks requiredStatusChecks { context app { databaseId } }
         requiresApprovingReviews requiredApprovingReviewCount requiresCodeOwnerReviews
-        dismissesStaleReviews requiresCommitSignatures
+        dismissesStaleReviews requiresCommitSignatures requiresLinearHistory
       }
     }
     pullRequest(number:$number) {
@@ -229,7 +229,7 @@ def latest_reviews(reviews):
     return latest
 
 
-def rule_requirements(rules, classic, blockers):
+def rule_requirements(rules, classic, blockers, merge_methods):
     require(isinstance(rules, list) and len(rules) <= 100, "invalid effective branch rules")
     require(classic is None or isinstance(classic, dict), "unreadable classic branch rules")
     if not rules and classic is None:
@@ -254,10 +254,15 @@ def rule_requirements(rules, classic, blockers):
             stale = stale or parameters.get("dismiss_stale_reviews_on_push", False)
             review_decision = review_decision or count > 0 or parameters.get("require_code_owner_review", False) or parameters.get("require_last_push_approval", False)
             methods = parameters.get("allowed_merge_methods")
-            if methods is not None and "squash" not in methods:
-                blockers.append("branch rule forbids squash merge")
-        elif kind in {"deletion", "non_fast_forward", "required_linear_history"}:
-            # A normal squash merge neither deletes nor force-updates the base.
+            if methods is not None:
+                require(isinstance(methods, list) and
+                        all(method in {"squash", "merge", "rebase"} for method in methods),
+                        "invalid allowed merge methods")
+                merge_methods.intersection_update(methods)
+        elif kind == "required_linear_history":
+            merge_methods.discard("merge")
+        elif kind in {"deletion", "non_fast_forward"}:
+            # Normal merges neither delete nor force-update the base.
             continue
         else:
             blockers.append("unsupported effective branch rule: " + str(kind))
@@ -278,6 +283,8 @@ def rule_requirements(rules, classic, blockers):
         stale = stale or classic.get("dismissesStaleReviews", False)
         if classic.get("requiresCommitSignatures"):
             blockers.append("unsupported classic required commit signatures")
+        if classic.get("requiresLinearHistory"):
+            merge_methods.discard("merge")
     if not checks:
         blockers.append("branch rules define no required CI checks")
     if not strict_checks:
@@ -338,16 +345,17 @@ def pending_checks(runs, statuses, head):
     return sorted(pending, key=lambda item: (item["context"], str(item["app_id"])))
 
 
-def inspect_pr(client, repository, number, author):
-    """Return live gate state; eligibility does not assert evidence or non-draftness."""
+def inspect_pr(client, repository, number, author, *, merge_method=None):
+    """Return live gates for any supported method, or the explicitly selected one."""
     validate_target(repository, number, author)
     try:
-        return _inspect_pr(client, repository, number, author)
+        require(merge_method is None or merge_method in {"squash", "merge"}, "unsupported merge method")
+        return _inspect_pr(client, repository, number, author, merge_method)
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise Refusal("missing or malformed authoritative GitHub data") from error
 
 
-def _inspect_pr(client, repository, number, author):
+def _inspect_pr(client, repository, number, author, merge_method):
     root = "repos/" + repository
     repo = client.api(root)
     pr = client.api(f"{root}/pulls/{number}")
@@ -402,7 +410,16 @@ def _inspect_pr(client, repository, number, author):
     if behind != 0 or comparison["status"] not in {"ahead", "identical"} or comparison["base_commit"]["sha"] != base:
         blockers.append("head is behind or compare API does not prove current base")
     rules = pages(client, f"{root}/rules/branches/{quote(pr['base']['ref'], safe='')}")
-    required, approvals, stale, decision_required = rule_requirements(rules, default["branchProtectionRule"], blockers)
+    methods = set()
+    for method, setting in (("squash", "allow_squash_merge"), ("merge", "allow_merge_commit")):
+        require(type(repo.get(setting)) is bool, "unreadable repository merge methods")
+        if repo[setting] and (merge_method is None or merge_method == method):
+            methods.add(method)
+    required, approvals, stale, decision_required = rule_requirements(
+        rules, default["branchProtectionRule"], blockers, methods)
+    if not methods:
+        blockers.append("no permitted merge method" if merge_method is None else
+                        "merge method is forbidden: " + merge_method)
     runs = pages(client, f"{root}/commits/{head}/check-runs?filter=latest", "check_runs")
     statuses = pages(client, f"{root}/commits/{head}/statuses")
     checks = check_gates(required, runs, statuses, head, blockers)
@@ -638,7 +655,8 @@ def transition(client, action, repository, number, author, head, base, evidence,
     require(merge_method in {"squash", "merge"}, "unsupported merge method")
     require(isinstance(head, str) and SHA.fullmatch(head) and isinstance(base, str) and SHA.fullmatch(base),
             "expected head/base must be full SHAs")
-    state = inspect_pr(client, repository, number, author)
+    selected_method = merge_method if action == "merge" else None
+    state = inspect_pr(client, repository, number, author, merge_method=selected_method)
     validate_evidence(evidence, state, head, base)
     require(state["eligible"], "; ".join(state["blockers"]))
     require(action != "merge" or not state["draft"], "draft PR cannot merge")
@@ -649,7 +667,7 @@ def transition(client, action, repository, number, author, head, base, evidence,
             "head/base raced while validating evidence")
     # Repeat every gate, not only the two SHAs: reviews, discussions, holds,
     # protections and checks can change while controller evidence is processed.
-    fresh = inspect_pr(client, repository, number, author)
+    fresh = inspect_pr(client, repository, number, author, merge_method=selected_method)
     validate_evidence(evidence, fresh, head, base)
     require(fresh["eligible"], "; ".join(fresh["blockers"]))
     require(action != "merge" or not fresh["draft"], "draft PR cannot merge")

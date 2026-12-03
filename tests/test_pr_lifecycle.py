@@ -26,7 +26,8 @@ class GitHub:
     """Stateful API fixture: reads observe mutations and races, not canned gate answers."""
 
     def __init__(self):
-        self.repository = {"full_name": REPO, "default_branch": "main", "node_id": "REPO_node"}
+        self.repository = {"full_name": REPO, "default_branch": "main", "node_id": "REPO_node",
+                           "allow_squash_merge": True, "allow_merge_commit": True}
         self.base_sha = BASE
         self.pr = {"number": 7, "node_id": "PR_node", "title": "fix: safe lifecycle",
                    "html_url": "https://github.com/example/project/pull/7",
@@ -469,6 +470,94 @@ class LifecycleTests(unittest.TestCase):
                                       receipt(), merge_method="merge")
         self.assertTrue(result["merged"])
         self.assertEqual(github.merge_expected, {"sha": HEAD, "merge_method": "merge"})
+
+    def test_only_the_permitted_selected_method_can_merge(self):
+        for source in ("repository", "ruleset"):
+            for allowed in ("merge", "squash"):
+                for selected in ("merge", "squash"):
+                    github = GitHub()
+                    if source == "repository":
+                        github.repository.update(allow_squash_merge=allowed == "squash",
+                                                 allow_merge_commit=allowed == "merge")
+                    else:
+                        github.rules.append({"type": "pull_request", "parameters": {
+                            "allowed_merge_methods": [allowed]}})
+                    with self.subTest(source=source, allowed=allowed, selected=selected):
+                        self.assertTrue(self.inspect(github)["eligible"])
+                        github.pr["draft"] = True
+                        self.assertTrue(self.transition(github, action="ready")["ready"])
+                        if selected == allowed:
+                            result = lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                                                          receipt(), merge_method=selected)
+                            self.assertTrue(result["merged"])
+                            self.assertEqual(github.merge_expected["merge_method"], allowed)
+                        else:
+                            with self.assertRaisesRegex(lifecycle.Refusal, "merge method"):
+                                lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                                                     receipt(), merge_method=selected)
+                            self.assertFalse(github.pr["merged"])
+                            self.assertIsNone(github.merge_expected)
+
+    def test_merge_constraints_intersect_and_linear_history_excludes_merge_commits(self):
+        for constraints in ([["merge"], ["squash"]], [["rebase"]]):
+            github = GitHub()
+            github.rules.extend({"type": "pull_request", "parameters": {
+                "allowed_merge_methods": methods}} for methods in constraints)
+            with self.subTest(constraints=constraints):
+                self.assert_blocked(github, "merge method")
+        for source in ("ruleset", "classic"):
+            for selected in ("merge", "squash"):
+                github = GitHub()
+                if source == "classic":
+                    github.classic = {"requiresLinearHistory": True}
+                else:
+                    github.rules.append({"type": "required_linear_history"})
+                with self.subTest(source=source, selected=selected):
+                    self.assertTrue(self.inspect(github)["eligible"])
+                    if selected == "merge":
+                        with self.assertRaisesRegex(lifecycle.Refusal, "merge method"):
+                            lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                                                 receipt(), merge_method=selected)
+                        self.assertIsNone(github.merge_expected)
+                    else:
+                        self.assertTrue(self.transition(github)["merged"])
+        github = GitHub()
+        github.repository["allow_squash_merge"] = False
+        github.rules.append({"type": "required_linear_history"})
+        self.assert_blocked(github, "merge method")
+
+    def test_selected_merge_policy_is_rechecked_before_mutation(self):
+        for source in ("repository", "ruleset"):
+            for selected, alternative in (("merge", "squash"), ("squash", "merge")):
+                github = GitHub()
+                github.rules.append({"type": "pull_request", "parameters": {
+                    "allowed_merge_methods": [selected]}})
+                def change_policy(g):
+                    if g.reads == 2:
+                        if source == "repository":
+                            setting = "allow_merge_commit" if selected == "merge" else "allow_squash_merge"
+                            g.repository[setting] = False
+                        else:
+                            g.rules[-1]["parameters"]["allowed_merge_methods"] = [alternative]
+                github.on_read = change_policy
+                with self.subTest(source=source, selected=selected), self.assertRaisesRegex(
+                        lifecycle.Refusal, "merge method"):
+                    lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                                         receipt(), merge_method=selected)
+                self.assertFalse(github.pr["merged"])
+                self.assertIsNone(github.merge_expected)
+
+    def test_unknown_merge_method_metadata_is_not_treated_as_permission(self):
+        for value in (None, "true", 1):
+            github = GitHub()
+            github.repository["allow_squash_merge"] = value
+            with self.subTest(repository=value), self.assertRaises(lifecycle.Refusal):
+                self.inspect(github)
+        for value in ("merge", ["unknown"], [True]):
+            github = GitHub()
+            github.rules.append({"type": "pull_request", "parameters": {"allowed_merge_methods": value}})
+            with self.subTest(ruleset=value), self.assertRaises(lifecycle.Refusal):
+                self.inspect(github)
 
     def test_api_publication_treats_candidate_code_as_data_and_preserves_mode(self):
         github = GitHub()
