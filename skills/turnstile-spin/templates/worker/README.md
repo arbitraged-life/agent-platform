@@ -16,6 +16,11 @@ The local development toolchain pins
 which fixes Pages sibling-path traversal, unintended source-directory upload,
 repeated-slash middleware bypass, and OAuth error-state callback validation.
 
+The `ws@8.23.0` override patches Miniflare's transitive WebSocket dependency for
+[CVE-2026-140009](https://github.com/advisories/GHSA-37g9-w4hg-h9qr) without changing
+Wrangler or Miniflare. Keep it until the normal dependency graph supplies a patched
+version; see the [remediation record](../../../../docs/security-remediation.md#worker-websocket-advisory-override-december-2026).
+
 ```sh
 npm ci --ignore-scripts --include=dev   # needed for local tests, not for Wrangler deployment
 

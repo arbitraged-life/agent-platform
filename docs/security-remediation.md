@@ -54,6 +54,19 @@ override when Miniflare's normal dependency graph uses a patched version.
 The audit explicitly includes devDependencies under `NODE_ENV=production`;
 malformed registry responses and absent evidence fail closed.
 
+## Worker WebSocket advisory override (December 2026)
+
+The pinned Wrangler/Miniflare dependency chain requires vulnerable `ws@8.21.0`.
+The Worker template overrides it with `ws@8.23.0`, the patched 8.x release for
+[CVE-2026-140009 / GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
+(unbounded automatic pong responses can exhaust memory). Only the `ws` package
+entry changes in the regenerated lockfile; Wrangler and Miniflare stay pinned.
+Both owned lockfiles pass the existing advisory gate. Local Wrangler verification
+also exercises HTTP health/error responses and a real inspector WebSocket exchange.
+Remove this override only after Miniflare's normal dependency graph resolves a
+patched version and the advisory, Worker, and local runtime checks pass.
+No deployed Worker or consumer installation is changed by this source fix.
+
 ## Manual security merge boundary
 
 Security-titled PRs are excluded from both the Mergify automatic owner
