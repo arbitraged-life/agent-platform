@@ -11,9 +11,13 @@ account, service, or credentials are needed for local validation.
 ```
 
 Setup creates an isolated validation environment with a hash-pinned YAML parser.
+The installed version is compared to the lock using pip's bundled PEP 440 parser,
+so equivalent release spellings do not make a successful setup fail validation.
 Runtime components use standard-library dependencies only. The validation lock is
-generated from the [PyYAML 6.0.3 release metadata](https://pypi.org/pypi/PyYAML/6.0.3/json):
-select `urls` entries with `packagetype == "bdist_wheel"`, collect their
+generated from the PyPI release metadata for the exact version in
+[`scripts/requirements-validation.txt`](scripts/requirements-validation.txt).
+Read `https://pypi.org/pypi/PyYAML/<version>/json`, select
+`urls` entries with `packagetype == "bdist_wheel"`, collect their
 `digests.sha256` values, deduplicate, sort, and write one `--hash=sha256:` per
 line under the exact version pin. Compare that set with the metadata when
 updating the lock; installation verifies the selected artifact with `--require-hashes`.
