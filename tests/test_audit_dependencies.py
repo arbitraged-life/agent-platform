@@ -2,13 +2,14 @@
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 import json
+import os
 from pathlib import Path
 import shutil
 # qlty-ignore(bandit:B404): Local Git fixtures and mocked npm results only.
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/audit_dependencies.py'
 SPEC = spec_from_loader('audit_dependencies', SourceFileLoader('audit_dependencies', str(SCRIPT)))
@@ -91,6 +92,135 @@ class AdvisoryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'package-lock.json'):
                 module.audit_dependencies(root, runner=runner)
             runner.assert_not_called()
+
+    def test_inherited_alternate_index_cannot_hide_tracked_lockfiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, 'init', '--quiet')
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            alternate = root / 'alternate-index'
+            shutil.copyfile(root / '.git' / 'index', alternate)
+            package = root / 'new package'
+            package.mkdir()
+            (package / 'package.json').write_text('{}')
+            (package / 'package-lock.json').write_text('{}')
+            self.git(root, 'add', 'new package')
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+            with patch.dict(os.environ, {'GIT_INDEX_FILE': str(alternate)}):
+                with self.assertRaisesRegex(RuntimeError, 'unlisted: .*new package/package-lock.json'):
+                    module.audit_dependencies(root, runner=runner)
+            runner.assert_not_called()
+
+    def test_inherited_git_context_does_not_replace_checkout_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, 'init', '--quiet')
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+            environments = (
+                {'GIT_DIR': str(root / 'missing'), 'GIT_WORK_TREE': str(root / 'elsewhere')},
+                {'GIT_COMMON_DIR': str(root / 'missing')},
+                {'GIT_LITERAL_PATHSPECS': '1'},
+                {'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.repositoryformatversion',
+                 'GIT_CONFIG_VALUE_0': '999'},
+            )
+            for environment in environments:
+                with self.subTest(environment=environment), patch.dict(os.environ, environment):
+                    reports = module.audit_dependencies(root, runner=runner)
+                    self.assertEqual([r['lockfile'] for r in reports], list(module.LOCKFILES))
+
+    def test_coexisting_declared_lockfiles_fail_before_npm_in_checkouts_and_exports(self):
+        for relative in module.LOCKFILES:
+            for checkout in (False, True):
+                with self.subTest(relative=relative, checkout=checkout), tempfile.TemporaryDirectory() as tmp:
+                    root = Path(tmp)
+                    shrinkwrap = str(Path(relative).with_name('npm-shrinkwrap.json'))
+                    with patch.object(module, 'LOCKFILES', (*module.LOCKFILES, shrinkwrap)):
+                        self.fixture(root)
+                        if checkout:
+                            self.git(root, 'init', '--quiet')
+                            self.git(root, 'add', '.')
+                        runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+                        with self.assertRaisesRegex(RuntimeError, 'Coexisting npm lockfiles'):
+                            module.audit_dependencies(root, runner=runner)
+                        runner.assert_not_called()
+
+    def test_untracked_shrinkwrap_cannot_shadow_a_declared_package_lock(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, 'init', '--quiet')
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            (root / 'npm-shrinkwrap.json').write_text('{}')
+            runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+            with self.assertRaisesRegex(RuntimeError, 'Coexisting npm lockfiles'):
+                module.audit_dependencies(root, runner=runner)
+            runner.assert_not_called()
+
+    def test_shrinkwrap_alone_remains_auditable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(module, 'LOCKFILES', ('npm-shrinkwrap.json', *module.LOCKFILES[1:])):
+                self.fixture(root)
+                self.git(root, 'init', '--quiet')
+                self.git(root, 'add', '.')
+                runner = Mock(return_value=subprocess.CompletedProcess([], 0, self.report()))
+                reports = module.audit_dependencies(root, runner=runner)
+                self.assertEqual([r['lockfile'] for r in reports], list(module.LOCKFILES))
+
+    def test_lockfiles_staged_during_the_last_advisory_lookup_fail_closed(self):
+        for name in ('package-lock.json', 'npm-shrinkwrap.json'):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.git(root, 'init', '--quiet')
+                self.fixture(root)
+                self.git(root, 'add', '.')
+                calls = []
+                def runner(command, **kwargs):
+                    calls.append(kwargs['cwd'])
+                    if len(calls) == len(module.LOCKFILES):
+                        package = root / 'new package'
+                        package.mkdir()
+                        (package / 'package.json').write_text('{}')
+                        (package / name).write_text('{}')
+                        self.git(root, 'add', 'new package')
+                    return subprocess.CompletedProcess(command, 0, self.report())
+                with self.assertRaisesRegex(RuntimeError, f'new package/{name}'):
+                    module.audit_dependencies(root, runner=runner)
+                self.assertEqual(len(calls), len(module.LOCKFILES))
+
+    def test_declared_lock_removed_from_index_during_audit_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, 'init', '--quiet')
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            calls = []
+            def runner(command, **kwargs):
+                calls.append(kwargs['cwd'])
+                if len(calls) == len(module.LOCKFILES):
+                    self.git(root, 'rm', '--cached', '--', module.LOCKFILES[0])
+                return subprocess.CompletedProcess(command, 0, self.report())
+            with self.assertRaisesRegex(RuntimeError, 'not tracked: .*package-lock.json'):
+                module.audit_dependencies(root, runner=runner)
+
+    def test_declared_lock_restaged_during_audit_fails_closed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.git(root, 'init', '--quiet')
+            self.fixture(root)
+            self.git(root, 'add', '.')
+            calls = []
+            def runner(command, **kwargs):
+                calls.append(kwargs['cwd'])
+                if len(calls) == len(module.LOCKFILES):
+                    (root / module.LOCKFILES[0]).write_text('{"lockfileVersion":3,"packages":{}}')
+                    self.git(root, 'add', module.LOCKFILES[0])
+                return subprocess.CompletedProcess(command, 0, self.report())
+            with self.assertRaisesRegex(RuntimeError, 'inventory changed'):
+                module.audit_dependencies(root, runner=runner)
 
     def test_snapshot_in_another_repository_does_not_inherit_its_index(self):
         with tempfile.TemporaryDirectory() as tmp:
