@@ -58,6 +58,41 @@ Inspect existing changes and preserve unrelated dirty files. Stage only
 requested paths under repository policy; verify protected staged bytes and
 actual pushed revision if publication was authorized.
 
+## Reassess at the implementation transition
+
+Reassess immediately when research, planning or diagnosis receives implementation
+authority; do not wait for a timeout. Reassess again when a first fix expands,
+repeated edit/test/debug/review/CI loops or isolation are expected, the user cannot
+supervise synchronous implementation, or the user explicitly requests handoff.
+Expected sustained work beyond about five minutes is a planning heuristic, not a
+hard threshold, a timer to wait out or a grant of authority. Keep genuinely
+bounded source edits, direct app actions and read-only checks direct.
+Research-only never authorizes writes or launches.
+
+Prefer an available authorized independently resumable executor for sustained
+implementation. A local executor is appropriate for device/private-runtime or
+local-harness dependencies; an authorized saved hosted coding environment may
+fit portable repository-only work when actual availability or user preference
+favors it. User absence does not prove the local host is offline. Discover the
+selected environment, provider eligibility, required approvals and material cost;
+never silently substitute a device/account or route around a denial.
+
+Reuse the existing task and exclusive mutating owner. Before transfer, reconcile
+in-flight or ambiguous effects. Once handed off, stop competing controller
+implementation writes, retain the real task ID and independently verify returned
+artifacts. If no safe executor is available, complete bounded preparation and
+report the blocker instead of an indefinite synchronous implementation loop.
+
+These are controller judgments, not new runtime facts or dispatch machinery.
+For an authorized lifecycle handoff, v2 already accepts `delegate_available`,
+`delegate_reason: "execution-lifecycle"` and a concrete `delegate_detail`;
+explicit selection uses `explicit-user-choice`. Set availability only after
+checking the actual eligible executor and retain `authority_blocked` for any
+unresolved authority. A direct fallback from `routeTask` does not establish that
+synchronous execution can sustain the task. Deterministic routing fixtures test
+supplied facts, not whether a conversational controller notices the transition
+or obeys this skill.
+
 Transport is selected only **after** the execution route, under the consuming
 installation's trusted policy. Pin the target device and authority across
 fallbacks. Different devices may have different filesystems, permissions, and
