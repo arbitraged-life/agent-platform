@@ -105,3 +105,23 @@ otherwise unsupported installed files.
 **No deployment or runtime acceptance is inferred.** The consumer must separately
 prove that the verified version was selected, deployed, and actually exercised
 under its intended permissions. Do not auto-upgrade a consumer on this evidence.
+
+## Check a published release as a consumer
+
+The **Published release verification** workflow downloads the public tar and lock on
+standard Linux and macOS runners, installs into a new temporary directory, and
+verifies the installed bytes. It runs on release publication and can be started
+from Actions with a tag. Changes to the checker or pin manifest also exercise
+the published v0.4.0 assets on pull requests; no job publishes or deploys.
+
+Before publishing a new tag, add its lock SHA-256 to
+`.github/published-release-pins.json` through review. Obtain the digest from
+independently reviewed consumer configuration or release evidence, **not** from
+the download under test. An unknown pin, mismatched release tag, missing asset,
+or failed verification fails the check. If publication does not emit an Actions
+event, run the workflow manually for that tag.
+
+To reproduce with a full clone including tags, Bash, Python 3.12–3.14, curl, jq
+and shasum: `bash scripts/verify-published-release.sh v0.4.0`. The checker
+reads the installer from a separately pinned Git commit rather than the tar.
+Only the verification receipt is reported; the temporary install is discarded.
