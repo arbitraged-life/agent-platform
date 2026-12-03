@@ -35,6 +35,10 @@ The platform contains the execution router, bounded review and remediation,
 portable skills, deterministic evaluations, and reusable validation, review and
 stale-item workflows. Commodity dependency updates and merge coordination are
 delegated to Renovate and Mergify rather than maintained as platform runtime code.
+Mend Bolt's free dependency scanning is configured in [`.whitesource`](.whitesource):
+vulnerabilities remain failing checks, and reports include low-severity findings.
+Renovate still owns dependency-update proposals; existing review and merge gates
+are unchanged. Bolt is limited to five scans per repository per day.
 
 - [Generated runtime map](docs/generated/runtime-map.md): tracked runtime modules and import edges.
 - [Architecture and ownership](docs/architecture.md): public components,
