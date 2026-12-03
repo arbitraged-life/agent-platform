@@ -128,7 +128,7 @@ test('stops without publication when both independent review rounds retain findi
   first.reviews[0].findings = [finding];
   second.reviews[0].findings = [finding];
   const { result, publisherCalled } = await run(second, [
-    first.repair, ...first.reviews, second.repair, ...second.reviews,
+    first.repair, ...first.reviews, second.repair, ...second.reviews, second.integration,
   ]);
   assert.equal(result.state, 'blocked');
   assert.equal(result.findings[0].detail, finding.detail);
