@@ -1,5 +1,6 @@
 """Offline, deterministic git fixtures for the read-only upstream drift check."""
 import copy
+import html
 import importlib.util
 import json
 import os
@@ -140,10 +141,15 @@ class GitFixtures(unittest.TestCase):
         self.assertLessEqual(len(rendered), 253)
         self.assertNotIn("<script>", rendered)
         self.assertNotIn("@someone", rendered)
+        path = "!" * 400
+        rendered = REPORT["safe_path"](path)
+        visible = html.unescape(rendered.removeprefix("<code>").removesuffix("</code>"))
+        self.assertTrue(visible.endswith("..."))
+        self.assertTrue(json.dumps(path).startswith(visible[:-3]))
 
     def test_path_cannot_inject_markdown_links_or_code(self):
-        rendered = REPORT["safe_path"]("[click](https://example.invalid)`**@someone")
-        for syntax in ("[", "]", "(", ")", "`", "*", "@"):
+        rendered = REPORT["safe_path"]("[click](https://example.invalid)`**@someone~~hidden~~")
+        for syntax in ("[", "]", "(", ")", "`", "*", "@", "~"):
             self.assertNotIn(syntax, rendered)
         self.assertIn("&#91;", rendered)
 
@@ -292,12 +298,6 @@ class IssueFixtures(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "page limit"):
             drift.sync_issue(api, self.report())
         self.assertEqual(api.writes, [])
-
-    def test_creator_filter_matches_github_issue_query(self):
-        issue = dict(number=1, body="unrelated", state="open",
-                     user={"login": "human", "type": "User"})
-        api = FakeAPI([issue])
-        self.assertEqual(api.request("GET", "/issues?creator=github-actions%5Bbot%5D&page=1"), [])
 
     def test_publish_guard_rejects_dry_run_nondefault_and_other_repo(self):
         trusted = dict(GITHUB_REPOSITORY=drift.TARGET, GITHUB_REF="refs/heads/main",

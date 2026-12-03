@@ -103,9 +103,12 @@ def safe_path(path):
     # bounding the rendered text. Inline HTML alone does not disable Markdown.
     text = json.dumps(path, ensure_ascii=True).replace("@", "\\u0040")
     escaped = html.escape(text).translate(
-        {ord(char): f"&#{ord(char)};" for char in "\\`*_[]!|{}():"})
+        {ord(char): f"&#{ord(char)};" for char in "\\`*_[]!|{}():~#"})
     if len(escaped) > 240:
-        escaped = escaped[:237] + "..."
+        escaped = escaped[:237]
+        if escaped.rfind("&") > escaped.rfind(";"):
+            escaped = escaped[:escaped.rfind("&")]
+        escaped += "..."
     return "<code>" + escaped + "</code>"
 
 
