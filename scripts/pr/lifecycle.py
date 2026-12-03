@@ -31,6 +31,9 @@ SHA = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?")
 CI_WORKFLOW = ".github/workflows/ci.yml"
+PROTECTED_PATHS = (".mergify.yml", "AGENTS.md", "SECURITY.md",
+                   ".github/workflows", ".github/actions", "scripts/pr")
+PROTECTED_KEYS = tuple(path.casefold() for path in PROTECTED_PATHS)
 
 
 class Refusal(Exception):
@@ -486,6 +489,34 @@ def verified_ci(client, state):
     return {"run_id": run["id"], "run_attempt": attempt}
 
 
+def protected_nodes(client, root, tree_sha, cache):
+    """Compare protected entries without enumerating their descendants."""
+    def entries(sha):
+        if sha not in cache:
+            tree = client.api(f"{root}/git/trees/{sha}")
+            require(tree.get("sha") == sha and tree.get("truncated") is False and
+                    isinstance(tree.get("tree"), list), "protected tree is not fully proven")
+            cache[sha] = {entry["path"]: entry for entry in tree["tree"]}
+        return cache[sha]
+
+    result = {}
+    for path in PROTECTED_PATHS:
+        parts = path.split("/")
+        parent = tree_sha
+        entry = None
+        for index, part in enumerate(parts):
+            entry = entries(parent).get(part)
+            if entry is None:
+                break
+            if index < len(parts) - 1:
+                if entry["type"] != "tree":
+                    entry = None
+                    break
+                parent = entry["sha"]
+        result[path] = None if entry is None else (entry["mode"], entry["type"], entry["sha"])
+    return result
+
+
 def publish_changes(client, repository, number, author, head, base, proposal):
     """Publish text through GitHub Git Data and compare-and-swap, without Git hooks."""
     state = scoped_revision(client, repository, number, author, head, base)
@@ -499,15 +530,17 @@ def publish_changes(client, repository, number, author, head, base, proposal):
     for change in changes:
         require(isinstance(change, dict) and set(change) == {"path", "content", "mode"}, "invalid proposed file")
         path, content, mode = change["path"], change["content"], change["mode"]
-        require(nonblank(path, 4096) and "\\" not in path and not any(ord(c) < 32 for c in path) and
-                all(part not in {"", ".", "..", ".git"} for part in path.casefold().split("/")) and
-                path.casefold() not in paths, "invalid or duplicate proposed path")
-        require(path not in {".mergify.yml", "AGENTS.md", "SECURITY.md"} and
-                not path.startswith((".github/workflows/", ".github/actions/", "scripts/pr/")),
+        require(nonblank(path, 4096) and "\\" not in path and not any(ord(c) < 32 for c in path),
+                "invalid or duplicate proposed path")
+        key = path.casefold()
+        require(all(part not in {"", ".", "..", ".git"} for part in key.split("/")) and key not in paths,
+                "invalid or duplicate proposed path")
+        require(not any(key == protected or key.startswith(protected + "/") or
+                        protected.startswith(key + "/") for protected in PROTECTED_KEYS),
                 "automated repairs cannot rewrite workflow or lifecycle policy")
         require(mode in {"100644", "100755"} and
                 (content is None or isinstance(content, str) and "\0" not in content), "unsupported proposed file")
-        paths.add(path.casefold())
+        paths.add(key)
         entry = {"path": path, "mode": mode, "type": "blob"}
         entry.update({"sha": None} if content is None else {"content": content})
         entries.append(entry)
@@ -516,8 +549,12 @@ def publish_changes(client, repository, number, author, head, base, proposal):
     repo = client.api(root)
     parent = client.api(f"{root}/git/commits/{head}")
     require(parent["sha"] == head and SHA.fullmatch(parent["tree"]["sha"]), "parent tree is not proven")
+    tree_cache = {}
+    protected = protected_nodes(client, root, parent["tree"]["sha"], tree_cache)
     tree = client.api(f"{root}/git/trees", "POST", {"base_tree": parent["tree"]["sha"], "tree": entries})
     require(SHA.fullmatch(tree["sha"]) and tree["sha"] != parent["tree"]["sha"], "proposed tree is unchanged or invalid")
+    require(protected_nodes(client, root, tree["sha"], tree_cache) == protected,
+            "proposed tree changes protected workflow or lifecycle policy")
     commit = client.api(f"{root}/git/commits", "POST",
                         {"message": proposal["message"], "tree": tree["sha"], "parents": [head]})
     require(SHA.fullmatch(commit["sha"]), "server did not create a commit")

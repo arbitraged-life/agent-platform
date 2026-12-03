@@ -71,6 +71,23 @@ class GitHub:
         self.published_entries = None
         self.published_head = None
         self.stale_published_pr = False
+        roots = [
+            {"path": ".github", "mode": "040000", "type": "tree", "sha": "1" * 40},
+            {"path": "scripts", "mode": "040000", "type": "tree", "sha": "2" * 40},
+            {"path": ".mergify.yml", "mode": "100644", "type": "blob", "sha": "3" * 40},
+            {"path": "AGENTS.md", "mode": "100644", "type": "blob", "sha": "4" * 40},
+            {"path": "SECURITY.md", "mode": "100644", "type": "blob", "sha": "5" * 40},
+        ]
+        self.trees = {}
+        for sha, nodes in (
+            ("d" * 40, roots), ("e" * 40, roots),
+            ("1" * 40, [
+                {"path": "workflows", "mode": "040000", "type": "tree", "sha": "6" * 40},
+                {"path": "actions", "mode": "040000", "type": "tree", "sha": "7" * 40},
+            ]),
+            ("2" * 40, [{"path": "pr", "mode": "040000", "type": "tree", "sha": "8" * 40}]),
+        ):
+            self.trees[sha] = {"sha": sha, "tree": copy.deepcopy(nodes), "truncated": False}
 
     def api(self, path, method="GET", fields=None):
         self.calls.append((method, path, fields))
@@ -120,6 +137,8 @@ class GitHub:
             return copy.deepcopy(self.ci)
         if path == root + "/git/commits/" + HEAD:
             return {"sha": HEAD, "tree": {"sha": "d" * 40}}
+        if path.startswith(root + "/git/trees/") and method == "GET":
+            return copy.deepcopy(self.trees[path.rsplit("/", 1)[1]])
         if path == root + "/git/trees" and method == "POST":
             self.published_entries = copy.deepcopy(fields["tree"])
             return {"sha": "e" * 40}
@@ -476,7 +495,9 @@ class LifecycleTests(unittest.TestCase):
 
     def test_publication_refuses_changed_heads_paths_and_governance(self):
         for path in ("../escape", "/absolute", ".git/config", ".github/workflows/ci.yml",
-                     "scripts/pr/lifecycle.py", ".mergify.yml"):
+                     "scripts/pr/lifecycle.py", ".mergify.yml", ".github", ".github/workflows",
+                     ".github/actions", "scripts", "scripts/pr", "AGENTS.md/child",
+                     ".GITHUB", ".github/WORKFLOWS", "SCRIPTS/pr", "security.MD"):
             github = GitHub()
             proposal = {"message": "fix: candidate", "changes": [
                 {"path": path, "content": "data", "mode": "100644"}]}
@@ -489,6 +510,60 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(lifecycle.Refusal, "beforeOid"):
             lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
         self.assertEqual(github.pr["head"]["sha"], "0" * 40)
+
+    def test_publication_preserves_policy_for_allowed_sibling_paths(self):
+        for path in (".github/labels.txt", "scripts/pr_notes.py"):
+            github = GitHub()
+            proposal = {"message": "fix: candidate", "changes": [
+                {"path": path, "content": "# data\n", "mode": "100644"}]}
+            with self.subTest(path=path):
+                result = lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+                self.assertTrue(result["published"])
+                self.assertNotEqual(github.pr["head"]["sha"], HEAD)
+
+    def test_publication_refuses_resulting_tree_policy_changes(self):
+        cases = (
+            (".mergify.yml", "changed"), ("AGENTS.md", "changed"), ("SECURITY.md", "changed"),
+            (".github/workflows", "changed"), (".github/actions", "changed"), ("scripts/pr", "changed"),
+            (".github", "blob"), ("scripts", "blob"), (".github/actions", "removed"), ("AGENTS.md", "mode"),
+        )
+        for path, mutation in cases:
+            github = GitHub()
+            nodes = github.trees["e" * 40]["tree"]
+            parts = path.split("/")
+            if len(parts) == 2:
+                parent = next(node for node in nodes if node["path"] == parts[0])
+                subtree = copy.deepcopy(github.trees[parent["sha"]])
+                parent["sha"] = subtree["sha"] = "9" * 40
+                github.trees["9" * 40] = subtree
+                nodes = subtree["tree"]
+            target = next(node for node in nodes if node["path"] == parts[-1])
+            if mutation == "removed":
+                nodes.remove(target)
+            elif mutation == "mode":
+                target["mode"] = "100755"
+            else:
+                target["sha"] = "0" * 40
+                if mutation == "blob":
+                    target.update(type="blob", mode="100644")
+            proposal = {"message": "fix: candidate", "changes": [
+                {"path": "src/safe.py", "content": "# data\n", "mode": "100644"}]}
+            with self.subTest(path=path, mutation=mutation), self.assertRaisesRegex(
+                    lifecycle.Refusal, "changes protected"):
+                lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+            self.assertEqual(github.pr["head"]["sha"], HEAD)
+            self.assertIsNone(github.published_head)
+
+    def test_publication_refuses_incomplete_tree_proofs(self):
+        for sha in ("d" * 40, "e" * 40):
+            github = GitHub()
+            github.trees[sha]["truncated"] = True
+            proposal = {"message": "fix: candidate", "changes": [
+                {"path": "src/safe.py", "content": "# data\n", "mode": "100644"}]}
+            with self.subTest(sha=sha), self.assertRaisesRegex(lifecycle.Refusal, "not fully proven"):
+                lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+            self.assertEqual(github.pr["head"]["sha"], HEAD)
+            self.assertIsNone(github.published_head)
 
     def test_pagination_exhaustion_and_unpinned_checks_refuse(self):
         github = GitHub()
