@@ -16,6 +16,10 @@ a lock and bundle chosen together by an untrusted agent are not an authenticated
 release. An independently reviewed consuming repository or an approved release
 manifest must supply that digest. Canonicalized parent-path aliases (including
 system `/tmp` symlinks) are accepted only after the lock content pin matches.
+Lock inputs must be regular files of at most 64 KiB. `O_NONBLOCK` avoids waiting
+for FIFO writers; it does not impose a wall-clock deadline on regular-file or
+filesystem I/O. Consumers must stage artifacts on trusted, responsive storage;
+the byte limit is not an availability guarantee against stalled storage.
 
 ```sh
 # EXPECTED_LOCK_SHA256 must be copied from independently reviewed and pinned
@@ -67,7 +71,32 @@ consumer. No environment-specific configuration is shipped inside the bundle.
 
 Build and install share a 64 MiB size ceiling and 10,000-entry ceiling. Oversized builds fail before returning a release lock or replacing an existing artifact. Paths containing colons are rejected during installation for cross-platform extraction safety.
 
-Builds stream committed Git archive entries, enforce entry and expanded-byte bounds before reading each body, and terminate the archive producer on rejection. Published bundle files use mode 0644; executable entry permissions come from committed Git modes.
+Builds stream committed Git archive entries through a temporary bare repository
+that reads the source checkout's object database, including Git-supported direct
+and chained alternate object stores. This preserves committed `.gitattributes`
+rules such as `export-ignore` and commit-based `export-subst`. Before archiving,
+builds require readable committed attribute blobs and trees throughout the
+selected subtree, including attribute rules in its ancestor directories. This
+check also covers attribute files excluded by `export-ignore`: Git can otherwise
+silently treat an unavailable rule file as empty and publish incorrect bytes.
+Missing or unreadable required objects reject the build without replacing an
+existing artifact. Partial-clone users must explicitly hydrate required objects
+before building; the archive view does not inherit promisor configuration or
+automatically fetch objects.
+
+Local attributes, Git configuration, and branch or tag decorations are outside
+the archive view. Use commit-based substitutions such as `$Format:%H$` for
+portable release metadata. Builds enforce entry and expanded-byte bounds before
+reading each body and terminate the archive producer on rejection. Published
+bundle files use mode 0644; executable entry permissions come from committed Git modes.
+
+The Git subprocess calls use a resolved executable and argument arrays without
+a shell. Repository paths are separate arguments (tree-selection paths follow
+`--`), private initialization disables templates, and object validation uses the
+same isolated environment as the archive. Specific
+`python.lang.security.audit.dangerous-subprocess-use-audit` annotations document
+this audited boundary; they do not suppress other scanner rules or make the
+preliminary source-repository queries a network sandbox.
 
 ## Independent installed-byte acceptance
 
@@ -82,8 +111,11 @@ This read-only command validates the lock and artifact digest, archive manifest,
 installed file inventory and hashes, and reports a source commit, release digest
 and `installed-bytes-verified` state. Verification checks exact installed file
 sizes, all permission bits, and bounded SHA-256 reads before issuing that
-receipt. The Python API verifies byte consistency against a **caller-supplied**
-lock; it cannot independently authenticate that lock's origin. The receipt's
+receipt. It rejects group or other write bits in the POSIX mode of the version
+directory and its descendants. Consumers must independently control extended
+ACLs and other filesystem-specific access grants. The Python API verifies byte
+consistency against a **caller-supplied** lock; it cannot independently
+authenticate that lock's origin. The receipt's
 `lock_origin_authenticated` is explicitly unknown. CLI users must independently
 pin the lock digest and Python callers must enforce an equivalent source of
 trust. Verification is a point-in-time readback, not a guarantee against
@@ -105,3 +137,23 @@ otherwise unsupported installed files.
 **No deployment or runtime acceptance is inferred.** The consumer must separately
 prove that the verified version was selected, deployed, and actually exercised
 under its intended permissions. Do not auto-upgrade a consumer on this evidence.
+
+## Check a published release as a consumer
+
+The **Published release verification** workflow downloads the public tar and lock on
+standard Linux and macOS runners, installs into a new temporary directory, and
+verifies the installed bytes. It runs on release publication and can be started
+from Actions with a tag. Changes to the checker or pin manifest also exercise
+the published v0.4.0 assets on pull requests; no job publishes or deploys.
+
+Before publishing a new tag, add its lock SHA-256 to
+`.github/published-release-pins.json` through review. Obtain the digest from
+independently reviewed consumer configuration or release evidence, **not** from
+the download under test. An unknown pin, mismatched release tag, missing asset,
+or failed verification fails the check. If publication does not emit an Actions
+event, run the workflow manually for that tag.
+
+To reproduce with a full clone including tags, Bash, Python 3.12–3.14, curl, jq
+and shasum: `bash scripts/verify-published-release.sh v0.4.0`. The checker
+reads the installer from a separately pinned Git commit rather than the tar.
+Only the verification receipt is reported; the temporary install is discarded.
