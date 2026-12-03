@@ -49,13 +49,20 @@ class ArchitectureInventoryTests(unittest.TestCase):
             module = root / 'runtime/plugin/connection.mjs'
             module.parent.mkdir(parents=True)
             module.write_text('export const value = 1;\n')
-            for relative in ('node_modules/vendor/index.mjs', 'dist/bundle.mjs'):
+            ignored_sources = (
+                'node_modules/vendor/index.mjs',
+                'dist/bundle.mjs',
+                '.venv/lib/vendor.py',
+                '.wrangler/tmp/bundle.mjs',
+                '__pycache__/generated.py',
+            )
+            for relative in ignored_sources:
                 ignored = module.parent / relative
                 ignored.parent.mkdir(parents=True, exist_ok=True)
                 ignored.write_text('export const ignored = 1;\n')
             generate(root, '--write')
             document = (root / 'docs/generated/runtime-map.md').read_text()
             self.assertIn('plugin/connection.mjs', document)
-            self.assertNotIn('node_modules', document)
-            self.assertNotIn('dist/bundle.mjs', document)
+            for relative in ignored_sources:
+                self.assertNotIn(relative, document)
             generate(root, '--check')

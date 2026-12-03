@@ -33,19 +33,21 @@ class AdvisoryTests(unittest.TestCase):
         })
 
 
-    def test_plugin_development_advisory_blocks_validation(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.fixture(root)
+    def test_advisories_in_each_owned_lockfile_block_validation(self):
+        for package_root in ('.', 'skills/turnstile-spin/templates/worker',
+                             'runtime/bb-plugin-dagu'):
+            with self.subTest(package_root=package_root), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.fixture(root)
 
-            def runner(command, **kwargs):
-                plugin = kwargs['cwd'] == root / 'runtime/bb-plugin-dagu'
-                return subprocess.CompletedProcess(
-                    command, 1 if plugin else 0,
-                    self.report(high=1 if plugin else 0, package='plugin-dev-tool'))
+                def runner(command, *, target=root / package_root, **kwargs):
+                    affected = kwargs['cwd'] == target
+                    return subprocess.CompletedProcess(
+                        command, 1 if affected else 0,
+                        self.report(high=1 if affected else 0, package='affected-dev-tool'))
 
-            with self.assertRaisesRegex(RuntimeError, 'plugin-dev-tool'):
-                module.audit_dependencies(root, runner=runner)
+                with self.assertRaisesRegex(RuntimeError, 'affected-dev-tool'):
+                    module.audit_dependencies(root, runner=runner)
 
     def test_high_advisory_is_a_failure_not_a_warning(self):
         with tempfile.TemporaryDirectory() as tmp:

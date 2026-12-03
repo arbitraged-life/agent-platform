@@ -35,7 +35,7 @@ def tracked(root, staged):
         for directory in ('runtime', 'scripts'):
             for current, directories, files in os.walk(root / directory):
                 directories[:] = [name for name in directories
-                                  if name not in {'node_modules', 'dist'}]
+                                  if name not in {'node_modules', 'dist', '.venv', '.wrangler', '__pycache__'}]
                 names.extend(str((Path(current) / name).relative_to(root)) for name in files)
         return sorted(names)
     names = git_output(root, 'ls-files', '--cached', '--others', '--exclude-standard',
