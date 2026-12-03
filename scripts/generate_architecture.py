@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Render public runtime architecture from tracked modules and import edges."""
 import argparse
+import os
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -27,8 +28,20 @@ def git_output(root, *args):
 def tracked(root, staged):
     if staged:
         return sorted(part.decode() for part in git_output(root, 'ls-files', '-z').split(b'\0') if part)
-    return sorted(str(path.relative_to(root)) for directory in ('runtime', 'scripts')
-                  for path in (root / directory).rglob('*') if path.is_file())
+    if not (root / '.git').exists():
+        # Staged lint materializes checkout-index without Git metadata.
+        # Exported trees already supply their source inventory; prune artifacts.
+        names = []
+        for directory in ('runtime', 'scripts'):
+            for current, directories, files in os.walk(root / directory):
+                directories[:] = [name for name in directories
+                                  if name not in {'node_modules', 'dist'}]
+                names.extend(str((Path(current) / name).relative_to(root)) for name in files)
+        return sorted(names)
+    names = git_output(root, 'ls-files', '--cached', '--others', '--exclude-standard',
+                       '-z', '--', 'runtime', 'scripts').split(b'\0')
+    return sorted(name.decode() for name in names
+                  if name and (root / name.decode()).is_file())
 
 
 def contents(root, name, staged):

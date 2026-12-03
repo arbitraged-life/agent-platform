@@ -1,0 +1,54 @@
+"""Generated architecture excludes installed dependencies and build output."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/generate_architecture.py'
+
+
+class ArchitectureInventoryTests(unittest.TestCase):
+    def test_ignored_dependencies_do_not_become_runtime_nodes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git', 'init', '--quiet', str(root)], check=True)
+            (root / '.gitignore').write_text('node_modules/\ndist/\n')
+            for relative in (
+                'runtime/plugin/connection.mjs',
+                'runtime/plugin/node_modules/vendor/index.mjs',
+                'runtime/plugin/dist/bundle.mjs',
+            ):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('export const value = 1;\n')
+            subprocess.run([sys.executable, str(SCRIPT), '--write', '--root', str(root)],
+                           check=True, capture_output=True, text=True)
+            document = (root / 'docs/generated/runtime-map.md').read_text()
+            self.assertIn('plugin/connection.mjs', document)
+            self.assertNotIn('node_modules', document)
+            self.assertNotIn('dist/bundle.mjs', document)
+            drawing = json.loads((root / 'docs/diagrams/runtime-map.excalidraw').read_text())
+            labels = [element.get('text', '') for element in drawing['elements']]
+            self.assertTrue(any('plugin' in label and '1 module' in label for label in labels))
+
+    def test_exported_index_snapshot_remains_checkable_without_git_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            module = root / 'runtime/plugin/connection.mjs'
+            module.parent.mkdir(parents=True)
+            module.write_text('export const value = 1;\n')
+            for relative in ('node_modules/vendor/index.mjs', 'dist/bundle.mjs'):
+                ignored = module.parent / relative
+                ignored.parent.mkdir(parents=True, exist_ok=True)
+                ignored.write_text('export const ignored = 1;\n')
+            subprocess.run([sys.executable, str(SCRIPT), '--write', '--root', str(root)],
+                           check=True, capture_output=True, text=True)
+            document = (root / 'docs/generated/runtime-map.md').read_text()
+            self.assertIn('plugin/connection.mjs', document)
+            self.assertNotIn('node_modules', document)
+            self.assertNotIn('dist/bundle.mjs', document)
+            subprocess.run(
+                [sys.executable, str(SCRIPT), '--check', '--root', str(root)],
+                check=True, capture_output=True, text=True)

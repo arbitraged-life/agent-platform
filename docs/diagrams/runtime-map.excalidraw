@@ -464,10 +464,71 @@
       "autoResize": false
     },
     {
-      "id": "n89dbfd2f9165",
+      "id": "ne1f9071d5bfc",
       "type": "rectangle",
       "x": 620,
       "y": 95,
+      "width": 310,
+      "height": 65,
+      "angle": 0,
+      "strokeColor": "#0f766e",
+      "backgroundColor": "#ecfdf5",
+      "fillStyle": "solid",
+      "strokeWidth": 2,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 3791193885,
+      "version": 1,
+      "versionNonce": 3791193885,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": null,
+      "link": null,
+      "locked": false,
+      "roundness": {
+        "type": 3
+      }
+    },
+    {
+      "id": "nbd9d003ff443",
+      "type": "text",
+      "x": 630,
+      "y": 108,
+      "width": 290,
+      "height": 38,
+      "angle": 0,
+      "strokeColor": "#0f766e",
+      "backgroundColor": "transparent",
+      "fillStyle": "solid",
+      "strokeWidth": 1,
+      "strokeStyle": "solid",
+      "roughness": 0,
+      "opacity": 100,
+      "seed": 3181183039,
+      "version": 1,
+      "versionNonce": 3181183039,
+      "isDeleted": false,
+      "groupIds": [],
+      "frameId": null,
+      "boundElements": null,
+      "link": null,
+      "locked": false,
+      "text": "bb-plugin-dagu (2 modules)",
+      "originalText": "bb-plugin-dagu (2 modules)",
+      "fontSize": 15,
+      "fontFamily": 2,
+      "textAlign": "center",
+      "verticalAlign": "middle",
+      "lineHeight": 1.25,
+      "autoResize": false
+    },
+    {
+      "id": "n89dbfd2f9165",
+      "type": "rectangle",
+      "x": 620,
+      "y": 191,
       "width": 310,
       "height": 65,
       "angle": 0,
@@ -495,7 +556,7 @@
       "id": "nadfe054d4aee",
       "type": "text",
       "x": 630,
-      "y": 108,
+      "y": 204,
       "width": 290,
       "height": 38,
       "angle": 0,
@@ -528,7 +589,7 @@
       "id": "n88280ca80fa7",
       "type": "rectangle",
       "x": 620,
-      "y": 191,
+      "y": 287,
       "width": 310,
       "height": 65,
       "angle": 0,
@@ -556,7 +617,7 @@
       "id": "n81f378035406",
       "type": "text",
       "x": 630,
-      "y": 204,
+      "y": 300,
       "width": 290,
       "height": 38,
       "angle": 0,
@@ -589,7 +650,7 @@
       "id": "nfd08c91adfbc",
       "type": "rectangle",
       "x": 620,
-      "y": 287,
+      "y": 383,
       "width": 310,
       "height": 65,
       "angle": 0,
@@ -617,7 +678,7 @@
       "id": "na107cb0c1546",
       "type": "text",
       "x": 630,
-      "y": 300,
+      "y": 396,
       "width": 290,
       "height": 38,
       "angle": 0,
@@ -650,7 +711,7 @@
       "id": "n0f1c37d18096",
       "type": "rectangle",
       "x": 620,
-      "y": 383,
+      "y": 479,
       "width": 310,
       "height": 65,
       "angle": 0,
@@ -678,7 +739,7 @@
       "id": "nde8d33046c3e",
       "type": "text",
       "x": 630,
-      "y": 396,
+      "y": 492,
       "width": 290,
       "height": 38,
       "angle": 0,
@@ -711,7 +772,7 @@
       "id": "nf4d37c7d1f82",
       "type": "rectangle",
       "x": 620,
-      "y": 479,
+      "y": 575,
       "width": 310,
       "height": 65,
       "angle": 0,
@@ -739,7 +800,7 @@
       "id": "na9871ad01183",
       "type": "text",
       "x": 630,
-      "y": 492,
+      "y": 588,
       "width": 290,
       "height": 38,
       "angle": 0,
@@ -774,7 +835,7 @@
       "x": 270,
       "y": 120,
       "width": 350,
-      "height": 7,
+      "height": 103,
       "angle": 0,
       "strokeColor": "#64748b",
       "backgroundColor": "transparent",
@@ -799,7 +860,7 @@
         ],
         [
           350,
-          7
+          103
         ]
       ],
       "startBinding": null,
@@ -814,7 +875,7 @@
       "x": 270,
       "y": 192,
       "width": 350,
-      "height": 31,
+      "height": 127,
       "angle": 0,
       "strokeColor": "#64748b",
       "backgroundColor": "transparent",
@@ -839,7 +900,7 @@
         ],
         [
           350,
-          31
+          127
         ]
       ],
       "startBinding": null,
@@ -854,7 +915,7 @@
       "x": 270,
       "y": 264,
       "width": 350,
-      "height": -41,
+      "height": 55,
       "angle": 0,
       "strokeColor": "#64748b",
       "backgroundColor": "transparent",
@@ -879,7 +940,7 @@
         ],
         [
           350,
-          -41
+          55
         ]
       ],
       "startBinding": null,
@@ -894,7 +955,7 @@
       "x": 270,
       "y": 408,
       "width": 350,
-      "height": 103,
+      "height": 199,
       "angle": 0,
       "strokeColor": "#64748b",
       "backgroundColor": "transparent",
@@ -919,7 +980,7 @@
         ],
         [
           350,
-          103
+          199
         ]
       ],
       "startBinding": null,
@@ -934,7 +995,7 @@
       "x": 270,
       "y": 480,
       "width": 350,
-      "height": -65,
+      "height": 31,
       "angle": 0,
       "strokeColor": "#64748b",
       "backgroundColor": "transparent",
@@ -959,7 +1020,7 @@
         ],
         [
           350,
-          -65
+          31
         ]
       ],
       "startBinding": null,

@@ -1,0 +1,15 @@
+.dagu-page { height: 100%; overflow-y: auto; color: var(--foreground); background: var(--background); }
+.dagu-content { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.5rem; }
+.dagu-eyebrow { font-size: .7rem; font-weight: 600; letter-spacing: .12em; color: var(--muted-foreground); }
+.dagu-content h2 { margin: .5rem 0 1rem; font-size: 1.5rem; font-weight: 600; line-height: 1.25; }
+.dagu-content p { margin: .75rem 0; font-size: .875rem; line-height: 1.65; color: var(--muted-foreground); }
+.dagu-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: 1.5rem; font-size: .875rem; }
+.dagu-actions a, .dagu-address a { color: var(--foreground); text-decoration: underline; text-underline-offset: .2em; }
+.dagu-primary { border: 1px solid var(--border); border-radius: .4rem; padding: .55rem .9rem; background: var(--foreground); color: var(--background); font: inherit; font-weight: 500; cursor: pointer; }
+.dagu-primary:hover { opacity: .85; }
+.dagu-content :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.dagu-address { overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
+.dagu-note { margin-top: 2rem; border-top: 1px solid var(--border); padding-top: 1.25rem; }
+.dagu-note h3 { font-size: .875rem; font-weight: 600; }
+.dagu-content [role=alert] { color: var(--destructive); }
+@media (max-width: 480px) { .dagu-content { padding: 1.5rem 1rem; } }

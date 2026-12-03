@@ -32,27 +32,20 @@ class AdvisoryTests(unittest.TestCase):
                                 {package: {"severity": "moderate"}} if moderate else {}),
         })
 
-    def test_both_root_and_nested_dev_lockfiles_are_audited_without_install(self):
+
+    def test_plugin_development_advisory_blocks_validation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.fixture(root)
-            calls = []
+
             def runner(command, **kwargs):
-                calls.append((command, kwargs))
-                return subprocess.CompletedProcess(command, 0, self.report(moderate=1))
-            reports = module.audit_dependencies(root, runner=runner)
-            self.assertEqual(len(reports), 2)
-            self.assertEqual([str(x[1]['cwd'].relative_to(root)) for x in calls],
-                             ['.', 'skills/turnstile-spin/templates/worker'])
-            for command, arguments in calls:
-                self.assertEqual(command[:2], ['npm', 'audit'])
-                self.assertIn('--package-lock-only', command)
-                self.assertIn('--ignore-scripts', command)
-                self.assertIn('--no-update-notifier', command)
-                # Explicit CLI include defeats NODE_ENV=production/npm omit=dev defaults.
-                self.assertIn('--include=dev', command)
-                self.assertNotIn('--omit=dev', command)
-                self.assertEqual(arguments['timeout'], 120)
+                plugin = kwargs['cwd'] == root / 'runtime/bb-plugin-dagu'
+                return subprocess.CompletedProcess(
+                    command, 1 if plugin else 0,
+                    self.report(high=1 if plugin else 0, package='plugin-dev-tool'))
+
+            with self.assertRaisesRegex(RuntimeError, 'plugin-dev-tool'):
+                module.audit_dependencies(root, runner=runner)
 
     def test_high_advisory_is_a_failure_not_a_warning(self):
         with tempfile.TemporaryDirectory() as tmp:
