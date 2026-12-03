@@ -68,13 +68,31 @@ consumer. No environment-specific configuration is shipped inside the bundle.
 Build and install share a 64 MiB size ceiling and 10,000-entry ceiling. Oversized builds fail before returning a release lock or replacing an existing artifact. Paths containing colons are rejected during installation for cross-platform extraction safety.
 
 Builds stream committed Git archive entries through a temporary bare repository
-that reads the source checkout's object database. This preserves committed
-`.gitattributes` rules such as `export-ignore` and commit-based `export-subst`.
+that reads the source checkout's object database, including Git-supported direct
+and chained alternate object stores. This preserves committed `.gitattributes`
+rules such as `export-ignore` and commit-based `export-subst`. Before archiving,
+builds require readable committed attribute blobs and trees throughout the
+selected subtree, including attribute rules in its ancestor directories. This
+check also covers attribute files excluded by `export-ignore`: Git can otherwise
+silently treat an unavailable rule file as empty and publish incorrect bytes.
+Missing or unreadable required objects reject the build without replacing an
+existing artifact. Partial-clone users must explicitly hydrate required objects
+before building; the archive view does not inherit promisor configuration or
+automatically fetch objects.
+
 Local attributes, Git configuration, and branch or tag decorations are outside
 the archive view. Use commit-based substitutions such as `$Format:%H$` for
 portable release metadata. Builds enforce entry and expanded-byte bounds before
 reading each body and terminate the archive producer on rejection. Published
 bundle files use mode 0644; executable entry permissions come from committed Git modes.
+
+The Git subprocess calls use a resolved executable and argument arrays without
+a shell. Repository paths are separate arguments (tree-selection paths follow
+`--`), private initialization disables templates, and object validation uses the
+same isolated environment as the archive. Specific
+`python.lang.security.audit.dangerous-subprocess-use-audit` annotations document
+this audited boundary; they do not suppress other scanner rules or make the
+preliminary source-repository queries a network sandbox.
 
 ## Independent installed-byte acceptance
 

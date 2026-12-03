@@ -64,10 +64,39 @@ def register_path(value, spellings):
 def _repository_path(root, *query):
     """Resolve a Git path without stripping whitespace from its components."""
     # qlty-ignore(bandit:B603): Resolved executable and literal argv.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
     data = subprocess.check_output([GIT_EXECUTABLE, 'rev-parse', *query], cwd=root)
     value = os.fsdecode(data)
     ending = '\r\n' if os.name == 'nt' and value.endswith('\r\n') else '\n'
     return Path(root).absolute() / value.removesuffix(ending)
+
+
+def _validate_committed_attributes(root, work_tree, archive_env):
+    """Require readable committed rules, including ancestors of a subtree."""
+    scope = Path(root).resolve().relative_to(work_tree.resolve())
+    paths = [str(scope), *(str(parent / '.gitattributes') for parent in scope.parents)]
+    try:
+        # Listing recursively also rejects unavailable trees in the selected scope.
+        # qlty-ignore(bandit:B603): Resolved Git, fixed operation, literal paths after --, isolated environment.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        entries = subprocess.check_output(
+            [GIT_EXECUTABLE, 'ls-tree', '-r', '-z', '--full-tree', 'HEAD', '--', *paths],
+            cwd=work_tree, env=archive_env, stderr=subprocess.DEVNULL)
+        for entry in entries.split(b'\0'):
+            metadata, _, name = entry.partition(b'\t')
+            if name.rsplit(b'/', 1)[-1] != b'.gitattributes':
+                continue
+            _, kind, oid = metadata.split()
+            if kind == b'blob':
+                # Read the complete blob, not just its header: archive's attribute
+                # reader can silently ignore missing/unreadable export-ignored rules.
+                # qlty-ignore(bandit:B603): Object ID from Git's tree listing; fixed blob read, no shell or fetching.
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                subprocess.run([GIT_EXECUTABLE, 'cat-file', 'blob', oid.decode('ascii')],
+                               cwd=work_tree, env=archive_env, check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('Committed archive attributes or trees are unavailable') from error
 
 
 @contextmanager
@@ -77,9 +106,11 @@ def _committed_archive(root, commit):
     work_tree = _repository_path(root, '--show-toplevel')
     archive_env = {key: value for key, value in os.environ.items()
                    if not key.startswith('GIT_') or key == 'GIT_ALTERNATE_OBJECT_DIRECTORIES'}
-    archive_env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, GIT_ATTR_NOSYSTEM='1')
+    archive_env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                       GIT_ATTR_NOSYSTEM='1', GIT_NO_LAZY_FETCH='1')
     with tempfile.TemporaryDirectory(prefix='platform-release-git-') as git_dir:
         # qlty-ignore(bandit:B603): Initialize only the private, template-free repository.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
         subprocess.run([GIT_EXECUTABLE, 'init', '--bare', '--quiet', '--template='],
                        cwd=git_dir, check=True, env=archive_env)
         (Path(git_dir) / 'HEAD').write_text(commit + '\n', encoding='ascii')
@@ -88,11 +119,13 @@ def _committed_archive(root, commit):
         # Preserve git archive's subtree scope when --root names a subdirectory.
         # Git reads archive attributes from HEAD unless --worktree-attributes is set.
         archive_env['GIT_WORK_TREE'] = str(work_tree)
+        _validate_committed_attributes(root, work_tree, archive_env)
         # Source objects are read in place. Repository refs, configuration and
         # info/attributes belong to the disposable view, not the source checkout.
         command = [GIT_EXECUTABLE, '-c', 'core.attributesFile=' + os.devnull, '-c', 'tar.umask=0000',
                    'archive', '--format=tar', 'HEAD']
         # qlty-ignore(bandit:B603): Resolved Git executable with explicit archive arguments.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
         process = subprocess.Popen(command, cwd=root, env=archive_env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             with process.stdout, tarfile.open(fileobj=process.stdout, mode='r|') as source:
@@ -109,9 +142,11 @@ def build(root, output):
     if GIT_EXECUTABLE is None:
         raise RuntimeError('git executable is required to build a release')
     # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
     if subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'status', '--porcelain'], text=True).strip():
         raise ValueError('Release build requires a clean working tree')
     # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
     commit = subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
     if not re.fullmatch('[0-9a-f]{40}', commit):
         raise ValueError('Release lock v1 requires a SHA-1 source commit')
