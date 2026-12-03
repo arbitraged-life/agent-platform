@@ -23,7 +23,12 @@ class DispatchTests(unittest.TestCase):
         self.db = TRIGGER.database(self.temporary.name)
         self.addCleanup(self.db.close)
         self.config = {"repository": "owner/repo", "author": "owner", "max_attempts": 3,
-                       "max_active": 1, "state_dir": self.temporary.name}
+                       "max_active": 1, "state_dir": self.temporary.name,
+                       "source_sha": "1" * 40, "controller_sha256": "2" * 64,
+                       "workflow_sha256": "3" * 64, "project": "project",
+                       "provider": "configured", "model": "selected", "reasoning": "medium",
+                       "controller": "/trusted/lifecycle.py", "workflow": "/trusted/lifecycle.workflow",
+                       "config_path": "/trusted/config.json"}
         self.pr = {"number": 7, "head": "a" * 40, "base": "b" * 40,
                    "author": "owner", "state": "open", "dispatchable": True, "checks": []}
 
@@ -90,32 +95,59 @@ class DispatchTests(unittest.TestCase):
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
 
     def test_admitted_author_case_does_not_silently_drop_work(self):
-        self.config.update(author="Owner", project="project", provider="configured", model="selected",
-                           reasoning="medium", source_sha="a" * 40, controller="/trusted/lifecycle.py",
-                           workflow="/trusted/lifecycle.workflow", workflow_sha256="f" * 64,
-                           config_path="/trusted/config.json")
+        self.config["author"] = "Owner"
         TRIGGER.dispatch(self.db, self.config, [self.pr], lambda *_, **__: {"id": "thr_created"})
         row = self.db.execute("SELECT status,thread_id FROM attempts").fetchone()
         self.assertEqual(tuple(row), ("running", "thr_created"))
 
-    def test_exception_tick_remains_visible_to_native_scheduler(self):
+    def test_late_native_publication_restores_quarantined_reservation_ownership(self):
+        def delayed_create(*_, **__):
+            self.db.execute("UPDATE attempts SET created=0 WHERE status='reserved'")
+            TRIGGER.reconcile(self.db, lambda _: self.fail("Unpublished origin has no queryable identity"))
+            return {"id": "thr_created"}
+        TRIGGER.dispatch(self.db, self.config, [self.pr], delayed_create)
+        ticket = self.db.execute("SELECT ticket FROM attempts").fetchone()[0]
+        self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
+        TRIGGER.finish(self.db, ticket, "thr_created", "waiting")
+        self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
+
+    def tick(self, prs):
         self.config["controller"] = "/trusted/lifecycle.py"
-        def tick():
-            output = io.StringIO()
-            with patch.object(TRIGGER, "load_config", return_value=self.config), \
-                    patch.object(TRIGGER, "reconcile"), \
-                    patch.object(TRIGGER, "command_json", return_value={"pull_requests": []}), \
-                    patch("sys.argv", ["lifecycle_trigger.py", "--config", "unused"]), \
-                    redirect_stdout(output):
-                self.assertEqual(TRIGGER.main(), 0)
-            return json.loads(output.getvalue())
-        self.assertEqual(tick(), {"wakeAgent": False})
+        output = io.StringIO()
+        with patch.object(TRIGGER, "load_config", return_value=self.config), \
+                patch.object(TRIGGER, "reconcile"), \
+                patch.object(TRIGGER, "command_json", return_value={"pull_requests": prs}), \
+                patch("sys.argv", ["lifecycle_trigger.py", "--config", "unused"]), \
+                redirect_stdout(output):
+            self.assertEqual(TRIGGER.main(), 0)
+        return json.loads(output.getvalue())
+
+    def test_exception_tick_remains_visible_to_native_scheduler(self):
+        self.assertEqual(self.tick([]), {"wakeAgent": False})
         ticket = self.start()
         self.db.execute("UPDATE attempts SET status='uncertain',detail='Unknown native spawn' WHERE ticket=?", (ticket,))
-        report = tick()
+        report = self.tick([])
         self.assertNotEqual(report.get("wakeAgent"), False)
         self.assertEqual(report["exceptions"], [
             {"number": 7, "thread_id": "thr_owner", "detail": "Unknown native spawn"}])
+
+    def test_exhausted_budget_is_visible_until_pr_closes_but_not_while_active(self):
+        for index in range(3):
+            self.pr["head"] = str(index) * 40
+            ticket = self.start()
+            if index < 2:
+                TRIGGER.finish(self.db, ticket, "thr_owner", "waiting")
+        self.assertEqual(self.tick([self.pr]), {"wakeAgent": False})
+        TRIGGER.finish(self.db, ticket, "thr_owner", "waiting")
+        report = self.tick([self.pr])
+        self.assertNotEqual(report.get("wakeAgent"), False)
+        exception = report["exceptions"][0]
+        self.assertEqual(exception["code"], "attempt_budget_exhausted")
+        self.assertEqual(exception["number"], 7)
+        self.assertEqual(exception["thread_id"], "thr_owner")
+        self.assertEqual(exception["attempts"], 3)
+        self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="f" * 40)))
+        self.assertEqual(self.tick([]), {"wakeAgent": False})
 
     def test_active_lease_survives_restart_and_changed_candidate(self):
         self.start()
@@ -141,12 +173,30 @@ class DispatchTests(unittest.TestCase):
         changed = dict(self.pr, checks=[{"context": "validate", "status": "completed", "conclusion": "success"}])
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, changed))
 
+    def test_new_deployment_can_retry_once_without_resetting_prior_attempts(self):
+        for key, value in (("source_sha", "f" * 40),
+                           ("controller_sha256", "f" * 64),
+                           ("workflow_sha256", "f" * 64)):
+            with self.subTest(key=key):
+                self.db.execute("DELETE FROM attempts")
+                TRIGGER.finish(self.db, self.start(), "thr_owner", "blocked")
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, self.pr))
+                changed = dict(self.config, **{key: value})
+                ticket = TRIGGER.reserve(self.db, changed, self.pr)
+                self.assertIsNotNone(ticket)
+                self.db.execute("UPDATE attempts SET status='running',thread_id='thr_new' WHERE ticket=?", (ticket,))
+                TRIGGER.finish(self.db, ticket, "thr_new", "waiting")
+                self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 2)
+                self.assertIsNone(TRIGGER.reserve(self.db, changed, self.pr))
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, self.pr))
+
     def test_budget_does_not_reset_on_repair_push_or_base_update(self):
         for index in range(3):
             self.pr["head"] = str(index) * 40
             self.pr["base"] = str(index + 3) * 40
             TRIGGER.finish(self.db, self.start(), "thr_owner", "blocked")
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="f" * 40)))
+        self.assertIsNone(TRIGGER.reserve(self.db, dict(self.config, source_sha="f" * 40), self.pr))
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
 
     def test_idle_origin_does_not_release_running_durable_workflow(self):
@@ -174,10 +224,10 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 0)
 
     def test_candidate_fingerprint_tracks_review_and_revision_changes(self):
-        original = TRIGGER.fingerprint(self.pr)
+        original = TRIGGER.fingerprint(self.config, self.pr)
         for key, value in [("head", "c" * 40), ("base", "d" * 40),
                            ("unresolved_threads", ["thread-new"]), ("blocking_reviews", ["reviewer"])]:
-            self.assertNotEqual(original, TRIGGER.fingerprint(dict(self.pr, **{key: value})))
+            self.assertNotEqual(original, TRIGGER.fingerprint(self.config, dict(self.pr, **{key: value})))
 
 
 if __name__ == "__main__":

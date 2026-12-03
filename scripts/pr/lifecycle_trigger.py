@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Dispatch bounded PR lifecycle work through a configured native BB integration."""
 import argparse
+from contextlib import closing
 import hashlib
 import json
 import os
@@ -94,10 +95,12 @@ def database(state_dir):
     return connection
 
 
-def fingerprint(pr):
+def fingerprint(config, pr):
     relevant = {key: pr.get(key) for key in
                 ("number", "head", "base", "draft", "state", "mergeable", "behind",
                  "checks", "unresolved_threads", "blocking_reviews", "blockers")}
+    relevant["deployment"] = {key: config[key] for key in
+                              ("source_sha", "controller_sha256", "workflow_sha256")}
     return hashlib.sha256(json.dumps(relevant, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -110,7 +113,7 @@ def reserve(connection, config, pr):
         if active >= config["max_active"] or len(prior) >= config["max_attempts"]:
             connection.execute("ROLLBACK")
             return None
-        signature = fingerprint(pr)
+        signature = fingerprint(config, pr)
         if any(row["status"] in (*ACTIVE, "uncertain") or row["fingerprint"] == signature for row in prior):
             connection.execute("ROLLBACK")
             return None
@@ -254,6 +257,7 @@ def dispatch(connection, config, prs, runner=command_json):
         ticket = reserve(connection, config, pr)
         if ticket is None:
             continue
+        thread_id = None
         try:
             response = runner(["bb", "thread", "create", "--project", config["project"],
                                "--new-environment", "worktree", "--base-branch", config["source_sha"],
@@ -261,17 +265,44 @@ def dispatch(connection, config, prs, runner=command_json):
                                "--reasoning-level", config["reasoning"], "--permission-mode", "auto",
                                "--title", f"Autonomous PR #{pr['number']}", "--prompt-file", "-", "--json"],
                               stdin=origin_prompt(config, pr, ticket))
-            thread_id = response.get("id")
-            if not isinstance(thread_id, str) or not thread_id.startswith("thr_"):
+            native_id = response.get("id")
+            if not isinstance(native_id, str) or not native_id.startswith("thr_"):
                 raise ValueError("Native dispatcher did not return a thread ID")
-            connection.execute("UPDATE attempts SET status='running',thread_id=? WHERE ticket=? AND status='reserved'",
-                               (thread_id, ticket))
+            thread_id = native_id
+            updated = connection.execute(
+                "UPDATE attempts SET status='running',thread_id=? WHERE ticket=? "
+                "AND status IN ('reserved','uncertain') AND thread_id IS NULL",
+                (thread_id, ticket))
+            if updated.rowcount != 1:
+                raise ValueError(f"Native origin {thread_id} exists but dispatch ownership changed")
             started.append({"number": pr["number"], "thread_id": thread_id})
         except Exception:
-            connection.execute("UPDATE attempts SET status='uncertain',detail='Dispatch failed or publication uncertain' WHERE ticket=?",
-                               (ticket,))
+            connection.execute(
+                "UPDATE attempts SET status='uncertain',thread_id=COALESCE(thread_id,?),"
+                "detail='Dispatch failed or publication uncertain' WHERE ticket=?",
+                (thread_id, ticket))
             raise
     return started
+
+
+def dispatch_exceptions(connection, config, prs):
+    exceptions = [dict(row) for row in connection.execute(
+        "SELECT number,thread_id,detail FROM attempts WHERE status='uncertain'")]
+    for pr in prs:
+        if pr.get("state") != "open" or pr.get("author", "").casefold() != config["author"].casefold():
+            continue
+        attempts = connection.execute(
+            "SELECT status,thread_id FROM attempts WHERE repository=? AND number=? ORDER BY rowid DESC",
+            (config["repository"], pr["number"])).fetchall()
+        if len(attempts) >= config["max_attempts"] and not any(
+                row["status"] in (*ACTIVE, "uncertain") for row in attempts):
+            exceptions.append({
+                "number": pr["number"], "thread_id": attempts[0]["thread_id"],
+                "code": "attempt_budget_exhausted", "attempts": len(attempts),
+                "limit": config["max_attempts"],
+                "detail": "Attempt budget exhausted; inspect the last native origin",
+            })
+    return exceptions
 
 
 
@@ -284,7 +315,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     config = load_config(Path(args.config))
-    with database(config["state_dir"]) as connection:
+    with closing(database(config["state_dir"])) as connection:
         if args.mode == "finish":
             finish(connection, args.ticket, os.environ.get("BB_THREAD_ID"), args.outcome)
             print(json.dumps({"status": "recorded", "outcome": args.outcome}))
@@ -302,8 +333,7 @@ def main():
             return 0
         started = dispatch(connection, config, prs)
         report = {"started": started} if started else {}
-        exceptions = [dict(row) for row in connection.execute(
-            "SELECT number,thread_id,detail FROM attempts WHERE status='uncertain'")]
+        exceptions = dispatch_exceptions(connection, config, prs)
         if exceptions:
             report["exceptions"] = exceptions
         if not report:

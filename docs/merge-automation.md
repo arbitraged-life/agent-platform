@@ -147,10 +147,22 @@ into a possibly duplicated writer. `sdlc:hold`, `review-remediation:hold`, and
 irreducible failures, and genuine human approval requirements are exceptions,
 not permission to weaken safeguards.
 
+A late successful spawn result can attach its original native identity to a
+quarantined, still-unowned reservation. Conflicting ownership fails closed
+instead of reporting a successful dispatch.
+
+The observation includes the pinned deployment commit and controller/workflow
+digests. Deploying newly reviewed code can use a remaining attempt for an
+unchanged PR, but never replenishes its cumulative budget.
+
 Native error recovery checks origin-scoped durable workflows, the core queued
 work, and the retry decision for the latest requested turn. A historical retry
 decline or an empty, truncated project-wide workflow listing is not clearance.
 Uncertain workers continue consuming capacity and are reported as exceptions.
+An exhausted attempt budget for a still-open PR is also reported with its last
+native origin, including when the final attempt was waiting for checks. It is
+not a silent idle tick and does not reset the budget. Active attempts remain
+capacity-owning; merged or closed PRs no longer produce budget exceptions.
 
 ## Deployment boundary
 
