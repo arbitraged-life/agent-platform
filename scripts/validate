@@ -16,6 +16,7 @@ if __name__ == '__main__' and VALIDATION_PYTHON.exists() and Path(sys.prefix).re
     os.execv(str(VALIDATION_PYTHON), [str(VALIDATION_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]])
 try:
     import yaml
+    from pip._vendor.packaging.version import InvalidVersion, Version
 except ImportError:
     raise SystemExit('Validation dependencies missing; run ./scripts/setup') from None
 
@@ -27,7 +28,11 @@ def check_yaml_version(lock, installed_version):
                         re.IGNORECASE) if len(requirements) == 1 else None)
     if pin is None:
         raise SystemExit(f'Expected one exact PyYAML pin in {lock.name}')
-    if installed_version != pin[1]:
+    try:
+        matches = Version(installed_version) == Version(pin[1])
+    except InvalidVersion:
+        raise SystemExit('Invalid PyYAML version; run ./scripts/setup') from None
+    if not matches:
         raise SystemExit('Validation dependency version mismatch; run ./scripts/setup')
 
 

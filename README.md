@@ -11,6 +11,8 @@ account, service, or credentials are needed for local validation.
 ```
 
 Setup creates an isolated validation environment with a hash-pinned YAML parser.
+The installed version is compared to the lock using pip's bundled PEP 440 parser,
+so equivalent release spellings do not make a successful setup fail validation.
 Runtime components use standard-library dependencies only. The validation lock is
 generated from the PyPI release metadata for the exact version in
 [`scripts/requirements-validation.txt`](scripts/requirements-validation.txt).
