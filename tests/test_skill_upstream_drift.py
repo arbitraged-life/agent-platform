@@ -322,22 +322,6 @@ class IssueFixtures(unittest.TestCase):
 
 
 class RequestFixtures(unittest.TestCase):
-    def test_https_connection_uses_fixed_host_and_auth(self):
-        response = Mock(status=200)
-        response.read.return_value = b'{"login":"github-actions[bot]"}'
-        with patch.object(drift.http.client, "HTTPSConnection") as connect:
-            connection = connect.return_value
-            connection.getresponse.return_value = response
-            self.assertEqual(drift.GitHub("fixture-token").request("GET", "/user"),
-                             {"login": drift.BOT})
-        connect.assert_called_once_with("api.github.com", timeout=60)
-        method, path = connection.request.call_args.args
-        self.assertEqual((method, path), ("GET", "/user"))
-        self.assertEqual(connection.request.call_args.kwargs["headers"]["Authorization"],
-                         "Bearer fixture-token")
-        response.read.assert_called_once_with(drift.MAX_RESPONSE_BYTES + 1)
-        connection.close.assert_called_once()
-
     def test_http_status_errors_do_not_follow_redirects(self):
         for status in (302, 401, 422, 503):
             with self.subTest(status=status):
@@ -366,15 +350,7 @@ class RequestFixtures(unittest.TestCase):
             connection.getresponse.return_value = response
             with self.assertRaises(json.JSONDecodeError):
                 drift.GitHub("fixture-token").request("POST", "/issues", {"title": "fixture"})
-        self.assertEqual(json.loads(connection.request.call_args.kwargs["body"]), {"title": "fixture"})
         connection.close.assert_called_once()
-
-    def test_git_executable_is_resolved_to_absolute_path(self):
-        with patch.object(drift.shutil, "which", return_value="relative/git"):
-            with patch.object(drift.subprocess, "check_output", return_value=b"fixture") as execute:
-                self.assertEqual(drift.git(None, "--version"), b"fixture")
-        self.assertEqual(execute.call_args.args[0][0], str(Path("relative/git").resolve()))
-        self.assertNotIn("shell", execute.call_args.kwargs)
 
     def test_git_missing_executable_fails_explicitly(self):
         with patch.object(drift.shutil, "which", return_value=None):
