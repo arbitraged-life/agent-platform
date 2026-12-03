@@ -18,13 +18,13 @@ import uuid
 ACTIVE = ("reserved", "running")
 
 
-def command_json(arguments, *, stdin=None):
+def command_json(arguments, *, stdin=None, timeout=90):
     executable = shutil.which(arguments[0])
     if not executable:
         raise ValueError("Required executable is unavailable")
     # qlty-ignore(bandit:B603): Executable resolved above; argument arrays, no shell.
     result = subprocess.run([executable, *arguments[1:]], input=stdin,
-                            capture_output=True, text=True, timeout=90)
+                            capture_output=True, text=True, timeout=timeout)
     if result.returncode or len(result.stdout.encode()) > 8_388_608:
         raise ValueError("Native integration command failed or exceeded output limit")
     return json.loads(result.stdout)
@@ -293,7 +293,7 @@ def main():
             return 0
         if not args.dry_run:
             reconcile(connection)
-        report = command_json([sys.executable, config["controller"], "scan", "--repo", config["repository"], "--author", config["author"]])
+        report = command_json([sys.executable, config["controller"], "scan", "--repo", config["repository"], "--author", config["author"]], timeout=180)
         prs = report["pull_requests"]
         if args.dry_run:
             print(json.dumps({"mode": "dry-run", "open_prs": len(prs),

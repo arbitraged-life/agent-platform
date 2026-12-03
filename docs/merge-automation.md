@@ -163,8 +163,9 @@ The trigger must remain beside the controller for completion recording.
 Keep configuration/components non-group/other-writable and state mode 0700.
 Start conservatively with one active PR and three attempts.
 
-Register a project-owned BB **script** automation using the trigger, a bounded
-timeout, and `SDLC_CONFIG` pointing to that private JSON. Create it disabled;
+Register a project-owned BB **script** automation using the trigger, a five-minute
+timeout, and `SDLC_CONFIG` pointing to that private JSON. The complete GitHub scan
+has a three-minute limit, leaving time for bounded native dispatch. Create it disabled;
 exercise `tick --dry-run`, a real native workflow and protected merge, inspect
 durable `status`, then enable the schedule. Updating public source does not
 silently update the deployed copy: explicitly review, recopy, and re-pin its
