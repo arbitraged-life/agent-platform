@@ -82,7 +82,9 @@ function beginAdmission(db, deadline) {
   if (process.hrtime.bigint() >= deadline)
     throw new Error("Outbox admission lock timed out; event not admitted");
   try {
-    db.exec("BEGIN IMMEDIATE");
+    // Cold SQLite COMMIT writes its header: take EXCLUSIVE before publishing evidence,
+    // rather than failing a RESERVED-to-EXCLUSIVE upgrade after filesystem writes.
+    db.exec("BEGIN EXCLUSIVE");
     return true;
   } catch (error) {
     if (!Number.isInteger(error.errcode) || (error.errcode & 0xff) !== 5) throw error;

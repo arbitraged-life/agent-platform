@@ -1,13 +1,9 @@
-merge_queue:
-  mode: serial
-  max_parallel_checks: 1
-
 merge_protections_settings:
   reporting_method: check-runs
   post_comment: false
-  # Deliberately omit auto_merge_conditions: it triggers Mergify auto-queue.
-  # Preserve merge-check evaluation for every PR, including Renovate, while
-  # letting the scoped pull_request_rules below own non-Renovate queueing.
+  # Check reporting is independent of merge execution. The bounded lifecycle
+  # controller owns owner PRs; Renovate retains native dependency auto-merge.
+  # auto_merge_conditions would create a competing merge executor.
 
 merge_protections:
   - name: main branch validation
@@ -30,48 +26,7 @@ merge_protections:
     success_conditions:
       - 'title ~= ^(fix|feat|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(.+\))?: .+'
 
-queue_rules:
-  - name: default
-    batch_size: 1
-    merge_method: squash
-    commit_message_format:
-      title: pr-title
-      body: pr-body
-      trailers: []
-    queue_conditions:
-      - base = main
-      - -author = renovate[bot]
-      # A renamed security PR must never bypass independent approval.
-      - "#approved-reviews-by >= 1"
-      # Security changes require an intentional reviewed merge, not the owner
-      # fast lane that merged PRs #88 and #91 when they became non-draft.
-      - '-title ~= (?i)security'
-      - check-success = @github-actions/validate (ubuntu-24.04)
-      - check-success = @github-actions/validate (macos-15)
-      - check-success = @github-actions/secrets
-      - check-success = qlty check
-
 pull_request_rules:
-  - name: queue reviewed non-Renovate PRs after required checks
-    conditions:
-      - base = main
-      - -author = renovate[bot]
-      - "#approved-reviews-by >= 1"
-      - '-title ~= (?i)security'
-      - -draft
-      - -closed
-      - -conflict
-      - or:
-          - label = merge-ready
-          - and:
-              - author = arbitraged-life
-              - -from-fork
-              - number > 87
-      - check-success = @mergify/Mergify Merge Protections
-    actions:
-      queue:
-        name: default
-
   - name: notify merge conflicts
     conditions:
       - base = main
@@ -79,7 +34,7 @@ pull_request_rules:
       - conflict
     actions:
       comment:
-        message: "Mergify detected a merge conflict. Resolve it before queueing this pull request."
+        message: "Mergify detected a merge conflict. Resolve it before integrating this pull request."
 
   - name: mark inactive pull requests stale
     description: Mark non-exempt PRs stale after 60 days without activity.

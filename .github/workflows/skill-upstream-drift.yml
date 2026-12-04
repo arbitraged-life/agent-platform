@@ -1,0 +1,78 @@
+name: Cloudflare skill upstream drift
+
+on:
+  schedule:
+    - cron: '17 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Read-only preview (disable only to reconcile the tracking issue)'
+        type: boolean
+        required: true
+        default: true
+  pull_request:
+    paths:
+      - '.github/workflows/skill-upstream-drift.yml'
+      - 'scripts/skill_upstream_drift.py'
+      - 'scripts/skills/upstream_drift_report.py'
+      - 'tests/test_skill_upstream_drift.py'
+      - 'skills/upstream-lock.json'
+      - 'docs/skills.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-upstream-drift-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    name: Read-only upstream preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.drift.outputs.report }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Exercise deterministic offline fixtures
+        run: python3 -I -m unittest discover -s tests -p test_skill_upstream_drift.py -v
+      - name: Compare complete immutable upstream trees without checkout
+        id: drift
+        run: python3 -I scripts/skill_upstream_drift.py --github-output
+
+  reconcile:
+    name: Reconcile bot-owned tracking issue
+    needs: inspect
+    # Never consume PR-controlled reports in a write context. Manual runs are
+    # previews unless explicitly opted in, on this public repo's default branch.
+    if: >-
+      github.repository == 'arbitraged-life/agent-platform' &&
+      github.event.repository.private == false &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && inputs.dry_run == false))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Create, materially update, resolve, or reopen the stable issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DRIFT_REPORT_JSON: ${{ needs.inspect.outputs.report }}
+        run: python3 -I scripts/skill_upstream_drift.py --publish

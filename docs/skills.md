@@ -26,6 +26,44 @@ are documentation, not live deployment configuration. Several deliberately
 illustrate incorrect code. Runtime credentials and account IDs are supplied by
 the consuming environment and are not part of a skill bundle.
 
+## Weekly Cloudflare upstream drift
+
+**Cloudflare skill upstream drift** runs Mondays at 08:17 UTC. It compares the
+locked commit with upstream HEAD using a complete Git tree diff in a temporary
+bare repository. It never checks out upstream content or changes the skills.
+New, changed, renamed or removed files in imported skill groups are in scope,
+as are local overlay paths and the upstream `LICENSE`. The report counts every
+change and shows up to 30 paths, with license and overlay changes first.
+Displayed paths escape Markdown and HTML, including strikethrough and reference
+syntax; truncation preserves complete HTML entities and a literal path prefix.
+Renamed group roots are followed only when Git identifies a renamed `SKILL.md`;
+removing an imported group remains drift, not an inferred replacement.
+
+Pull requests affecting the checker get a read-only preview. Manual runs also
+default to `dry_run: true`. Only the schedule or an explicitly writable dispatch
+on the public repository's default branch may manage the bot's tracking issue.
+No issue is created for a clean comparison. The check updates the same issue on
+material changes, closes it on resolution, and reopens it on recurrence. An
+unrelated upstream commit does not generate a notification.
+
+Local read-only preview (Git, Python 3.12+ and public GitHub access only):
+
+```sh
+python3 -I scripts/skill_upstream_drift.py
+```
+
+Offline preview against existing Git objects (neither fetch nor issue writes):
+
+```sh
+python3 -I scripts/skill_upstream_drift.py \
+  --lock skills/upstream-lock.json \
+  --git-dir /path/to/cloudflare-skills.git \
+  --latest <full-40-character-commit>
+```
+
+
+## Consuming released skills
+
 Clients consume skill directories from an installed, digest-verified release.
 A private frontend overlay may provide local command paths and available tools;
 it does not fork the generic instructions. Published plugin bundles are generated
