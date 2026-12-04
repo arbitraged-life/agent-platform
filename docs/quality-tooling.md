@@ -22,7 +22,7 @@ The wrapper selects `--cache=local:rw`; no Vercel account, hosting migration, re
 
 ## Turborepo agent skill
 
-`npm run skills:install` installs the upstream skill into this checkout for Codex using Skills CLI 1.7.2 and the explicit source revision `b19f6a59ccd89ef98cae5e4d8b30e89489fc00f1`. The command targets the `skills/turborepo` directory through a commit-pinned GitHub tree URL, not the moving default branch. `skills-lock.json` is the CLI installation receipt; the committed package command selects the reviewed source revision. Updating the receipt with a different source does not change this bootstrap command.
+After `npm ci --ignore-scripts`, run `npm run skills:install` to restore the repository's Codex skill from `skills-lock.json`. The npm lock pins the installer and its dependencies; the Skills lock pins the upstream Git commit and installed-tree hash. A clean checkout must restore with `--frozen-lockfile`, without changing either lock. To change the skill, review the upstream revision and diff the regenerated lock; do not replace a failed frozen restore with a floating install.
 
 The generated `.agents/skills/turborepo/` deployment stays ignored. This command does not install globally or activate every coding client. Read the version-matched documentation in `node_modules/turbo/docs/README.md` when configuring Turbo. Installing the skill and installing the executable are distinct operations.
 

@@ -36,6 +36,16 @@ particular, web-perf requires Chrome DevTools tracing; a generic browser tool is
 not an equivalent replacement. Installing documentation does not install a
 runtime, grant tool permissions, or authorize deployment/provider spending.
 
+## Discover before installing
+
+Check from the agent's own shell and project directory. `command -v NAME` reports what the shell selects; `type -a NAME` in Bash or Zsh also shows functions, builtins and alternative paths. Compare resolved files (`test file1 -ef file2`), then ask their native managers for package/version receipts. A matching package ID is not proof that two executables conflict. Do not launch an unknown program to identify it.
+
+In BB, `bb skill list --environment "$BB_ENVIRONMENT_ID" --json` reports discovered paths, descriptions, scope and providers. The release catalog above reports what ships, not what a client loaded. For this checkout, after installing locked dev dependencies, `node node_modules/skills/bin/cli.mjs ls --json` checks project skills against their lock. Add `-g` for the global inventory, not to change its owner. A global `tracked` status is not a content-integrity check. Compare full skill trees, not just `SKILL.md`; preserve project overrides and do not count multiple links to one directory as copies.
+
+Where installed, `mise ls --current --json`, `mise ls --installed --json` and `mise skills ls --json` distinguish requested tools, installed tools and skills shipped by active tools. Use the tool owner's existing installation rather than giving the same skill to two managers. Cross-manager inventory is optional; neither mpm nor a particular workstation configuration is required by the release. Keep machine inventories, MCP endpoints and secret references in the consuming environment, not in this repository.
+
+## Bundled references
+
 The migration bundle also includes independently authored generic wrappers for context compression (`headroom`), document-to-Markdown conversion (`markitdown`), and native Office document editing (`officecli`). These skills require pinned tooling, bounded data/installation scope, and explicit verification rather than inheriting historical benchmark claims.
 
 Additional migration skills cover fail-closed cross-language structural verification, permission-bounded prompt refinement, and evidence-linked long-form technical analysis. These are generic policies; repository-specific overlays remain private.
