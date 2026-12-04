@@ -1,7 +1,6 @@
 """Select the reviewed Tier 3 smoke and publish only its canonical, numeric outcome."""
 import argparse
 import json
-import math
 import os
 from pathlib import Path
 import re
@@ -36,16 +35,21 @@ def independently_approved(history, actor):
                for r in history)
 
 
+def completed_pair(summary):
+    required = {'execution_status': 'succeeded', 'skill_name': SKILL, 'agents_run': ['codex'],
+                'mode': 'both', 'expected_attempts': 2, 'scored_attempts': 2}
+    activation = summary.get('skill_activation')
+    return (isinstance(activation, dict) and activation.get('status') == 'activated'
+            and all(summary.get(key) == value for key, value in required.items()))
+
+
 def receipt(summary):
     verdict = summary.get('verdict')
     known = verdict in ('pass', 'fail', 'neutral', 'inconclusive', 'incomplete')
     status = verdict.upper() if known else 'INCOMPLETE'
     lift = summary.get('overall_lift')
-    if (not known or verdict in ('incomplete', 'inconclusive') or summary.get('execution_status') != 'succeeded' or
-            summary.get('skill_name') != SKILL or summary.get('agents_run') != ['codex'] or summary.get('mode') != 'both' or
-            summary.get('expected_attempts') != 2 or summary.get('scored_attempts') != 2 or
-            (summary.get('skill_activation') or {}).get('status') != 'activated' or
-            type(lift) not in (int, float) or not math.isfinite(lift) or not -1 <= lift <= 1):
+    measured = type(lift) in (int, float) and -1 <= lift <= 1
+    if verdict not in ('pass', 'neutral', 'fail') or not completed_pair(summary) or not measured:
         return f'{status if status != "PASS" else "INCOMPLETE"}; NO SCORE (requires a complete, activated pair)', False
     return f'{status}; paired lift {lift:+.4f}', verdict == 'pass'
 

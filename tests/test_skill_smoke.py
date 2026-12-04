@@ -31,6 +31,7 @@ class SkillSmokeTests(unittest.TestCase):
         self.assertEqual(smoke.receipt(run), ('PASS; paired lift +0.0000', True))
         self.assertEqual(smoke.receipt({**run, 'verdict': 'fail', 'overall_lift': -0.25}), ('FAIL; paired lift -0.2500', False))
         for override in ({'overall_lift': None}, {'overall_lift': float('nan')}, {'scored_attempts': 1},
+                         {'overall_lift': 10**1000}, {'overall_lift': True}, {'skill_activation': 'unverified'},
                          {'skill_activation': {'status': 'never_activated'}}, {'mode': 'with_skill_only'},
                          {'execution_status': 'failed'}, {'agents_run': ['different-agent']},
                          {'verdict': 'private result text'}):
