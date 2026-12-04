@@ -1,7 +1,8 @@
 """Bounded lock-file data and validated immutable repository coordinates."""
 import json
-from pathlib import PurePosixPath
 import re
+
+from .restore_lock import parse_lock, unique_object
 
 SHA = re.compile(r'[0-9a-f]{40}')
 REPO = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}')
@@ -27,46 +28,20 @@ def safe_path(value):
     return value
 
 
-def pairs(items):
-    result = {}
-    for key, value in items:
-        if key in result:
-            raise ValueError('Duplicate JSON key')
-        result[key] = value
-    return result
-
-
 def decode(data):
     if len(data) > LIMIT:
         raise ValueError('JSON evidence exceeds bound')
     try:
-        return json.loads(data, object_pairs_hook=pairs)
+        return json.loads(data, object_pairs_hook=unique_object)
     except RecursionError as error:
         raise ValueError('JSON evidence exceeds nesting bound') from error
-
-
-def validate_entry(name, row):
-    if not re.fullmatch(r'[a-z0-9]+(?:-[a-z0-9]+)*', name):
-        raise ValueError('Unsafe skill name')
-    if not isinstance(row, dict) or row.get('sourceType') != 'github':
-        raise ValueError('Skill requires public GitHub coordinates and a full commit')
-    if not REPO.fullmatch(row.get('source', '')) or not SHA.fullmatch(row.get('commit', '')):
-        raise ValueError('Skill requires public GitHub coordinates and a full commit')
-    if PurePosixPath(safe_path(row.get('skillPath'))).name != SKILL_FILE:
-        raise ValueError('Skill entrypoint must be SKILL.md')
 
 
 def load_lock(data):
     if data is None:
         return {}
-    document = decode(data)
-    if not isinstance(document, dict):
-        raise ValueError('Unsupported project skill lock')
-    if document.get('version') != 2 or not isinstance(document.get('skills'), dict):
-        raise ValueError('Unsupported project skill lock')
-    entries = document['skills']
+    entries = parse_lock(data)['skills']
+    # Reviewing each upstream tree has a separate, tighter resource budget.
     if len(entries) > 200:
         raise ValueError('Too many locked skills')
-    for name, row in entries.items():
-        validate_entry(name, row)
     return entries

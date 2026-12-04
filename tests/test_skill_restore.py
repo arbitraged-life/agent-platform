@@ -172,6 +172,21 @@ class InstalledEvidenceTests(unittest.TestCase):
                 hashes.folder_hash(self.skill)
             link.unlink()
 
+    def test_hash_rejects_an_unreadable_nested_directory_instead_of_omitting_it(self):
+        nested = self.skill / 'references'
+        nested.mkdir()
+        (nested / 'guide.md').write_text('must be included')
+        scandir = os.scandir
+
+        def read_directory(path):
+            if Path(path) == nested:
+                raise PermissionError('denied')
+            return scandir(path)
+
+        with patch.object(os, 'scandir', side_effect=read_directory):
+            with self.assertRaisesRegex(ValueError, 'evidence directory is unreadable'):
+                hashes.folder_hash(self.skill)
+
     def test_discovery_requires_enabled_exact_project_entrypoint_for_every_lock(self):
         found = hashes.installed_skills(self.project, self.document['skills'])
         response = native_list(self.project)

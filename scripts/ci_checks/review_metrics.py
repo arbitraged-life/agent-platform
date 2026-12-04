@@ -1,5 +1,4 @@
 """Fail closed on incomplete evaluator evidence; findings remain advisory."""
-import math
 
 QUALITY_ERROR = 'Quality score missing or tool status disagrees with report'
 HARNESS_ERROR = 'Harness tool failed or report evidence is incomplete'
@@ -16,7 +15,7 @@ def quality_score(result):
     score = mapping(result.get('quality'), QUALITY_ERROR).get('overall_score')
     if type(score) not in (float, int):
         raise ValueError(QUALITY_ERROR)
-    if not math.isfinite(score) or not 0 <= score <= 100:
+    if not 0 <= score <= 100:
         raise ValueError(QUALITY_ERROR)
     return score
 

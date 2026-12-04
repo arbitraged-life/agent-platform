@@ -105,6 +105,8 @@ merge checks or authorization to publish:
   On lock changes, [restore the whole lock on Ubuntu and macOS](.github/workflows/skill-restore.yml)
   and check native Codex discovery and explicit instruction loading without model inference.
   The verification tools come from the trusted base, not the work being reviewed.
+  Changes to `package.json` or `package-lock.json` rerun that baseline; the
+  restore job does not install or verify a proposed change of CLI version.
   A PR introducing a verifier cannot bootstrap it from its own code.
 - The [weekly Node compatibility run](.github/workflows/fixture-compatibility.yml)
   compares the pinned runtime and the next LTS on offline routing and coding fixtures.

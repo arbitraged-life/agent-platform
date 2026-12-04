@@ -58,13 +58,15 @@ class LockTests(unittest.TestCase):
         for fields in ({'source': 'https://evil.test/repo'}, {'source': '-x/repo'},
                        {'commit': 'main'}, {'skillPath': '../SKILL.md'},
                        {'skillPath': str(Path.cwd().anchor) + 'synthetic/SKILL.md'}, {'skillPath': 'skills//SKILL.md'},
-                       {'sourceType': 'local'}):
+                       {'sourceType': 'local'}, {'source': None}, {'commit': 42},
+                       {'source': 'owner/repo.git'}, {'skillPath': 'a b/SKILL.md'}, {'unknown': 'ignored'}):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 data.load_lock(json.dumps({'version': 2, 'skills': {'demo': entry() | fields}}).encode())
         with self.assertRaises(ValueError):
             data.load_lock(b'{"version":2,"skills":{},"skills":{}}')
-        for raw in (b'null', b'[]'):
-            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'Unsupported project skill lock'):
+        for raw in (b'null', b'[]', b'{"version":2,"skills":{}}',
+                    json.dumps({'version': 2, 'skills': {'a' * 65: entry()}}).encode()):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
                 data.load_lock(raw)
 
 
@@ -176,6 +178,11 @@ class ToolReportTests(unittest.TestCase):
                              (1, good | {'results': [good['results'][0] | {'quality': None}]})):
             with self.subTest(code=code, report=report), self.assertRaises(ValueError):
                 metrics.validate_report('quality', code, report)
+
+    def test_quality_rejects_out_of_range_numbers_without_converting_large_integers(self):
+        for score in (10**400, -1, float('inf'), float('-inf'), float('nan')):
+            with self.subTest(score=score), self.assertRaises(ValueError):
+                metrics.quality_score({'quality': {'overall_score': score}})
 
     def test_harness_findings_are_advisory_not_missing_report(self):
         report = {'harness_compatibility': {'demo': [{'harness': 'codex', 'status': 'not_loaded'}]}}

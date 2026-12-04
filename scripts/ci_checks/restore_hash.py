@@ -9,9 +9,13 @@ ENTRYPOINT_ERROR = 'A locked project SKILL.md is absent or unsafe'
 IGNORED_DIRECTORIES = {'.git', '__pycache__', '__pypackages__'}
 
 
+def unreadable_directory(error):
+    raise ValueError('Installed evidence directory is unreadable') from error
+
+
 def evidence_files(folder):
     files = []
-    for parent, dirs, names in os.walk(folder, followlinks=False):
+    for parent, dirs, names in os.walk(folder, onerror=unreadable_directory, followlinks=False):
         for name in dirs + names:
             if (Path(parent) / name).is_symlink():
                 raise ValueError('Installed evidence contains a symlink')
