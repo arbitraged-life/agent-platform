@@ -64,8 +64,8 @@ merge gates are unchanged. Bolt is limited to five scans per repository per day.
 
 ## Project skill: NVIDIA SkillEvaluator
 
-`npm ci --ignore-scripts` followed by `npm run skills:install` restores the
-project skills from [`skills-lock.json`](skills-lock.json). This installs
+Run `npm ci --ignore-scripts --include=dev`, then `npm run skills:install` to
+restore the project skills from [`skills-lock.json`](skills-lock.json). This installs
 NVIDIA’s [official `skillevaluator` skill](https://github.com/NVIDIA/SkillEvaluator/tree/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/skills/skillevaluator)
 unchanged at `.agents/skills/skillevaluator/SKILL.md`
 ([v1.4.0 license: Apache-2.0](https://github.com/NVIDIA/SkillEvaluator/blob/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/LICENSE)).

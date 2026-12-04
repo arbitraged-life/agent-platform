@@ -10,3 +10,6 @@ node_modules/
 /_state/quality-cache/
 /.turbo/
 /.agents/
+# Project-local links created by the optional Claude Code frozen restore
+/.claude/skills/skillevaluator
+/.claude/skills/turborepo
