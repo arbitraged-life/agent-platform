@@ -1,6 +1,14 @@
 {
   "version": 2,
   "skills": {
+    "skillevaluator": {
+      "source": "NVIDIA/SkillEvaluator",
+      "ref": "38ff45ea3e78c87f7f55db996a69ad239ee9cc88",
+      "commit": "38ff45ea3e78c87f7f55db996a69ad239ee9cc88",
+      "sourceType": "github",
+      "skillPath": "skills/skillevaluator/SKILL.md",
+      "computedHash": "991de4e4716c1aa836e276d68d14f528ee393c22d412f4835985702601fc964b"
+    },
     "turborepo": {
       "source": "vercel/turborepo",
       "ref": "b19f6a59ccd89ef98cae5e4d8b30e89489fc00f1",
