@@ -67,13 +67,26 @@ project skills from [`skills-lock.json`](skills-lock.json). This installs
 NVIDIA’s [official `skillevaluator` skill](https://github.com/NVIDIA/SkillEvaluator/tree/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/skills/skillevaluator)
 unchanged at `.agents/skills/skillevaluator/SKILL.md`
 ([v1.4.0 license: Apache-2.0](https://github.com/NVIDIA/SkillEvaluator/blob/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/LICENSE)).
-Invoke `$skillevaluator` in Codex from this checkout. It is a project skill,
-not a first-party entry in the offline release catalog.
+Invoke `$skillevaluator` in Codex from this checkout. For Claude Code, select
+its project frontend with `node node_modules/skills/bin/cli.mjs install
+--frozen-lockfile --agent codex claude-code`, then invoke `/skillevaluator`.
+The skill is not a first-party entry in the offline release catalog.
 
-Restoring the instructions does not install the Python CLI. Its base package
-declares Bandit and uv; do not treat a default pip install or a full validation
-run as scanner-free. This project does not provision scanners, Docker, CI
-integrations, model access or evaluation tiers.
+Restoring instructions does not install the Python CLI. For the static
+`quality-check` and `harness-check` commands only, use Python 3.12–3.14 and an
+existing `uv` with `--excludes` support. Keep the CLI project-local and omit
+Bandit and the scanner launcher from the upstream base dependencies:
+
+```sh
+python3 -m venv .agents/skillevaluator-cli
+printf 'bandit\nuv\n' | uv --no-config pip install --no-python-downloads \
+  --python .agents/skillevaluator-cli/bin/python --only-binary=:all: --excludes - \
+  'https://github.com/NVIDIA/SkillEvaluator/releases/download/v1.4.0/skillevaluator-1.4.0-py3-none-any.whl#sha256=52b62acc511bd982659f84677392338ef0b05f7092f5dfc3310e90ac07e9f23d'
+. .agents/skillevaluator-cli/bin/activate
+```
+
+This deliberately partial CLI environment is not for full validation. No
+scanner provisioning, Docker, CI integration or model access is configured.
 
 ## Validation and security
 
