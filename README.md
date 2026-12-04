@@ -60,6 +60,25 @@ merge gates are unchanged. Bolt is limited to five scans per repository per day.
 - [Skills](docs/skills.md): catalog, provenance, licensing and consumer overlays.
 - [Migration provenance](docs/MIGRATION_PROVENANCE.md): source revisions and transformations.
 
+## Before adding a skill
+
+Check `python3 scripts/skills.py list`, the target agent’s discovery output, and
+the owning repository’s instructions. If a tool, runbook, or the agent itself
+already does the job, use it. Otherwise search the official maintainer and
+[Vercel Skills](https://skills.sh/) using public capability terms, not private
+instructions. Discovery is not approval to install.
+
+Prefer a maintained upstream skill over a fork. Keep any required local policy
+in a separate, narrowly scoped extension. Create a first-party skill only for
+a demonstrated gap; name its canonical source, lifecycle owner, and target
+agents. Use Vercel Skills for compatible third-party installs or the provider
+for bundled skills. Before replacing an incumbent, review the exact revision,
+license, dependencies and data flows, then verify discovery, explicit invocation
+and one representative result in the target agent. Preserve offline consumers
+and intentional overrides until the owning repository accepts the change.
+
+## Validation and security
+
 `./scripts/validate lint`, `test`, `eval`, and `security` select individual local
 gates. CI additionally runs an independent secret scanner. Paid model runs and
 live GitHub mutations require explicit deployment configuration and credentials;

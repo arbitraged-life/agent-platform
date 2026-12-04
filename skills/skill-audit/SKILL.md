@@ -3,67 +3,41 @@ name: skill-audit
 description: Evaluate agentic skills for overlap, quality, coverage, and compliance with architectural and purity standards.
 ---
 
-# Skill Audit and Evaluation Skill (`skill-audit`)
+# Audit a skill collection
 
-## When to Use This Skill
+Use the declared skill catalog/index as the source of ownership and the target
+agent’s discovery output as evidence of what it can see. Neither proves the
+skill was invoked.
 
-Use this skill when the user asks:
-- "Audit my skill zoo and tell me which ones are overlapping."
-- "Evaluate skill X and design a test plan for it."
-- "How do I set up prompt evaluation or Promptfoo tests for these skills?"
-- "We need to tournament-test our planning skills and pick a winner."
-- "Add a new skill and verify its compliance with repository purity standards."
+## Inventory before comparing
 
-The objective is to analyze skill files, detect overlaps, design rigorous unit-test probes, configure automated evaluations, and recommend keeping, merging, or archiving capabilities.
+- Record the source revision, install owner, scope, exposed name, resolved path
+  and content digest. Compare whole skill directories, not just `SKILL.md`.
+- Separate frontend aliases, generated bundles and approved overrides from
+  independently maintained copies. Two skills with the same name can do
+  different jobs. A receipt without a readable entrypoint is not an install.
+- Compare triggers, required tools, outputs and permission boundaries. Use the
+  repository's own checks for catalog membership, licenses, pins and overlays.
+  A third-party quality score cannot verify these local contracts.
 
-## Workflow
+## Use an upstream evaluator for the question it answers
 
-### 📋 Step 1: Extract and Catalog Metadata
-1. Locate and read the target skill files (e.g., `SKILL.md` or `skill_name.md`).
-2. Extract key components:
-   - **Trigger prompts** (the `Use when...` or trigger lines).
-   - **Required inputs and outputs** (structure, schemas, file templates).
-   - **Underlying scripts** (shell scripts, python adapters, binaries).
-   - **Purity constraints** (any dependency on sync-blocking operations, root directories, etc.).
+| Question | Evidence |
+| --- | --- |
+| Is the entry well formed? What might a harness reject? | With an approved [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator/tree/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/skills/skillevaluator) CLI, start with `skillevaluator quality-check <skill-dir>` and `skillevaluator harness-check <skill-dir>`. Read the findings, not just the exit code. Profiles predict loading; they do not run the agent. |
+| Would a revised description trigger more precisely? | Use [Anthropic Skill Creator](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/skill-creator) for example prompts, assertions and iteration. Its automated trigger loop uses Claude Code; test other agents in their own harness. |
+| Does a skill change task results? | Reuse existing evaluations, including an existing Promptfoo suite, or SkillEvaluator’s paired runs. Hold task, model, harness, permissions and scoring fixed. Compare no skill with each candidate; add a combined arm only for a suspected interaction. |
 
-### 🔍 Step 2: Conduct Overlap Analysis
-1. Cross-reference the target skill against the repository’s declared skill catalog/index when one exists; otherwise inventory the relevant skill roots explicitly.
-2. Look for overlapping triggers, functional categories, or similar outputs.
-3. Classify the conflict type:
-   - **Semantic trigger overlap** (different names, identical triggers).
-   - **Stack-level overlap** (different tools, same high-level purpose).
-   - **Scope overlap** (different granularity, overlapping domain).
+Start with deterministic checks. Defer semantic embeddings, model judges,
+scanner downloads and live runs until the missing evidence justifies their
+cost and data access. Never send private skill text to a registry or an
+unapproved evaluator. If a tool is unavailable, record the untested check;
+do not install it or start an evaluation service as part of discovery.
 
-### 🧪 Step 3: Design the "Tournament" Test Suite
-For the target skills, design three specific probe test cases to evaluate quality and compliance:
-1. **Small task** (Refactoring/Mechanical): Checks fine-grained precision, syntax correctness, and obedience to strict formats.
-2. **Medium project** (Modular Design): Checks structural layout, API boundary clarity, and logical consistency.
-3. **Tricky/Ambiguous project** (Edge Case/Ambiguity): Checks how the skill handles missing requirements, vague instructions, or conflicting constraints without guessing.
+## Make a decision
 
-### 🤖 Step 4: Configure Automated Prompt Evaluation
-Provide or generate a Promptfoo evaluation configuration (`promptfooconfig.yaml` or a dedicated test spec) to assert:
-- **Output Schema**: Returns valid JSON or compliant markdown structure.
-- **Purity Verification**: Fails if the plan proposes unsafe commands, hardcoded secrets, or legacy paths.
-- **Content Metrics**: Uses LLM-based rubric grading to score task clarity, risk mitigation, and test coverage.
-
-### 📝 Step 5: Deliver Recommendation and Remediate
-Generate an audit report detailing:
-- **Strengths and Weaknesses**: 1-2 key items for each analyzed skill.
-- **Tournament Scorecard**: Performance across Small, Medium, and Tricky tasks.
-- **Consolidation Roadmap**: Specific actions (Keep, Merge, Archive, Deprecate).
-- **Code Edits**: Complete, zero-placeholder markdown updates for the target skill or `SKILLS-INDEX.md`.
-
----
-
-## Evaluation Metrics Checklist
-
-When auditing a skill, grade its definition and behavior against the following metrics:
-
-| Metric | Evaluation Standard |
-| :--- | :--- |
-| **Purity Compliance** | Does the skill completely avoid sync-blocking methods, unsafe subprocesses, and root-clutter? |
-| **Trigger Uniqueness** | Are the `Use when` triggers distinct and free of overlap with existing skills? |
-| **Output Determinism** | Does the skill specify a non-vague output schema or markdown structure? |
-| **Testability** | Can the skill be executed and validated in a promptfoo suite automatically? |
-
-_Turn your skill audits into repeatable workflows._
+For each incumbent, record **replace, extend, retain, merge, scope, retire or
+evaluate**, the upstream source and license, the decisive evidence, and any
+behavior that would be lost. For a replacement, verify an owner-managed install
+in isolation, explicit invocation in the intended agent and a representative
+task result. Keep the incumbent recoverable until the owner accepts retirement.
