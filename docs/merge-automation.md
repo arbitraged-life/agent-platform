@@ -106,11 +106,22 @@ the compatibility expression after actionlint's bundled label set is updated.
 ## Autonomous owner-PR lifecycle
 
 `scripts/pr/lifecycle.py` provides bounded `scan`/`inspect`, hosted-CI `verify`,
-API-only branch `publish`, and guarded `ready`/`merge` commands. It fetches the
-actual default-branch ref (REST PR `base.sha` can be stale), effective branch rules,
-trusted check producers, changed files, latest substantive reviews, and every
-unresolved review thread, including outdated threads. Unknown rules, incomplete
-pages, unavailable APIs, forks, hold labels, or stale evidence fail closed.
+API-only branch `publish`, scoped `mutate`, and guarded `merge` commands. It fetches
+the actual default-branch ref (REST PR `base.sha` can be stale), effective branch
+rules, trusted check producers, changed files, latest substantive reviews, and
+every unresolved review thread, including outdated threads. Unknown rules,
+incomplete pages, unavailable APIs, forks, hold labels, or stale evidence fail closed.
+Drafts are author work in progress: they are excluded from unattended dispatch,
+repair publication, branch updates, provider retries and discussion mutations.
+Dispatch refreshes eligibility before reserving an attempt. Every mutation
+rechecks live scope immediately before its request. Authors or coding agents mark
+completed work ready in GitHub; this controller cannot promote a draft.
+GitHub atomically binds ref updates to the expected head, not draft metadata.
+A draft conversion can still race an already-issued request; these checks do not
+claim a cross-API transaction or separate host credentials for different roles.
+Provider retries support failed current-PR GitHub Actions runs/jobs using unchanged
+accepted workflows, and exact current-head PR webhook deliveries. Other provider
+mutation APIs remain blocked rather than bypassing the controller.
 
 `scripts/pr/lifecycle.workflow` runs native BB workers: static repair plus hosted
 CI verification, independent correctness and security reviewers, then an
