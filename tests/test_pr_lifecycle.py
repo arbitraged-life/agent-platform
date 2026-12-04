@@ -74,6 +74,15 @@ class GitHub:
         self.published_entries = None
         self.published_head = None
         self.stale_published_pr = False
+        self.mutations = []
+        self.retry_run = dict(self.ci, id=88, head_branch="repair", pull_requests=[{"number": 7}],
+                              conclusion="failure")
+        self.retry_job = {"run_id": 88, "head_sha": HEAD, "status": "completed", "conclusion": "failure"}
+        self.delivery = {"id": 9007199254740993, "event": "pull_request", "request": {"payload": {
+            "repository": {"full_name": REPO}, "number": 7, "pull_request": copy.deepcopy(self.pr)}}}
+        self.discussion = {"id": "THREAD_node", "isResolved": False, "isOutdated": False,
+                           "pullRequest": {"number": 7, "repository": {"nameWithOwner": REPO}},
+                           "comments": {"nodes": [{"id": "COMMENT_node"}]}}
         roots = [
             {"path": ".github", "mode": "040000", "type": "tree", "sha": "1" * 40},
             {"path": "scripts", "mode": "040000", "type": "tree", "sha": "2" * 40},
@@ -97,6 +106,24 @@ class GitHub:
         if self.deny and self.deny in path:
             raise lifecycle.Refusal("GitHub API denied")
         root = f"repos/{REPO}"
+        if path == root + "/pulls/7/update-branch" and method == "PUT":
+            if fields["expected_head_sha"] != self.pr["head"]["sha"]:
+                raise lifecycle.Refusal("GitHub expected head mismatch")
+            self.pr["head"]["sha"] = "c" * 40
+            self.mutations.append(("update_branch", HEAD))
+            return {"message": "Updating pull request branch."}
+        if path == root + "/actions/runs/88":
+            return copy.deepcopy(self.retry_run)
+        if path == root + "/actions/jobs/89":
+            return copy.deepcopy(self.retry_job)
+        if path == root + "/hooks/9/deliveries/9007199254740993":
+            return copy.deepcopy(self.delivery)
+        retries = {root + "/actions/runs/88/rerun": "workflow_rerun",
+                   root + "/actions/jobs/89/rerun": "job_rerun",
+                   root + "/hooks/9/deliveries/9007199254740993/attempts": "webhook_redelivery"}
+        if method == "POST" and path in retries:
+            self.mutations.append((retries[path], HEAD))
+            return None
         if path == root:
             return copy.deepcopy(self.repository)
         if path == root + "/pulls/7":
@@ -167,6 +194,20 @@ class GitHub:
 
     def graphql(self, query, variables):
         self.calls.append(("GRAPHQL", query, variables))
+        if "query Discussion" in query:
+            thread = copy.deepcopy(self.discussion)
+            thread["comments"]["nodes"] = [{"id": thread["comments"]["nodes"][-1]["id"]}]
+            return {"node": thread}
+        if "mutation Reply" in query:
+            comment = {"id": "COMMENT_reply", "body": variables["body"]}
+            self.discussion["comments"]["nodes"].append(comment)
+            self.mutations.append(("reply", variables["body"]))
+            return {"addPullRequestReviewThreadReply": {"comment": {"id": comment["id"]}}}
+        if "mutation Resolve" in query:
+            self.discussion["isResolved"] = True
+            self.mutations.append(("resolve", self.discussion["id"]))
+            return {"resolveReviewThread": {"thread": {
+                "id": self.discussion["id"], "isResolved": self.discussion["isResolved"]}}}
         if "updateRefs" in query:
             update = variables["input"]["refUpdates"][0]
             if self.ref_race:
@@ -177,9 +218,6 @@ class GitHub:
             if not self.stale_published_pr:
                 self.pr["head"]["sha"] = update["afterOid"]
             return {"updateRefs": {"clientMutationId": None}}
-        if "mutation" in query:
-            self.pr["draft"] = False
-            return {"markPullRequestReadyForReview": {"pullRequest": {"id": "PR_node", "isDraft": False}}}
         return {"repository": {"defaultBranchRef": {
             "name": "main", "target": {"oid": self.base_sha},
             "branchProtectionRule": copy.deepcopy(self.classic)},
@@ -203,8 +241,8 @@ class LifecycleTests(unittest.TestCase):
     def inspect(self, github):
         return lifecycle.inspect_pr(github, REPO, 7, "trusted")
 
-    def transition(self, github, evidence=None, action="merge"):
-        return lifecycle.transition(github, action, REPO, 7, "trusted", HEAD, BASE,
+    def transition(self, github, evidence=None):
+        return lifecycle.transition(github, REPO, 7, "trusted", HEAD, BASE,
                                     receipt() if evidence is None else evidence)
 
     def assert_blocked(self, github, text):
@@ -349,18 +387,21 @@ class LifecycleTests(unittest.TestCase):
         self.assertIn("invalid_base", state["dispatch_blockers"])
         self.assertFalse(state["dispatchable"])
 
-    def test_draft_ready_requires_evidence_but_merge_refuses_draft(self):
+    def test_drafts_cannot_dispatch_merge_or_be_promoted_by_the_controller(self):
         github = GitHub()
         github.pr["draft"] = True
         state = self.inspect(github)
+        self.assertFalse(state["eligible"])
         self.assertFalse(state["dispatchable"])
         self.assertIn("draft", state["dispatch_blockers"])
         with self.assertRaises(lifecycle.Refusal):
             self.transition(github)
-        result = self.transition(github, action="ready")
-        self.assertTrue(result["ready"])
-        self.assertFalse(github.pr["draft"])
-        self.assertTrue(self.inspect(github)["dispatchable"])
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(lifecycle, "GhClient", return_value=github):
+            self.assertEqual(lifecycle.main(["ready", "--repo", REPO, "--number", "7",
+                                             "--author", "trusted"]), 1)
+        self.assertFalse(json.loads(output.getvalue())["eligible"])
+        self.assertTrue(github.pr["draft"])
         self.assertIsNone(github.merge_expected)
 
     def test_draft_intent_blocks_initial_and_racing_repair_publication(self):
@@ -376,6 +417,141 @@ class LifecycleTests(unittest.TestCase):
             self.assertEqual(github.pr["head"]["sha"], HEAD)
             self.assertFalse(any(method == "GRAPHQL" and "updateRefs" in path
                                  for method, path, _ in github.calls))
+
+    def mutation_case(self, operation):
+        github = GitHub()
+        requests = {
+            "update_branch": {"operation": operation},
+            "workflow_rerun": {"operation": operation, "target_id": "88"},
+            "job_rerun": {"operation": operation, "target_id": "89"},
+            "webhook_redelivery": {"operation": operation, "hook_id": "9", "target_id": "9007199254740993"},
+            "reply": {"operation": operation, "thread_id": "THREAD_node", "comment_id": "COMMENT_node",
+                      "body": "Both independent reviews accepted this exact-head disposition."},
+            "resolve": {"operation": operation, "thread_id": "THREAD_node", "comment_id": "COMMENT_node"},
+        }
+        if operation == "update_branch":
+            github.compare.update(status="behind", behind_by=1)
+        if operation in {"reply", "resolve"}:
+            github.threads = [github.discussion]
+        return github, requests[operation]
+
+    def test_guarded_mutations_act_only_on_the_authorized_revision_and_conversation(self):
+        for operation in ("update_branch", "workflow_rerun", "job_rerun", "webhook_redelivery", "reply", "resolve"):
+            github, request = self.mutation_case(operation)
+            with self.subTest(operation=operation):
+                result = lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request, receipt())
+                self.assertTrue(result["accepted"])
+                if operation == "reply":
+                    self.assertEqual(github.discussion["comments"]["nodes"][-1]["body"], request["body"])
+                    self.assertEqual(github.mutations, [("reply", request["body"])])
+                elif operation == "resolve":
+                    self.assertTrue(github.discussion["isResolved"])
+                    self.assertEqual(github.mutations, [("resolve", "THREAD_node")])
+                else:
+                    self.assertEqual(github.mutations, [(operation, HEAD)])
+                    if operation == "update_branch":
+                        self.assertEqual(github.pr["head"]["sha"], "c" * 40)
+
+    def test_initial_and_late_drafts_prevent_every_guarded_mutation(self):
+        for operation in ("update_branch", "workflow_rerun", "job_rerun", "webhook_redelivery", "reply", "resolve"):
+            for draft_on_read in (1, 2):
+                github, request = self.mutation_case(operation)
+                github.on_read = lambda g, at=draft_on_read: g.pr.update(draft=True) if g.reads == at else None
+                with self.subTest(operation=operation, at=draft_on_read), self.assertRaisesRegex(
+                        lifecycle.Refusal, "scope is not authorized"):
+                    lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request, receipt())
+                self.assertEqual(github.mutations, [])
+                self.assertEqual(github.pr["head"]["sha"], HEAD)
+                self.assertFalse(github.discussion["isResolved"])
+
+    def test_late_holds_and_human_objections_prevent_guarded_mutations(self):
+        for change in (lambda g: g.pr.update(labels=[{"name": "sdlc:hold"}]),
+                       lambda g: g.reviews.append({"id": 1, "user": {"login": "human"},
+                                                  "state": "CHANGES_REQUESTED"})):
+            github, request = self.mutation_case("update_branch")
+            github.on_read = lambda g, change=change: change(g) if g.reads == 2 else None
+            with self.subTest(change=change), self.assertRaises(lifecycle.Refusal):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
+            self.assertEqual(github.mutations, [])
+
+    def test_retry_refuses_foreign_revisions_and_unaccepted_workflow_policy(self):
+        for operation in ("workflow_rerun", "job_rerun", "webhook_redelivery"):
+            github, request = self.mutation_case(operation)
+            if operation == "webhook_redelivery":
+                github.delivery["request"]["payload"]["pull_request"]["head"]["sha"] = "d" * 40
+            else:
+                github.retry_run["head_sha"] = "d" * 40
+            with self.subTest(operation=operation), self.assertRaises(lifecycle.Refusal):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
+            self.assertEqual(github.mutations, [])
+        for operation in ("workflow_rerun", "job_rerun"):
+            github, request = self.mutation_case(operation)
+            github.workflow_blobs[HEAD] = "d" * 40
+            with self.subTest(policy=operation), self.assertRaisesRegex(lifecycle.Refusal, "accepted main"):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
+            self.assertEqual(github.mutations, [])
+
+    def test_retry_refuses_active_successful_and_cancelled_runs(self):
+        for status, conclusion in (("queued", None), ("in_progress", None),
+                                   ("completed", "success"), ("completed", "cancelled")):
+            github, request = self.mutation_case("workflow_rerun")
+            github.retry_run.update(status=status, conclusion=conclusion)
+            with self.subTest(status=status, conclusion=conclusion), self.assertRaises(lifecycle.Refusal):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
+            self.assertEqual(github.mutations, [])
+
+    def test_discussion_mutations_refuse_missing_reviews_foreign_threads_and_new_comments(self):
+        for operation in ("reply", "resolve"):
+            for change in (lambda g: g.discussion["pullRequest"].update(number=8),
+                           lambda g: g.discussion["pullRequest"]["repository"].update(nameWithOwner="other/repo"),
+                           lambda g: g.discussion["comments"]["nodes"].append({"id": "NEW_OBJECTION"})):
+                github, request = self.mutation_case(operation)
+                change(github)
+                with self.subTest(operation=operation, change=change), self.assertRaises(lifecycle.Refusal):
+                    lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request, receipt())
+                self.assertEqual(github.mutations, [])
+            github, request = self.mutation_case(operation)
+            with self.assertRaisesRegex(lifecycle.Refusal, "evidence"):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
+            self.assertEqual(github.mutations, [])
+
+    def test_arbitrary_api_requests_and_lossy_or_unsafe_retry_ids_are_rejected(self):
+        requests = [{"operation": "ready"}, {"operation": "graphql", "query": "arbitrary"},
+                    {"operation": "update_branch", "force": True}]
+        requests += [{"operation": "workflow_rerun", "target_id": value}
+                     for value in (9007199254740993, 1.5, "../other", "01", "", True)]
+        for request in requests:
+            github = GitHub()
+            with self.subTest(request=request), self.assertRaises(lifecycle.Refusal):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
+            self.assertEqual(github.mutations, [])
+
+    def test_mutation_cli_updates_only_the_expected_branch(self):
+        github, request = self.mutation_case("update_branch")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "request.json"
+            path.write_text(json.dumps(request))
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), patch.object(lifecycle, "GhClient", return_value=github):
+                code = lifecycle.main(["mutate", "--repo", REPO, "--number", "7", "--author", "trusted",
+                                       "--head", HEAD, "--base", BASE, "--request", str(path)])
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(output.getvalue())["accepted"])
+        self.assertEqual(github.pr["head"]["sha"], "c" * 40)
+
+    def test_report_only_preserves_denial_and_does_not_hide_api_failure(self):
+        github = GitHub()
+        github.pr["draft"] = True
+        for report_only, denied, expected in ((False, False, 1), (True, False, 0), (True, True, 1)):
+            github.deny = REPO if denied else None
+            arguments = ["inspect", "--repo", REPO, "--number", "7", "--author", "trusted"]
+            if report_only:
+                arguments.append("--report-only")
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output), patch.object(lifecycle, "GhClient", return_value=github):
+                self.assertEqual(lifecycle.main(arguments), expected)
+            self.assertFalse(json.loads(output.getvalue())["eligible"])
+            self.assertTrue(github.pr["draft"])
 
     def test_stale_evidence_and_duplicate_or_incomplete_reviews(self):
         mutations = [
@@ -422,21 +598,18 @@ class LifecycleTests(unittest.TestCase):
                 self.transition(github)
             self.assertIsNone(github.merge_expected)
 
-    def test_final_snapshot_retarget_or_hold_cannot_mutate(self):
-        for action in ("ready", "merge"):
-            for change in (
-                lambda g: g.pr["base"].update(ref="unreviewed"),
-                lambda g: g.pr.update(labels=[{"name": "sdlc:hold"}]),
-                lambda g: g.pr["head"]["repo"].update(full_name="fork/project"),
-            ):
-                github = GitHub()
-                github.pr["draft"] = action == "ready"
-                github.on_read = lambda g, change=change: change(g) if g.reads == 4 else None
-                with self.subTest(action=action), self.assertRaises(lifecycle.Refusal):
-                    self.transition(github, action=action)
-                self.assertFalse(github.pr["merged"])
-                if action == "ready":
-                    self.assertTrue(github.pr["draft"])
+    def test_final_snapshot_retarget_hold_or_draft_cannot_mutate(self):
+        for change in (
+            lambda g: g.pr["base"].update(ref="unreviewed"),
+            lambda g: g.pr.update(labels=[{"name": "sdlc:hold"}]),
+            lambda g: g.pr["head"]["repo"].update(full_name="fork/project"),
+            lambda g: g.pr.update(draft=True),
+        ):
+            github = GitHub()
+            github.on_read = lambda g, change=change: change(g) if g.reads == 4 else None
+            with self.subTest(change=change), self.assertRaises(lifecycle.Refusal):
+                self.transition(github)
+            self.assertFalse(github.pr["merged"])
 
     def test_rule_beyond_default_page_still_blocks(self):
         github = GitHub()
@@ -539,7 +712,7 @@ class LifecycleTests(unittest.TestCase):
 
     def test_merge_commit_preserves_a_reviewed_integration_stack(self):
         github = GitHub()
-        result = lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+        result = lifecycle.transition(github, REPO, 7, "trusted", HEAD, BASE,
                                       receipt(), merge_method="merge")
         self.assertTrue(result["merged"])
         self.assertEqual(github.merge_expected, {"sha": HEAD, "merge_method": "merge"})
@@ -557,16 +730,14 @@ class LifecycleTests(unittest.TestCase):
                             "allowed_merge_methods": [allowed]}})
                     with self.subTest(source=source, allowed=allowed, selected=selected):
                         self.assertTrue(self.inspect(github)["eligible"])
-                        github.pr["draft"] = True
-                        self.assertTrue(self.transition(github, action="ready")["ready"])
                         if selected == allowed:
-                            result = lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                            result = lifecycle.transition(github, REPO, 7, "trusted", HEAD, BASE,
                                                           receipt(), merge_method=selected)
                             self.assertTrue(result["merged"])
                             self.assertEqual(github.merge_expected["merge_method"], allowed)
                         else:
                             with self.assertRaisesRegex(lifecycle.Refusal, "merge method"):
-                                lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                                lifecycle.transition(github, REPO, 7, "trusted", HEAD, BASE,
                                                      receipt(), merge_method=selected)
                             self.assertFalse(github.pr["merged"])
                             self.assertIsNone(github.merge_expected)
@@ -589,7 +760,7 @@ class LifecycleTests(unittest.TestCase):
                     self.assertTrue(self.inspect(github)["eligible"])
                     if selected == "merge":
                         with self.assertRaisesRegex(lifecycle.Refusal, "merge method"):
-                            lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                            lifecycle.transition(github, REPO, 7, "trusted", HEAD, BASE,
                                                  receipt(), merge_method=selected)
                         self.assertIsNone(github.merge_expected)
                     else:
@@ -615,7 +786,7 @@ class LifecycleTests(unittest.TestCase):
                 github.on_read = change_policy
                 with self.subTest(source=source, selected=selected), self.assertRaisesRegex(
                         lifecycle.Refusal, "merge method"):
-                    lifecycle.transition(github, "merge", REPO, 7, "trusted", HEAD, BASE,
+                    lifecycle.transition(github, REPO, 7, "trusted", HEAD, BASE,
                                          receipt(), merge_method=selected)
                 self.assertFalse(github.pr["merged"])
                 self.assertIsNone(github.merge_expected)
@@ -968,6 +1139,15 @@ class LifecycleTests(unittest.TestCase):
         with patch.object(lifecycle.subprocess, "Popen", side_effect=denied):
             with self.assertRaises(lifecycle.Refusal):
                 client.api("repos/example/project")
+
+        def empty_success(argv, **kwargs):
+            return actual_popen([sys.executable, "-c", "pass"], **kwargs)
+
+        with patch.object(lifecycle.subprocess, "Popen", side_effect=empty_success):
+            self.assertIsNone(client.api("repos/example/project/actions/runs/42/rerun", "POST"))
+            with self.assertRaises(lifecycle.Refusal):
+                client.api("repos/example/project")
+
         client.calls = lifecycle.MAX_API_CALLS
         with self.assertRaises(lifecycle.Refusal):
             client.api("repos/example/project")

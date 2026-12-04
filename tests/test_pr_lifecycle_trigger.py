@@ -78,8 +78,8 @@ class DispatchTests(unittest.TestCase):
                        "provider": "configured", "model": "selected", "reasoning": "medium",
                        "controller": "/trusted/lifecycle.py", "workflow": "/trusted/lifecycle.workflow",
                        "config_path": "/trusted/config.json"}
-        self.pr = {"number": 7, "head": "a" * 40, "base": "b" * 40,
-                   "author": "owner", "state": "open", "dispatchable": True, "checks": []}
+        self.pr = {"repository": "owner/repo", "number": 7, "head": "a" * 40, "base": "b" * 40,
+                   "author": "owner", "state": "open", "draft": False, "dispatchable": True, "checks": []}
 
     def start(self):
         ticket = TRIGGER.reserve(self.db, self.config, self.pr)
@@ -182,12 +182,15 @@ class DispatchTests(unittest.TestCase):
 
     def test_admitted_author_case_does_not_silently_drop_work(self):
         self.config["author"] = "Owner"
-        TRIGGER.dispatch(self.db, self.config, [self.pr], lambda *_, **__: {"id": "thr_created"})
+        TRIGGER.dispatch(self.db, self.config, [self.pr],
+                         lambda argv, **_: self.pr if argv[0] == sys.executable else {"id": "thr_created"})
         row = self.db.execute("SELECT status,thread_id FROM attempts").fetchone()
         self.assertEqual(tuple(row), ("running", "thr_created"))
 
     def test_late_native_publication_restores_quarantined_reservation_ownership(self):
-        def delayed_create(*_, **__):
+        def delayed_create(argv, **__):
+            if argv[0] == sys.executable:
+                return self.pr
             self.db.execute("UPDATE attempts SET created=0 WHERE status='reserved'")
             TRIGGER.reconcile(self.db, lambda _: self.fail("Unpublished origin has no queryable identity"))
             return {"id": "thr_created"}
@@ -351,7 +354,9 @@ class DispatchTests(unittest.TestCase):
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
 
     def test_command_timeout_retains_uncertain_dispatch_capacity(self):
-        def runner(*_, **__):
+        def runner(argv, **__):
+            if argv[0] == sys.executable:
+                return self.pr
             return TRIGGER.command_json(
                 [sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.2)
         with self.assertRaises(subprocess.TimeoutExpired):
@@ -365,6 +370,38 @@ class DispatchTests(unittest.TestCase):
                           {key: value for key, value in self.pr.items() if key != "dispatchable"}]:
             self.assertEqual(TRIGGER.dispatch(self.db, self.config, [candidate], lambda *_: self.fail("Unsafe dispatch")), [])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 0)
+
+    def test_fresh_draft_hold_or_owner_change_consumes_no_attempt_and_can_later_dispatch(self):
+        fresh = self.pr
+        def runner(argv, **_):
+            if argv[0] == sys.executable:
+                return fresh
+            return {"id": "thr_fresh"}
+        for mutation in ({"draft": True, "dispatchable": False},
+                         {"dispatchable": False}, {"author": "stranger"}):
+            with self.subTest(mutation=mutation):
+                fresh = dict(self.pr, **mutation)
+                self.assertEqual(TRIGGER.dispatch(self.db, self.config, [self.pr], runner), [])
+                self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 0)
+        fresh = dict(self.pr, head="c" * 40)
+        self.assertEqual(TRIGGER.dispatch(self.db, self.config, [self.pr], runner),
+                         [{"number": 7, "thread_id": "thr_fresh"}])
+        row = self.db.execute("SELECT head,fingerprint,status FROM attempts").fetchone()
+        self.assertEqual(tuple(row), (fresh["head"], TRIGGER.fingerprint(self.config, fresh), "running"))
+
+    def test_failed_refresh_does_not_reserve_or_spawn(self):
+        def runner(*_, **__):
+            raise ValueError("Authoritative inspection unavailable")
+        with self.assertRaisesRegex(ValueError, "inspection unavailable"):
+            TRIGGER.dispatch(self.db, self.config, [self.pr], runner)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 0)
+
+    def test_foreign_refresh_identity_does_not_reserve_or_spawn(self):
+        for mutation in ({"number": 8}, {"repository": "other/repo"}):
+            with self.subTest(mutation=mutation), self.assertRaisesRegex(ValueError, "identity"):
+                TRIGGER.dispatch(self.db, self.config, [self.pr],
+                                 lambda *_, change=mutation, **__: dict(self.pr, **change))
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 0)
 
     def test_candidate_fingerprint_tracks_review_and_revision_changes(self):
         original = TRIGGER.fingerprint(self.config, self.pr)

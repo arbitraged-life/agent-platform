@@ -160,17 +160,26 @@ def fingerprint(config, pr):
     return hashlib.sha256(json.dumps(relevant, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def reservation_history(connection, config, number):
+    active = connection.execute("SELECT COUNT(*) FROM attempts WHERE status IN ('reserved','running','uncertain')").fetchone()[0]
+    if active >= config["max_active"]:
+        return None
+    prior = connection.execute("SELECT fingerprint, status FROM attempts WHERE repository=? AND number=?",
+                               (config["repository"], number)).fetchall()
+    if len(prior) >= config["max_attempts"] or any(row["status"] in (*ACTIVE, "uncertain") for row in prior):
+        return None
+    return prior
+
+
 def reserve(connection, config, pr):
     connection.execute("BEGIN IMMEDIATE")
     try:
-        active = connection.execute("SELECT COUNT(*) FROM attempts WHERE status IN ('reserved','running','uncertain')").fetchone()[0]
-        prior = connection.execute("SELECT fingerprint, status FROM attempts WHERE repository=? AND number=?",
-                                   (config["repository"], pr["number"])).fetchall()
-        if active >= config["max_active"] or len(prior) >= config["max_attempts"]:
+        prior = reservation_history(connection, config, pr["number"])
+        if prior is None:
             connection.execute("ROLLBACK")
             return None
         signature = fingerprint(config, pr)
-        if any(row["status"] in (*ACTIVE, "uncertain") or row["fingerprint"] == signature for row in prior):
+        if any(row["fingerprint"] == signature for row in prior):
             connection.execute("ROLLBACK")
             return None
         ticket = uuid.uuid4().hex
@@ -325,6 +334,15 @@ def dispatch(connection, config, prs, runner=command_json):
     for pr in sorted(prs, key=lambda row: row["number"]):
         if pr.get("dispatchable") is not True or pr.get("author", "").casefold() != config["author"].casefold():
             continue
+        if reservation_history(connection, config, pr["number"]) is None:
+            continue
+        fresh = runner([sys.executable, "-I", config["controller"], "inspect", "--repo", config["repository"],
+                        "--number", str(pr["number"]), "--author", config["author"], "--report-only"], timeout=180)
+        if fresh.get("number") != pr["number"] or fresh.get("repository") != config["repository"]:
+            raise ValueError("Fresh candidate identity does not match the scan")
+        if fresh.get("dispatchable") is not True or fresh.get("author", "").casefold() != config["author"].casefold():
+            continue
+        pr = fresh
         ticket = reserve(connection, config, pr)
         if ticket is None:
             continue

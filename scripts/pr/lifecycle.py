@@ -123,7 +123,7 @@ class GhClient:
         finally:
             if request is not None:
                 request.close()
-        return strict_json(output)
+        return None if not output and method == "POST" else strict_json(output)
 
     def graphql(self, query, variables):
         result = self.api("graphql", "POST", {"query": query, "variables": variables})
@@ -153,11 +153,26 @@ query Lifecycle($owner:String!, $name:String!, $number:Int!, $cursor:String) {
   }
 }
 """
-READY_MUTATION = """
-mutation Ready($id:ID!) {
-  markPullRequestReadyForReview(input:{pullRequestId:$id}) {
-    pullRequest { id isDraft }
+DISCUSSION_QUERY = """
+query Discussion($id:ID!) {
+  node(id:$id) {
+    ... on PullRequestReviewThread {
+      id isResolved pullRequest { number repository { nameWithOwner } }
+      comments(last:1) { nodes { id } }
+    }
   }
+}
+"""
+REPLY_MUTATION = """
+mutation Reply($id:ID!, $body:String!) {
+  addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id, body:$body}) {
+    comment { id }
+  }
+}
+"""
+RESOLVE_MUTATION = """
+mutation Resolve($id:ID!) {
+  resolveReviewThread(input:{threadId:$id}) { thread { id isResolved } }
 }
 """
 
@@ -408,6 +423,7 @@ def _inspect_pr(client, repository, number, author, merge_method):
         blockers.append("PR must be open")
         dispatch_blockers.append("closed")
     if pr["draft"]:
+        blockers.append("draft PR cannot merge")
         dispatch_blockers.append("draft")
     if pr["mergeable"] is not True:
         blockers.append("mergeable must be true")
@@ -687,16 +703,120 @@ def validate_evidence(evidence, state, head, base):
             "verification must identify a real hosted CI run and attempt")
 
 
-def transition(client, action, repository, number, author, head, base, evidence, *, merge_method="squash"):
-    require(action in {"ready", "merge"}, "invalid lifecycle action")
+def numeric_id(value):
+    require(isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,39}", value),
+            "provider IDs must be lossless positive decimal strings")
+    return value
+
+
+def retry_request(client, state, request):
+    root = "repos/" + state["repository"]
+    target = numeric_id(request["target_id"])
+    operation = request["operation"]
+    if operation == "webhook_redelivery":
+        hook = numeric_id(request["hook_id"])
+        path = f"{root}/hooks/{hook}/deliveries/{target}"
+        delivery = client.api(path)
+        payload = delivery["request"]["payload"]
+        pull = payload["pull_request"]
+        require(delivery["id"] == int(target) and delivery["event"] == "pull_request" and
+                payload["repository"]["full_name"].casefold() == state["repository"].casefold() and
+                payload["number"] == state["number"] and pull["head"]["sha"] == state["head"] and
+                pull["head"]["ref"] == state["head_ref"] and pull["base"]["ref"] == "main",
+                "webhook delivery does not belong to the current PR revision")
+        return path + "/attempts"
+    run_id = target
+    if operation == "job_rerun":
+        job = client.api(f"{root}/actions/jobs/{target}")
+        require(job["head_sha"] == state["head"] and job["status"] == "completed" and
+                job["conclusion"] in {"failure", "timed_out"}, "job is not a failed current-head job")
+        require(type(job["run_id"]) is int and job["run_id"] > 0, "job run identity is missing")
+        run_id = str(job["run_id"])
+    run = client.api(f"{root}/actions/runs/{run_id}")
+    require(run["head_sha"] == state["head"] and run["head_branch"] == state["head_ref"] and
+            run["event"] == "pull_request" and
+            run["head_repository"]["full_name"].casefold() == state["repository"].casefold() and
+            any(pull["number"] == state["number"] for pull in run["pull_requests"]),
+            "retry run does not belong to the current PR revision")
+    require(run["status"] == "completed" and run["conclusion"] in {"failure", "timed_out"},
+            "retry run is not failed; do not restart active, successful or cancelled work")
+    workflow = run["path"]
+    require(isinstance(workflow, str) and re.fullmatch(r"\.github/workflows/[^/\x00]+\.ya?ml", workflow),
+            "retry workflow path is unsupported")
+    blobs = [client.api(f"{root}/contents/{quote(workflow, safe='/')}?ref={sha}")
+             for sha in (state["base"], state["head"])]
+    require(all(blob.get("type") == "file" and SHA.fullmatch(blob.get("sha", "")) for blob in blobs) and
+            blobs[0]["sha"] == blobs[1]["sha"], "retry workflow differs from accepted main")
+    kind = "jobs" if operation == "job_rerun" else "runs"
+    return f"{root}/actions/{kind}/{target}/rerun"
+
+
+def discussion_request(client, state, request):
+    require(nonblank(request["thread_id"], 256) and nonblank(request["comment_id"], 256),
+            "discussion and last-comment identities are required")
+    thread = client.graphql(DISCUSSION_QUERY, {"id": request["thread_id"]})["node"]
+    require(thread["id"] == request["thread_id"] and thread["isResolved"] is False and
+            thread["pullRequest"]["number"] == state["number"] and
+            thread["pullRequest"]["repository"]["nameWithOwner"].casefold() == state["repository"].casefold(),
+            "discussion does not belong to this unresolved PR conversation")
+    require(thread["comments"]["nodes"] == [{"id": request["comment_id"]}],
+            "discussion changed after the publisher inspected it")
+    if request["operation"] == "reply":
+        require(nonblank(request["body"], 16000), "discussion reply is empty or exceeds its bound")
+        return REPLY_MUTATION, {"id": thread["id"], "body": request["body"]}
+    return RESOLVE_MUTATION, {"id": thread["id"]}
+
+
+def mutate(client, repository, number, author, head, base, request, evidence=None):
+    """Fixed mutation capabilities with fresh scope checks, not arbitrary API execution."""
+    fields = {
+        "update_branch": {"operation"},
+        "workflow_rerun": {"operation", "target_id"},
+        "job_rerun": {"operation", "target_id"},
+        "webhook_redelivery": {"operation", "target_id", "hook_id"},
+        "reply": {"operation", "thread_id", "comment_id", "body"},
+        "resolve": {"operation", "thread_id", "comment_id"},
+    }
+    require(isinstance(request, dict) and isinstance(request.get("operation"), str) and
+            request["operation"] in fields and set(request) == fields[request["operation"]],
+            "unsupported mutation or unexpected request fields")
+    operation = request["operation"]
+    state = scoped_revision(client, repository, number, author, head, base)
+    if operation in {"reply", "resolve"}:
+        validate_evidence(evidence, state, head, base)
+        require(verified_ci(client, state) == evidence["verification"], "hosted CI evidence is stale")
+        query, variables = discussion_request(client, state, request)
+    elif operation == "update_branch":
+        require(state["behind"] > 0, "branch is not behind the accepted base")
+        endpoint = f"repos/{repository}/pulls/{number}/update-branch"
+    else:
+        endpoint = retry_request(client, state, request)
+    fresh = scoped_revision(client, repository, number, author, head, base)
+    require(fresh["head_ref"] == state["head_ref"], "source branch changed before mutation")
+    if operation in {"reply", "resolve"}:
+        response = client.graphql(query, variables)
+        if operation == "reply":
+            require(nonblank(response["addPullRequestReviewThreadReply"]["comment"]["id"], 256),
+                    "discussion reply is not confirmed")
+        else:
+            resolved = response["resolveReviewThread"]["thread"]
+            require(resolved["id"] == request["thread_id"] and resolved["isResolved"] is True,
+                    "discussion resolution is not confirmed")
+    elif operation == "update_branch":
+        client.api(endpoint, "PUT", {"expected_head_sha": head})
+    else:
+        client.api(endpoint, "POST")
+    return {"repository": repository, "number": number, "expected_head": head,
+            "base": base, "operation": operation, "accepted": True}
+
+
+def transition(client, repository, number, author, head, base, evidence, *, merge_method="squash"):
     require(merge_method in {"squash", "merge"}, "unsupported merge method")
     require(isinstance(head, str) and SHA.fullmatch(head) and isinstance(base, str) and SHA.fullmatch(base),
             "expected head/base must be full SHAs")
-    selected_method = merge_method if action == "merge" else None
-    state = inspect_pr(client, repository, number, author, merge_method=selected_method)
+    state = inspect_pr(client, repository, number, author, merge_method=merge_method)
     validate_evidence(evidence, state, head, base)
     require(state["eligible"], "; ".join(state["blockers"]))
-    require(action != "merge" or not state["draft"], "draft PR cannot merge")
     require(verified_ci(client, state) == evidence["verification"], "hosted CI evidence is stale")
     reread = client.api(f"repos/{repository}/pulls/{number}")
     require(reread["head"]["sha"] == head and
@@ -704,10 +824,9 @@ def transition(client, action, repository, number, author, head, base, evidence,
             "head/base raced while validating evidence")
     # Repeat every gate, not only the two SHAs: reviews, discussions, holds,
     # protections and checks can change while controller evidence is processed.
-    fresh = inspect_pr(client, repository, number, author, merge_method=selected_method)
+    fresh = inspect_pr(client, repository, number, author, merge_method=merge_method)
     validate_evidence(evidence, fresh, head, base)
     require(fresh["eligible"], "; ".join(fresh["blockers"]))
-    require(action != "merge" or not fresh["draft"], "draft PR cannot merge")
     require(verified_ci(client, fresh) == evidence["verification"], "hosted CI evidence changed")
     root = f"repos/{repository}/pulls/{number}"
     # Final authoritative read immediately before mutation. The merge endpoint
@@ -723,27 +842,16 @@ def transition(client, action, repository, number, author, head, base, evidence,
             "PR target or ownership changed before mutation")
     require(not any(label["name"].casefold() in HOLD_LABELS for label in before["labels"]),
             "PR hold added before mutation")
-    if action == "ready":
-        if fresh["draft"]:
-            response = client.graphql(READY_MUTATION, {"id": before["node_id"]})
-            marked = response["markPullRequestReadyForReview"]["pullRequest"]
-            require(marked["id"] == before["node_id"] and marked["isDraft"] is False, "ready mutation not confirmed")
-    else:
-        require(before["draft"] is False, "draft state raced before merge")
-        response = client.api(root + "/merge", "PUT", {"sha": head, "merge_method": merge_method})
-        require(response.get("merged") is True, "GitHub refused merge")
+    require(before["draft"] is False, "draft state raced before merge")
+    response = client.api(root + "/merge", "PUT", {"sha": head, "merge_method": merge_method})
+    require(response.get("merged") is True, "GitHub refused merge")
     after = client.api(root)
     require(after["head"]["sha"] == head and after["base"]["ref"] == "main" and
             after["base"]["repo"]["full_name"].casefold() == repository.casefold(),
             "post-mutation expected-head/target proof failed")
-    if action == "merge":
-        require(after["merged"] is True and after["state"] == "closed", "server did not prove expected-head merge")
-        return {"repository": repository, "number": number, "head": head, "base": base,
-                "merged": True, "merge_commit": response.get("sha")}
-    require(after["draft"] is False and after["state"] == "open" and
-            client.api(f"repos/{repository}/git/ref/heads/main")["object"]["sha"] == base,
-            "server did not prove ready state at expected base")
-    return {"repository": repository, "number": number, "head": head, "base": base, "ready": True}
+    require(after["merged"] is True and after["state"] == "closed", "server did not prove expected-head merge")
+    return {"repository": repository, "number": number, "head": head, "base": base,
+            "merged": True, "merge_commit": response.get("sha")}
 
 
 class JsonParser(argparse.ArgumentParser):
@@ -755,7 +863,7 @@ def main(argv=None):
     try:
         parser = JsonParser(description=__doc__)
         commands = parser.add_subparsers(dest="action", required=True, parser_class=JsonParser)
-        for action in ("scan", "inspect", "verify", "publish", "ready", "merge"):
+        for action in ("scan", "inspect", "verify", "publish", "mutate", "merge"):
             command = commands.add_parser(action)
             command.add_argument("--repo", required=True)
             command.add_argument("--author", required=True)
@@ -764,11 +872,16 @@ def main(argv=None):
                                      help="Open-PR page size (1..100); scan all pages within the API bound")
             else:
                 command.add_argument("--number", type=int, required=True)
-            if action in {"verify", "publish", "ready", "merge"}:
+            if action in {"verify", "publish", "mutate", "merge"}:
                 command.add_argument("--head", required=True)
                 command.add_argument("--base", required=True)
-            if action in {"ready", "merge"}:
-                command.add_argument("--evidence", required=True)
+            if action in {"mutate", "merge"}:
+                command.add_argument("--evidence", required=action == "merge")
+            if action == "mutate":
+                command.add_argument("--request", required=True)
+            if action == "inspect":
+                command.add_argument("--report-only", action="store_true",
+                                     help="Return a valid snapshot even when its gates deny work; API errors still fail")
             if action == "publish":
                 command.add_argument("--changes", required=True)
             if action == "merge":
@@ -786,11 +899,16 @@ def main(argv=None):
         elif args.action == "publish":
             result = publish_changes(client, args.repo, args.number, args.author, args.head, args.base,
                                      read_evidence(args.changes))
+        elif args.action == "mutate":
+            result = mutate(client, args.repo, args.number, args.author, args.head, args.base,
+                            read_evidence(args.request), read_evidence(args.evidence) if args.evidence else None)
         else:
-            result = transition(client, args.action, args.repo, args.number, args.author,
+            result = transition(client, args.repo, args.number, args.author,
                                 args.head, args.base, read_evidence(args.evidence),
                                 merge_method=getattr(args, "merge_method", "squash"))
         print(json.dumps(result, sort_keys=True, allow_nan=False))
+        if args.action == "inspect" and args.report_only:
+            return 0
         return 1 if result.get("eligible") is False else 0
     except (Refusal, KeyError, TypeError, ValueError, AttributeError) as error:
         print(json.dumps({"eligible": False, "error": str(error)[:2000]}, sort_keys=True))
