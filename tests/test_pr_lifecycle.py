@@ -515,11 +515,24 @@ class LifecycleTests(unittest.TestCase):
                 lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request)
             self.assertEqual(github.mutations, [])
 
+    def test_new_objection_during_scope_refresh_prevents_reply_and_resolution(self):
+        for operation in ("reply", "resolve"):
+            github, request = self.mutation_case(operation)
+            def new_objection(g):
+                if g.reads == 2:
+                    g.discussion["comments"]["nodes"].append({"id": "NEW_OBJECTION"})
+            github.on_read = new_objection
+            with self.subTest(operation=operation), self.assertRaisesRegex(lifecycle.Refusal, "discussion changed"):
+                lifecycle.mutate(github, REPO, 7, "trusted", HEAD, BASE, request, receipt())
+            self.assertEqual(github.mutations, [])
+            self.assertFalse(github.discussion["isResolved"])
+            self.assertEqual(github.discussion["comments"]["nodes"][-1]["id"], "NEW_OBJECTION")
+
     def test_arbitrary_api_requests_and_lossy_or_unsafe_retry_ids_are_rejected(self):
         requests = [{"operation": "ready"}, {"operation": "graphql", "query": "arbitrary"},
                     {"operation": "update_branch", "force": True}]
         requests += [{"operation": "workflow_rerun", "target_id": value}
-                     for value in (9007199254740993, 1.5, "../other", "01", "", True)]
+                     for value in (9007199254740993, 1.5, "../other", "01", "1\u0662", "", True)]
         for request in requests:
             github = GitHub()
             with self.subTest(request=request), self.assertRaises(lifecycle.Refusal):

@@ -785,7 +785,6 @@ def mutate(client, repository, number, author, head, base, request, evidence=Non
     if operation in {"reply", "resolve"}:
         validate_evidence(evidence, state, head, base)
         require(verified_ci(client, state) == evidence["verification"], "hosted CI evidence is stale")
-        query, variables = discussion_request(client, state, request)
     elif operation == "update_branch":
         require(state["behind"] > 0, "branch is not behind the accepted base")
         endpoint = f"repos/{repository}/pulls/{number}/update-branch"
@@ -794,6 +793,7 @@ def mutate(client, repository, number, author, head, base, request, evidence=Non
     fresh = scoped_revision(client, repository, number, author, head, base)
     require(fresh["head_ref"] == state["head_ref"], "source branch changed before mutation")
     if operation in {"reply", "resolve"}:
+        query, variables = discussion_request(client, fresh, request)
         response = client.graphql(query, variables)
         if operation == "reply":
             require(nonblank(response["addPullRequestReviewThreadReply"]["comment"]["id"], 256),
