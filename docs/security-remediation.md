@@ -1,7 +1,9 @@
 # Dependency vulnerability remediation
 
-`agent-platform` owns reusable code and the two npm lockfiles. The private
-consumer owns deployment, credentials, approvals and merging policy.
+`agent-platform` owns reusable code and three audited npm lockfiles: the root
+`package-lock.json`, `skills/turnstile-spin/templates/worker/package-lock.json`,
+and `runtime/bb-plugin-dagu/package-lock.json`. The private consumer owns
+deployment, credentials, approvals and merging policy.
 
 ## Existing-source automation
 
@@ -13,7 +15,7 @@ consumer owns deployment, credentials, approvals and merging policy.
    window but **still require Dependency Dashboard approval before PR creation**
    and never auto-merge; the exception is prompt consideration, not bypassed
    review. No duplicate updater or custom parser is needed.
-2. `scripts/audit_dependencies.py` requests registry advisories for **both**
+2. `scripts/audit_dependencies.py` requests registry advisories for **all three**
    npm lockfiles, including development packages, without installing software.
    In a source checkout the helper compares its declared paths with tracked
    `package-lock.json` and `npm-shrinkwrap.json` files before and after the npm
@@ -74,7 +76,7 @@ The Worker template overrides it with `ws@8.23.0`, the patched 8.x release for
 [CVE-2026-140009 / GHSA-37g9-w4hg-h9qr](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
 (unbounded automatic pong responses can exhaust memory). Only the `ws` package
 entry changes in the regenerated lockfile; Wrangler and Miniflare stay pinned.
-Both owned lockfiles pass the existing advisory gate. Local Wrangler verification
+All owned lockfiles pass the existing advisory gate. Local Wrangler verification
 also exercises HTTP health/error responses and a real inspector WebSocket exchange.
 Remove this override only after Miniflare's normal dependency graph resolves a
 patched version and the advisory, Worker, and local runtime checks pass.
@@ -95,7 +97,7 @@ Other documentation is repairable content, not an authorization source.
 
 ## Limits and escalation
 
-The npm helper audits only the two declared npm lockfiles. It is **not** an
+The npm helper audits only the three declared npm lockfiles. It is **not** an
 image, installed Node/Python interpreter, Python-package, GitHub Actions, IaC,
 cloud-provider or unpublished CVE scanner. These surfaces require their own
 provider inventories and vulnerability feeds. The runtime selected by each
