@@ -111,6 +111,10 @@ actual default-branch ref (REST PR `base.sha` can be stale), effective branch ru
 trusted check producers, changed files, latest substantive reviews, and every
 unresolved review thread, including outdated threads. Unknown rules, incomplete
 pages, unavailable APIs, forks, hold labels, or stale evidence fail closed.
+Drafts are author work in progress: they are excluded from unattended dispatch and
+repair publication, including conversion back to draft during a repair. The
+author or coding agent must deliberately mark a PR ready before the unattended
+workflow can act. The explicit operator `ready` command is not part of that workflow.
 
 `scripts/pr/lifecycle.workflow` runs native BB workers: static repair plus hosted
 CI verification, independent correctness and security reviewers, then an

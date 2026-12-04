@@ -407,6 +407,8 @@ def _inspect_pr(client, repository, number, author, merge_method):
     if pr["state"] != "open":
         blockers.append("PR must be open")
         dispatch_blockers.append("closed")
+    if pr["draft"]:
+        dispatch_blockers.append("draft")
     if pr["mergeable"] is not True:
         blockers.append("mergeable must be true")
     if any(label["name"].casefold() in HOLD_LABELS for label in pr["labels"]):

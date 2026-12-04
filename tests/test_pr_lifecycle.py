@@ -352,12 +352,30 @@ class LifecycleTests(unittest.TestCase):
     def test_draft_ready_requires_evidence_but_merge_refuses_draft(self):
         github = GitHub()
         github.pr["draft"] = True
+        state = self.inspect(github)
+        self.assertFalse(state["dispatchable"])
+        self.assertIn("draft", state["dispatch_blockers"])
         with self.assertRaises(lifecycle.Refusal):
             self.transition(github)
         result = self.transition(github, action="ready")
         self.assertTrue(result["ready"])
         self.assertFalse(github.pr["draft"])
+        self.assertTrue(self.inspect(github)["dispatchable"])
         self.assertIsNone(github.merge_expected)
+
+    def test_draft_intent_blocks_initial_and_racing_repair_publication(self):
+        proposal = {"message": "fix: candidate", "changes": [
+            {"path": "src/a.py", "content": "updated = True\n", "mode": "100644"}]}
+        for draft_on_read in (1, 2):
+            github = GitHub()
+            github.on_read = lambda g, at=draft_on_read: g.pr.update(draft=True) if g.reads == at else None
+            with self.subTest(draft_on_read=draft_on_read), self.assertRaisesRegex(
+                    lifecycle.Refusal, "scope is not authorized"):
+                lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+            self.assertTrue(github.pr["draft"])
+            self.assertEqual(github.pr["head"]["sha"], HEAD)
+            self.assertFalse(any(method == "GRAPHQL" and "updateRefs" in path
+                                 for method, path, _ in github.calls))
 
     def test_stale_evidence_and_duplicate_or_incomplete_reviews(self):
         mutations = [
