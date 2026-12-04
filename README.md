@@ -115,7 +115,8 @@ merge checks or authorization to publish:
 - [Skill effectiveness smoke](.github/workflows/skill-effectiveness.yml) defaults to a
   **preview** of the pinned NVIDIA skill’s first public case. It makes no model call.
   A live dispatch runs one Codex trial with the skill and one without, on the same
-  model, with a judge. It reports activation and paired lift, not publication readiness.
+  model, with a judge. It reports paired lift only for a complete pair with
+  confirmed skill activation. That score does not establish publication readiness.
   Fork PRs, schedules and job re-runs cannot trigger it.
 
 To enable the optional live run, an administrator must separately configure the
