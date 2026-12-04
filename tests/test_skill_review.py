@@ -55,12 +55,12 @@ class LockTests(unittest.TestCase):
                          [('beta', None), (None, 'gamma')])
 
     def test_reject_untrusted_repository_revision_paths_and_duplicate_keys(self):
-        for patch in ({'source': 'https://evil.test/repo'}, {'source': '-x/repo'},
-                      {'commit': 'main'}, {'skillPath': '../SKILL.md'},
-                      {'skillPath': str(Path.cwd().anchor) + 'synthetic/SKILL.md'}, {'skillPath': 'skills//SKILL.md'},
-                      {'sourceType': 'local'}):
-            with self.subTest(patch=patch), self.assertRaises(ValueError):
-                data.load_lock(json.dumps({'version': 2, 'skills': {'demo': entry() | patch}}).encode())
+        for fields in ({'source': 'https://evil.test/repo'}, {'source': '-x/repo'},
+                       {'commit': 'main'}, {'skillPath': '../SKILL.md'},
+                       {'skillPath': str(Path.cwd().anchor) + 'synthetic/SKILL.md'}, {'skillPath': 'skills//SKILL.md'},
+                       {'sourceType': 'local'}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                data.load_lock(json.dumps({'version': 2, 'skills': {'demo': entry() | fields}}).encode())
         with self.assertRaises(ValueError):
             data.load_lock(b'{"version":2,"skills":{},"skills":{}}')
         for raw in (b'null', b'[]'):
@@ -189,21 +189,27 @@ class ToolReportTests(unittest.TestCase):
         valid = json.dumps({'overall_status': 'passed', 'overall_passed': True, 'results': [
             {'validator': 'QUALITY', 'passed': True, 'status': 'passed', 'quality': {'overall_score': 98}}]}).encode()
         for content, code in ((None, 0), (b'x' * 1025, 0), (valid, 2)):
-            with tempfile.TemporaryDirectory() as tmp, self.subTest(size=len(content or b''), code=code):
-                work = Path(tmp)
-                python = work / 'venv/bin/python'
-                def invoke(argv, options):
-                    self.assertEqual(argv[:3], [str(python), '-I', '-c'])
-                    self.assertEqual(options.cwd, work)
-                    self.assertEqual(options.env['HOME'], str(work / 'home'))
-                    self.assertNotIn('GH_TOKEN', options.env)
-                    self.assertNotIn('PYTHONPATH', options.env)
-                    if content is not None:
-                        (work / 'reports/skillevaluator-quality.json').write_bytes(content)
-                    return Result(code, b'', b'')
-                with patch.object(evaluator, 'run', side_effect=invoke), patch.object(evaluator, 'REPORT_LIMIT', 1024):
-                    with self.assertRaises(ValueError):
-                        evaluator.evaluate(python, work / 'skill', work)
+            with self.subTest(size=len(content or b''), code=code):
+                self.assert_evaluator_failure(content, code)
+
+    def assert_evaluator_failure(self, content, code):
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            python = work / 'venv/bin/python'
+
+            def invoke(argv, options):
+                self.assertEqual(argv[:3], [str(python), '-I', '-c'])
+                self.assertEqual(options.cwd, work)
+                self.assertEqual(options.env['HOME'], str(work / 'home'))
+                self.assertNotIn('GH_TOKEN', options.env)
+                self.assertNotIn('PYTHONPATH', options.env)
+                if content is not None:
+                    (work / 'reports/skillevaluator-quality.json').write_bytes(content)
+                return Result(code, b'', b'')
+
+            with patch.object(evaluator, 'run', side_effect=invoke), patch.object(evaluator, 'REPORT_LIMIT', 1024):
+                with self.assertRaises(ValueError):
+                    evaluator.evaluate(python, work / 'skill', work)
 
     def test_tracked_source_links_only_point_to_an_existing_entrypoint(self):
         report = {'repository': 'owner/repo', 'head_repository': 'fork/repo', 'base': A, 'head': B}

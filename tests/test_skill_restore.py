@@ -295,7 +295,7 @@ class IsolationSafetyTests(unittest.TestCase):
 
     def test_native_server_effective_settings_are_offline_even_with_a_quoted_project_path(self):
         import tomllib
-        project = Path('/tmp/project "with spaces"')
+        project = Path.cwd() / 'project "with spaces"'
         argv = sandbox.app_server_arguments(['sandbox', 'native'], project)
         self.assertEqual(argv[:3], ['sandbox', 'native', 'app-server'])
         options = argv[3:]

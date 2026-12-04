@@ -157,4 +157,5 @@ jobs:
           REVIEWED_LOCK_SHA256: ${{ inputs.reviewed_lock_sha256 }}
           PUBLISHED_ASSET_ID: ${{ inputs.published_asset_id }}
           SOURCE_COMMIT: ${{ needs.resolve.outputs.source_commit }}
-        run: python3 -I scripts/ci_release_parity.py compare --commit "$SOURCE_COMMIT"
+        # Bound the entire Ubuntu process, including DNS, redirects and response headers.
+        run: timeout -s KILL 45 python3 -I scripts/ci_release_parity.py compare --commit "$SOURCE_COMMIT"
