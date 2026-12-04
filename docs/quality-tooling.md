@@ -1,8 +1,16 @@
 # Repository quality tools
 
+## npm toolchain
+
+The root `packageManager` field pins npm 11.21.2; the Node engine remains `>=24`. npm's [11.21.2 release](https://github.com/npm/cli/releases/tag/v11.21.2) supports that engine range. This toolchain pin is not a project dependency and does not require regenerating either lockfile.
+
+The npm 11.21.2 pin was integrated separately in PR #120. Its bundled `undici@6.29.1` is outside the three identified high-severity advisory ranges affecting 11.21.1. The November 13, 2026 registry snapshot also reported moderate advisories for bundled `glob@13.0.6` ([GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)) and `minimatch@10.2.5` ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)). That historical snapshot and the elapsed release-age window are not current security clearance: query current advisories and preserve the repository's release-age and independent-review policy for subsequent updates.
+
+When updating the pin, put the exact npm CLI on `PATH` in an isolated temporary toolchain and confirm `npm --version`; the manifest alone does not switch the executable used by shell scripts or CI. Exercise `npm ci --ignore-scripts --include=dev` at the root and with `--prefix skills/turnstile-spin/templates/worker`, then run `./scripts/validate ci` with the same npm on `PATH` and the validation Python dependencies installed. Preserve both lockfiles and the existing install-script policy. Registry advisory results are evidence for the queried packages, not clearance from every security scanner.
+
 ## Knip
 
-The root manifest and lockfile pin Knip 6.44.0. Run `npm ci --ignore-scripts` in the repository root, then `npm run lint:knip`. The strict command fails on findings; `npm run lint:knip:report` displays findings without failing for existing lint issues. Configuration/internal errors still fail. CI runs the report uncached. No automatic deletion or fix is enabled.
+The root manifest and lockfile pin Knip 6.44.2. Run `npm ci --ignore-scripts --include=dev` in the repository root, then `npm run lint:knip`. The strict command fails on findings; `npm run lint:knip:report` displays findings without failing for existing lint issues. Configuration/internal errors still fail. CI runs the report uncached. No automatic deletion or fix is enabled.
 
 Knip covers every tracked JavaScript/TypeScript package manifest without consolidating independent lockfiles. It does not analyze unused Python or shell code. CLI, Worker and externally consumed runtime entrypoints are represented explicitly. Install each package's locked dependencies before interpreting unresolved tool-binary findings.
 
@@ -22,7 +30,7 @@ The wrapper selects `--cache=local:rw`; no Vercel account, hosting migration, re
 
 ## Turborepo agent skill
 
-After `npm ci --ignore-scripts`, run `npm run skills:install` to restore the repository's Codex skill from `skills-lock.json`. The npm lock pins the installer and its dependencies; the Skills lock pins the upstream Git commit and installed-tree hash. A clean checkout must restore with `--frozen-lockfile`, without changing either lock. To change the skill, review the upstream revision and diff the regenerated lock; do not replace a failed frozen restore with a floating install.
+Run `npm ci --ignore-scripts --include=dev` to install the pinned Skills CLI, including when npm normally omits dev dependencies. Then run `npm run skills:install` to restore all locked Codex skills, including Turborepo. The npm lock pins the installer and its dependencies; `skills-lock.json` pins each skill's upstream Git commit and installed-tree hash. A clean checkout must restore with `--frozen-lockfile`, without changing either lock. To update a skill, review the upstream revision and diff the regenerated lock; do not replace a failed frozen restore with a floating install.
 
 Skills 1.9.0 requests `tar` 7.x. Its scoped npm override pins a patched 8.x release; `npm audit` includes this development graph. Do not use a floating `npx` installer that bypasses the override.
 

@@ -33,12 +33,14 @@ Linux has a 30-minute job limit for these three executions; macOS retains 15.
 The lower minor lines select their latest available patches, while a narrowly
 scoped Renovate rule prevents those two CI inputs from being upgraded to another
 minor. Renovate still owns dependency/toolchain updates, and Mergify's required
-checks and merge rules are unchanged.
+CI and security checks are unchanged.
 
 The platform contains the execution router, bounded review and remediation,
 portable skills, deterministic evaluations, and reusable validation, review and
-stale-item workflows. Commodity dependency updates and merge coordination are
-delegated to Renovate and Mergify rather than maintained as platform runtime code.
+stale-item workflows. Renovate owns dependency proposals and native auto-merge;
+Mergify supplies required checks. The [bounded owner-PR lifecycle](docs/merge-automation.md)
+adds native repair, independent reviews, and protected integration, with the
+consuming project owning scheduling, provider selection, credentials, and state.
 Mend Bolt's configuration is committed in [`.whitesource`](.whitesource), but
 hosted activation remains pending until a genuine scan check is observed.
 The configuration keeps vulnerability checks failing and includes low-severity
@@ -62,8 +64,8 @@ merge gates are unchanged. Bolt is limited to five scans per repository per day.
 
 ## Project skill: NVIDIA SkillEvaluator
 
-`npm ci --ignore-scripts` followed by `npm run skills:install` restores the
-project skills from [`skills-lock.json`](skills-lock.json). This installs
+Run `npm ci --ignore-scripts --include=dev`, then `npm run skills:install` to
+restore the project skills from [`skills-lock.json`](skills-lock.json). This installs
 NVIDIA’s [official `skillevaluator` skill](https://github.com/NVIDIA/SkillEvaluator/tree/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/skills/skillevaluator)
 unchanged at `.agents/skills/skillevaluator/SKILL.md`
 ([v1.4.0 license: Apache-2.0](https://github.com/NVIDIA/SkillEvaluator/blob/38ff45ea3e78c87f7f55db996a69ad239ee9cc88/LICENSE)).
@@ -79,8 +81,9 @@ Bandit and the scanner launcher from the upstream base dependencies:
 
 ```sh
 python3 -m venv .agents/skillevaluator-cli
-printf 'bandit\nuv\n' | uv --no-config pip install --no-python-downloads \
-  --python .agents/skillevaluator-cli/bin/python --only-binary=:all: --excludes - \
+printf 'bandit\nuv\n' > .agents/skillevaluator-cli/excludes.txt
+uv --no-config pip install --no-python-downloads --only-binary=:all: \
+  --python .agents/skillevaluator-cli/bin/python --excludes .agents/skillevaluator-cli/excludes.txt \
   'https://github.com/NVIDIA/SkillEvaluator/releases/download/v1.4.0/skillevaluator-1.4.0-py3-none-any.whl#sha256=52b62acc511bd982659f84677392338ef0b05f7092f5dfc3310e90ac07e9f23d'
 . .agents/skillevaluator-cli/bin/activate
 ```

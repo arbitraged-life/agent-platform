@@ -5,8 +5,10 @@ Dependency changes come from Renovate/approved PRs. This checker does not
 install, regenerate lockfiles, or mutate provider/account settings.
 """
 import json
+import os
 from pathlib import Path
-# qlty-ignore(bandit:B404): Fixed npm audit argv, no shell or package install.
+import shutil
+# qlty-ignore(bandit:B404): Read-only Git inventory and npm audit, no shell or package install.
 import subprocess
 import sys
 
@@ -18,13 +20,72 @@ LOCKFILES = (
 SEVERITIES = ("info", "low", "moderate", "high", "critical")
 
 
+def check_source_inventory(root):
+    # Exported snapshots have no index. Never discover a parent checkout's index.
+    if not os.path.lexists(root / ".git"):
+        return
+    git = shutil.which("git")
+    if not git:
+        raise RuntimeError("Git is required to verify the npm lockfile inventory")
+    # Git's directory flag does not override an inherited alternate index,
+    # common directory, pathspec mode, or injected Git configuration.
+    environment = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    try:
+        # qlty-ignore(bandit:B603): PATH-resolved Git, literal read-only argv, no shell.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        entries = subprocess.check_output(
+            [git, "--git-dir=.git", "ls-files", "--stage", "--no-recurse-submodules", "-z", "--",
+             ":(glob)**/package-lock.json", ":(glob)**/npm-shrinkwrap.json"],
+            cwd=root, env=environment, stderr=subprocess.PIPE, timeout=30,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError("Cannot verify npm lockfile inventory from the Git index") from exc
+    entries = tuple(entry for entry in entries.split(b"\0")
+                    if entry and not entry.startswith(b"160000 "))
+    tracked = {os.fsdecode(entry.split(b"\t", 1)[1]) for entry in entries}
+    declared = set(LOCKFILES)
+    differences = [f"unlisted: {name!r}" for name in sorted(tracked - declared)]
+    differences.extend(f"not tracked: {name!r}" for name in sorted(declared - tracked))
+    if differences:
+        raise RuntimeError("Review LOCKFILES in scripts/audit_dependencies.py: " + ", ".join(differences))
+    # npm reads working files, not index blobs. Require the same bytes at both
+    # observations, without filters or stat-cache shortcuts hiding divergence.
+    for entry in entries:
+        metadata, name = entry.split(b"\t", 1)
+        mode, object_id, stage = metadata.split()
+        relative = os.fsdecode(name)
+        if (mode not in {b"100644", b"100755"} or stage != b"0"
+                or (root / relative).is_symlink()):
+            raise RuntimeError(f"Audited npm lockfile differs from the Git index: {relative}")
+        try:
+            # qlty-ignore(bandit:B603): PATH-resolved Git, read-only blob hash, no shell or filters.
+            # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+            working_id = subprocess.check_output(
+                [git, "--git-dir=.git", "hash-object", "--no-filters", "--", relative],
+                cwd=root, env=environment, stderr=subprocess.PIPE, timeout=30,
+            ).strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError(f"Cannot verify npm lockfile contents against the Git index: {relative}") from exc
+        if working_id != object_id:
+            raise RuntimeError(f"Audited npm lockfile differs from the Git index: {relative}")
+    return entries
+
+
 def audit_dependencies(root=ROOT, *, runner=subprocess.run):
-    reports = []
+    inventory = check_source_inventory(root)
     for relative in LOCKFILES:
         lock = root / relative
         manifest = lock.parent / "package.json"
         if not lock.is_file() or not manifest.is_file():
             raise RuntimeError(f"Missing audited package manifest/lock: {relative}")
+        # npm always prefers shrinkwrap over package-lock in the same directory,
+        # including an untracked sibling that the Git inventory cannot discover.
+        if (os.path.lexists(lock.parent / "package-lock.json")
+                and os.path.lexists(lock.parent / "npm-shrinkwrap.json")):
+            raise RuntimeError(f"Coexisting npm lockfiles in {lock.parent.relative_to(root)}")
+    reports = []
+    for relative in LOCKFILES:
+        lock = root / relative
         # npm audit uses the registry to check advisories. Lockfile-only ensures
         # no install or lockfile rewrite; include devDependencies (e.g. Vite).
         command = ["npm", "audit", "--package-lock-only", "--audit-level=high",
@@ -60,6 +121,9 @@ def audit_dependencies(root=ROOT, *, runner=subprocess.run):
         if result.returncode != 0 or exposed or counts["high"] or counts["critical"]:
             names = ", ".join(exposed[:20]) or "unclassified audit failure"
             raise RuntimeError(f"Unresolved high/critical dependency advisories in {relative}: {names}")
+    # Detect changes still present at this observation, not an atomic snapshot.
+    if check_source_inventory(root) != inventory:
+        raise RuntimeError("npm lockfile inventory changed during the dependency audit")
     return reports
 
 
