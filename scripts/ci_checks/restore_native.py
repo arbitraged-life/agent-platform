@@ -14,7 +14,7 @@ from .restore_session import session_loaded
 
 def representative_skills(installed, entries):
     selected, sources = [], set()
-    for name in sorted(installed, key=lambda name: (name != 'research', name)):
+    for name in sorted(installed, key=lambda name: (name != 'skillevaluator', name)):
         if entries[name]['source'] not in sources:
             selected.append(name)
             sources.add(entries[name]['source'])
@@ -80,8 +80,7 @@ async def native_probe(binary, project, installed, entries, env):
         await client.send({'method': 'initialized', 'params': {}})
         response = await client.rpc('skills/list', {'cwds': [str(project)], 'forceReload': True})
         count = validate_discovery(response, project, installed)
-        # Genuine opt-in invocation: at most two representatives across sources,
-        # preferring research, without asking the model to follow skill actions.
+        # Load the evaluator and one distinct source, without running their workflows.
         selected = representative_skills(installed, entries)
         sessions = Path(env['CODEX_HOME']) / 'sessions'
         for name in selected:

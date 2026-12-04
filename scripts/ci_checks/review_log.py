@@ -9,7 +9,9 @@ GROUPS = {'files', 'findings', 'finding_groups', 'external_files'}
 
 
 def record(data):
-    return 'skill-review-evidence ' + json.dumps(data, ensure_ascii=True, separators=(',', ':'), allow_nan=False) + '\n'
+    encoded = json.dumps(data, ensure_ascii=True, separators=(',', ':'), allow_nan=False)
+    # The Actions runner also recognizes its legacy command marker mid-line.
+    return 'skill-review-evidence ' + encoded.replace('##[', r'\u0023\u0023[') + '\n'
 
 
 def bounded_record(data):

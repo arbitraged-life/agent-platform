@@ -180,6 +180,12 @@ class InstalledEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             discovery.validate_discovery(response, self.project, found)
 
+    def test_explicit_load_keeps_evaluator_and_an_independent_source(self):
+        nvidia = {'source': 'NVIDIA/SkillEvaluator'}
+        entries = {'alpha': nvidia, 'beta': {'source': 'example/other'},
+                   'research': {'source': 'example/research'}, 'skillevaluator': nvidia}
+        self.assertEqual(native.representative_skills(entries, entries), ['skillevaluator', 'beta'])
+
     def test_duplicate_or_wrong_cwd_native_discovery_cannot_count_as_complete(self):
         found = {'research': self.skill / 'SKILL.md'}
         response = native_list(self.project)

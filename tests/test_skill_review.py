@@ -205,6 +205,16 @@ class ToolReportTests(unittest.TestCase):
         self.assertTrue(all(len(line.encode()) <= evidence.LOG_LINE_LIMIT for line in output.getvalue().splitlines()))
         self.assertNotIn('\n::error::', output.getvalue())
 
+    def test_runner_markers_in_keys_and_values_round_trip_as_data(self):
+        key = 'upstream ##[label]'
+        value = 'note ##[label] data\n' + r'literal \u0023'
+        output = io.StringIO()
+        evidence.emit_evidence({key: value}, output)
+        lines = output.getvalue().splitlines()
+        self.assertNotIn('##[', output.getvalue())
+        records = [json.loads(line.removeprefix('skill-review-evidence ')) for line in lines]
+        self.assertIn({'path': [key], 'value': value}, records)
+
     def test_oversized_finding_text_is_losslessly_split_not_truncated(self):
         text = '😀<untrusted>\\n::error::data' * 2000
         output = io.StringIO()
