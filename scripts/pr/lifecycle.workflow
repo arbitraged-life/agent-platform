@@ -35,7 +35,7 @@ const repairSchema = {
         provider: { type: "string", minLength: 1 },
         operation: { type: "string", enum: ["workflow_rerun", "job_rerun", "webhook_redelivery"] },
         target_id: { type: "string", minLength: 1 },
-        head: { type: "string", pattern: "^[0-9a-f]{40}$" },
+        head: { type: "string" },
         outcome: { type: "string", enum: ["accepted", "completed", "refused", "uncertain"] }
       }, required: ["provider", "operation", "target_id", "head", "outcome"], additionalProperties: false
     },
@@ -129,10 +129,12 @@ Prior independent review findings: ${JSON.stringify(feedback)}`, {
   if (!repair) return { state: "blocked", number: args.number, summary: "Repair worker failed; no merge attempted" };
   if (repair.provider_retry) {
     const retry = repair.provider_retry;
-    const state = retry.head !== repair.head || ["refused", "uncertain"].includes(retry.outcome)
+    const sameRevision = /^[0-9a-f]{40}$/.test(retry.head) && retry.head === repair.head;
+    const state = !sameRevision || ["refused", "uncertain"].includes(retry.outcome)
       ? "blocked" : repair.state === "ready" ? "waiting" : repair.state;
     return { ...repair, state, number: args.number,
-      summary: `Provider retry ends this workflow (${retry.outcome}); ${repair.summary}` };
+      summary: sameRevision ? `Provider retry ends this workflow (${retry.outcome}); ${repair.summary}`
+        : "Provider retry record has an invalid or changed revision; no further work attempted" };
   }
   if (repair.state !== "ready") return { ...repair, number: args.number };
   if (!repair.files.length || !Number.isSafeInteger(repair.verification.run_id) ||

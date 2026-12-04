@@ -150,6 +150,19 @@ test('blocks a provider retry record for a different revision', async () => {
   assert.equal(result.state, 'blocked');
 });
 
+test('blocks a malformed retry revision even when both revision fields agree', async () => {
+  const input = scenario();
+  input.repair.head = 'not-a-revision';
+  input.repair.provider_retry = {
+    provider: 'external', operation: 'job_rerun', target_id: '42',
+    head: input.repair.head, outcome: 'accepted',
+  };
+  const { result } = await run(input, [
+    input.repair, () => assert.fail('A malformed retry revision must not advance'),
+  ]);
+  assert.equal(result.state, 'blocked');
+});
+
 test('a retry in the second repair round stops before further review or publication', async () => {
   const first = scenario();
   first.reviews[0].findings = [
