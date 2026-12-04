@@ -184,11 +184,18 @@ def reserve(connection, config, pr):
         raise
 
 
-def finish(connection, ticket, thread_id, outcome):
+def finish(connection, ticket, thread_id, outcome, runner=command_json):
     if outcome not in {"completed", "waiting", "blocked"}:
         raise ValueError("Invalid completion outcome")
     if not thread_id:
         raise ValueError("Completion requires the native origin thread identity")
+    owned = connection.execute(
+        "SELECT 1 FROM attempts WHERE ticket=? AND thread_id=? AND status IN ('running','uncertain')",
+        (ticket, thread_id)).fetchone()
+    if not owned:
+        raise ValueError("Completion does not own an active dispatch")
+    if active_workflows(thread_id, runner) or native_queue(thread_id, runner):
+        raise ValueError("Cannot complete dispatch while native work remains")
     changed = connection.execute("UPDATE attempts SET status=? WHERE ticket=? AND thread_id=? AND status IN ('running','uncertain')",
                                  (outcome, ticket, thread_id)).rowcount
     if changed != 1:

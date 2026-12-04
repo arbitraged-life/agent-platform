@@ -144,7 +144,7 @@ class DispatchTests(unittest.TestCase):
                 saved = []
                 def runner(arguments, normal=normal, ticket=ticket, outcome=outcome, saved=saved):
                     if arguments[1:3] == ["provider-retry", "explain"]:
-                        TRIGGER.finish(other, ticket, "thr_owner", outcome)
+                        TRIGGER.finish(other, ticket, "thr_owner", outcome, self.native())
                         saved.append(tuple(other.execute("SELECT * FROM attempts WHERE ticket=?", (ticket,)).fetchone()))
                     return normal(arguments)
                 TRIGGER.reconcile(self.db, runner)
@@ -158,7 +158,7 @@ class DispatchTests(unittest.TestCase):
         self.addCleanup(other.close)
         def publish_and_finish():
             other.execute("UPDATE attempts SET status='running',thread_id='thr_owner' WHERE ticket=?", (ticket,))
-            TRIGGER.finish(other, ticket, "thr_owner", "completed")
+            TRIGGER.finish(other, ticket, "thr_owner", "completed", self.native())
             return 1000
         with patch.object(TRIGGER.time, "time", side_effect=publish_and_finish):
             TRIGGER.reconcile(self.db, lambda _: self.fail("Unpublished origin has no queryable identity"))
@@ -194,7 +194,7 @@ class DispatchTests(unittest.TestCase):
         TRIGGER.dispatch(self.db, self.config, [self.pr], delayed_create)
         ticket = self.db.execute("SELECT ticket FROM attempts").fetchone()[0]
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
-        TRIGGER.finish(self.db, ticket, "thr_created", "waiting")
+        TRIGGER.finish(self.db, ticket, "thr_created", "waiting", self.native())
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
 
     def tick(self, prs):
@@ -222,9 +222,9 @@ class DispatchTests(unittest.TestCase):
             self.pr["head"] = str(index) * 40
             ticket = self.start()
             if index < 2:
-                TRIGGER.finish(self.db, ticket, "thr_owner", "waiting")
+                TRIGGER.finish(self.db, ticket, "thr_owner", "waiting", self.native())
         self.assertEqual(self.tick([self.pr]), {"wakeAgent": False})
-        TRIGGER.finish(self.db, ticket, "thr_owner", "waiting")
+        TRIGGER.finish(self.db, ticket, "thr_owner", "waiting", self.native())
         report = self.tick([self.pr])
         self.assertNotEqual(report.get("wakeAgent"), False)
         exception = report["exceptions"][0]
@@ -248,13 +248,38 @@ class DispatchTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             TRIGGER.finish(self.db, ticket, "thr_other", "completed")
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
-        TRIGGER.finish(self.db, ticket, "thr_owner", "completed")
+        TRIGGER.finish(self.db, ticket, "thr_owner", "completed", self.native())
         with self.assertRaises(ValueError):
             TRIGGER.finish(self.db, ticket, "thr_owner", "completed")
 
+    def test_finish_cannot_release_durable_or_queued_work(self):
+        cases = (self.native(runs=[{"status": "running"}]),
+                 self.native(runs=[{"status": "queued"}]),
+                 self.native(queue=[{"state": "queued"}]),
+                 self.native(queue=[{"state": "failed_retrying"}]))
+        for outcome, runner in product(("completed", "waiting", "blocked"), cases):
+            with self.subTest(outcome=outcome, runner=runner):
+                self.db.execute("DELETE FROM attempts")
+                ticket = self.start()
+                with self.assertRaisesRegex(ValueError, "native work remains"):
+                    TRIGGER.finish(self.db, ticket, "thr_owner", outcome, runner)
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))
+                TRIGGER.finish(self.db, ticket, "thr_owner", outcome, self.native())
+                self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
+
+    def test_unreadable_completion_work_state_preserves_capacity(self):
+        for response in ({"runs": None}, {"runs": [{"status": "unknown"}]}, {"runs": []}):
+            with self.subTest(response=response):
+                self.db.execute("DELETE FROM attempts")
+                ticket = self.start()
+                with self.assertRaisesRegex(ValueError, "Unreadable"):
+                    TRIGGER.finish(self.db, ticket, "thr_owner", "completed", lambda _: response)
+                self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
+
     def test_same_observation_does_not_wake_another_model(self):
         ticket = self.start()
-        TRIGGER.finish(self.db, ticket, "thr_owner", "waiting")
+        TRIGGER.finish(self.db, ticket, "thr_owner", "waiting", self.native())
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, copy.deepcopy(self.pr)))
         changed = dict(self.pr, checks=[{"context": "validate", "status": "completed", "conclusion": "success"}])
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, changed))
@@ -268,20 +293,20 @@ class DispatchTests(unittest.TestCase):
                 pr = dict(self.pr, number=self.pr["number"] + index)
                 ticket = TRIGGER.reserve(self.db, self.config, pr)
                 self.db.execute("UPDATE attempts SET status='running',thread_id='thr_owner' WHERE ticket=?", (ticket,))
-                TRIGGER.finish(self.db, ticket, "thr_owner", "blocked")
+                TRIGGER.finish(self.db, ticket, "thr_owner", "blocked", self.native())
                 self.assertIsNone(TRIGGER.reserve(self.db, self.config, pr))
                 changed = dict(self.config, **{key: value})
                 ticket = TRIGGER.reserve(self.db, changed, pr)
                 self.assertIsNotNone(ticket)
                 self.db.execute("UPDATE attempts SET status='running',thread_id='thr_new' WHERE ticket=?", (ticket,))
-                TRIGGER.finish(self.db, ticket, "thr_new", "waiting")
+                TRIGGER.finish(self.db, ticket, "thr_new", "waiting", self.native())
                 self.assertIsNone(TRIGGER.reserve(self.db, changed, pr))
                 self.assertIsNone(TRIGGER.reserve(self.db, self.config, pr))
                 observed = dict(pr, checks=[{"context": "validate", "conclusion": "failure"}])
                 ticket = TRIGGER.reserve(self.db, changed, observed)
                 self.assertIsNotNone(ticket)
                 self.db.execute("UPDATE attempts SET status='running',thread_id='thr_last' WHERE ticket=?", (ticket,))
-                TRIGGER.finish(self.db, ticket, "thr_last", "blocked")
+                TRIGGER.finish(self.db, ticket, "thr_last", "blocked", self.native())
                 before = [tuple(row) for row in self.db.execute(
                     "SELECT * FROM attempts WHERE number=? ORDER BY ticket", (pr["number"],))]
                 self.assertEqual(len(before), self.config["max_attempts"])
@@ -297,7 +322,7 @@ class DispatchTests(unittest.TestCase):
         for index in range(3):
             self.pr["head"] = str(index) * 40
             self.pr["base"] = str(index + 3) * 40
-            TRIGGER.finish(self.db, self.start(), "thr_owner", "blocked")
+            TRIGGER.finish(self.db, self.start(), "thr_owner", "blocked", self.native())
         self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="f" * 40)))
         self.assertIsNone(TRIGGER.reserve(self.db, dict(self.config, source_sha="f" * 40), self.pr))
         self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, number=8)))

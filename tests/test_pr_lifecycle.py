@@ -644,6 +644,54 @@ class LifecycleTests(unittest.TestCase):
             lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
         self.assertEqual(github.pr["head"]["sha"], "0" * 40)
 
+    def test_publication_refuses_scoped_instruction_changes(self):
+        paths = ("docs/AGENTS.md", "skills/tool/AGENTS.override.md", "src/CLAUDE.md",
+                 "src/CLAUDE.local.md", "docs/GEMINI.md", "docs/copilot-instructions.md",
+                 "docs/aGeNtS.mD", "docs/AGENTS.md/child", ".github/instructions/python.instructions.md")
+        for path in paths:
+            for content in ("changed instructions", None):
+                github = GitHub()
+                proposal = {"message": "fix: candidate", "changes": [
+                    {"path": path, "content": content, "mode": "100644"}]}
+                with self.subTest(path=path, deleted=content is None), self.assertRaises(lifecycle.Refusal):
+                    lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+                self.assertIsNone(github.published_entries)
+                self.assertIsNone(github.published_head)
+
+    def test_scoped_instructions_survive_neighbor_edits_and_ancestor_changes(self):
+        for path, content in (("docs", None), ("docs", "replacement"), ("DOCS", "replacement"),
+                              ("docs/guide.md", "updated guide")):
+            github = GitHub()
+            for sha in ("d" * 40, "e" * 40):
+                github.trees[sha]["tree"].append(
+                    {"path": "docs", "mode": "040000", "type": "tree", "sha": "9" * 40})
+            github.trees["9" * 40] = {"sha": "9" * 40, "truncated": False, "tree": [
+                {"path": "AGENTS.md", "mode": "100644", "type": "blob", "sha": "0" * 40},
+                {"path": "guide.md", "mode": "100644", "type": "blob", "sha": "a" * 40}]}
+            proposal = {"message": "fix: candidate", "changes": [
+                {"path": path, "content": content, "mode": "100644"}]}
+            with self.subTest(path=path, deleted=content is None):
+                if path == "docs/guide.md":
+                    result = lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+                    self.assertTrue(result["published"])
+                    self.assertNotEqual(github.published_head, HEAD)
+                else:
+                    with self.assertRaisesRegex(lifecycle.Refusal, "directories"):
+                        lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+                    self.assertIsNone(github.published_entries)
+                    self.assertIsNone(github.published_head)
+
+    def test_publication_refuses_case_ambiguous_tree_paths(self):
+        github = GitHub()
+        github.trees["d" * 40]["tree"].append(
+            {"path": "agents.MD", "mode": "100644", "type": "blob", "sha": "9" * 40})
+        proposal = {"message": "fix: candidate", "changes": [
+            {"path": "src/safe.py", "content": "# data\n", "mode": "100644"}]}
+        with self.assertRaisesRegex(lifecycle.Refusal, "ambiguous"):
+            lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+        self.assertIsNone(github.published_entries)
+        self.assertIsNone(github.published_head)
+
     def test_publication_preserves_policy_for_allowed_sibling_paths(self):
         for path in (".github/labels.txt", "scripts/pr_notes.py"):
             github = GitHub()

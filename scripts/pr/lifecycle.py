@@ -32,8 +32,10 @@ REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 LOGIN = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?")
 CI_WORKFLOW = ".github/workflows/ci.yml"
 PROTECTED_PATHS = (".mergify.yml", "AGENTS.md", "SECURITY.md",
-                   ".github/workflows", ".github/actions", "scripts/pr")
+                   ".github/workflows", ".github/actions", ".github/instructions", "scripts/pr")
 PROTECTED_KEYS = tuple(path.casefold() for path in PROTECTED_PATHS)
+INSTRUCTION_NAMES = {"agents.md", "agents.override.md", "claude.md", "claude.local.md",
+                     "gemini.md", "copilot-instructions.md"}
 
 
 class Refusal(Exception):
@@ -515,30 +517,31 @@ def verified_ci(client, state):
     return {"run_id": run["id"], "run_attempt": attempt}
 
 
+def tree_entry(client, root, tree_sha, path, cache):
+    """Read one path, sharing bounded tree reads and rejecting case ambiguity."""
+    parts = path.casefold().split("/")
+    for index, part in enumerate(parts):
+        if tree_sha not in cache:
+            tree = client.api(f"{root}/git/trees/{tree_sha}")
+            require(tree.get("sha") == tree_sha and tree.get("truncated") is False and
+                    isinstance(tree.get("tree"), list), "protected tree is not fully proven")
+            nodes = {entry["path"].casefold(): entry for entry in tree["tree"]}
+            require(len(nodes) == len(tree["tree"]), "ambiguous case-folded tree paths")
+            cache[tree_sha] = nodes
+        entry = cache[tree_sha].get(part)
+        if entry is None or index == len(parts) - 1:
+            return entry
+        if entry["type"] != "tree":
+            return None
+        tree_sha = entry["sha"]
+    return None
+
+
 def protected_nodes(client, root, tree_sha, cache):
     """Compare protected entries without enumerating their descendants."""
-    def entries(sha):
-        if sha not in cache:
-            tree = client.api(f"{root}/git/trees/{sha}")
-            require(tree.get("sha") == sha and tree.get("truncated") is False and
-                    isinstance(tree.get("tree"), list), "protected tree is not fully proven")
-            cache[sha] = {entry["path"]: entry for entry in tree["tree"]}
-        return cache[sha]
-
     result = {}
     for path in PROTECTED_PATHS:
-        parts = path.split("/")
-        parent = tree_sha
-        entry = None
-        for index, part in enumerate(parts):
-            entry = entries(parent).get(part)
-            if entry is None:
-                break
-            if index < len(parts) - 1:
-                if entry["type"] != "tree":
-                    entry = None
-                    break
-                parent = entry["sha"]
+        entry = tree_entry(client, root, tree_sha, path, cache)
         result[path] = None if entry is None else (entry["mode"], entry["type"], entry["sha"])
     return result
 
@@ -564,6 +567,8 @@ def publish_changes(client, repository, number, author, head, base, proposal):
         require(not any(key == protected or key.startswith(protected + "/") or
                         protected.startswith(key + "/") for protected in PROTECTED_KEYS),
                 "automated repairs cannot rewrite workflow or lifecycle policy")
+        require(not any(part in INSTRUCTION_NAMES for part in key.split("/")),
+                "automated repairs cannot rewrite scoped agent instructions")
         require(mode in {"100644", "100755"} and
                 (content is None or isinstance(content, str) and "\0" not in content), "unsupported proposed file")
         paths.add(key)
@@ -577,6 +582,10 @@ def publish_changes(client, repository, number, author, head, base, proposal):
     require(parent["sha"] == head and SHA.fullmatch(parent["tree"]["sha"]), "parent tree is not proven")
     tree_cache = {}
     protected = protected_nodes(client, root, parent["tree"]["sha"], tree_cache)
+    for change in changes:
+        existing = tree_entry(client, root, parent["tree"]["sha"], change["path"], tree_cache)
+        require(existing is None or existing["type"] != "tree",
+                "automated repairs cannot replace or delete directories; propose individual files")
     tree = client.api(f"{root}/git/trees", "POST", {"base_tree": parent["tree"]["sha"], "tree": entries})
     require(SHA.fullmatch(tree["sha"]) and tree["sha"] != parent["tree"]["sha"], "proposed tree is unchanged or invalid")
     require(protected_nodes(client, root, tree["sha"], tree_cache) == protected,

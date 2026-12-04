@@ -125,8 +125,12 @@ it, run setup/tests, or invoke its Git hooks. They read exact-SHA files through
 GitHub APIs and submit bounded text proposals to the trusted `publish` command.
 GitHub Git Data preserves executable modes; `updateRefs.beforeOid` provides
 atomic compare-and-swap without a force push or local Git execution.
-Automated repairs cannot rewrite workflow/lifecycle policy or the root `AGENTS.md`
-and `SECURITY.md` guidance. Ordinary documentation remains repairable content,
+Automated repairs cannot rewrite workflow/lifecycle policy, root `SECURITY.md`,
+or scoped agent instructions: `AGENTS.md`, `AGENTS.override.md`, `CLAUDE.md`,
+`CLAUDE.local.md`, `GEMINI.md`, and `copilot-instructions.md` at any depth, plus
+`.github/instructions`. Names are checked case-insensitively. Directory replacement
+or deletion is refused; repairs propose individual files so ancestor changes
+cannot erase nested instructions. Ordinary documentation remains repairable data,
 never authority to change the worker's permissions or instructions.
 
 Candidate setup and tests run only in the existing GitHub-hosted CI, separate
@@ -228,6 +232,9 @@ durable `status`, then enable the schedule. Updating public source does not
 silently update the deployed copy: explicitly review, recopy, and re-pin its
 commit/digests and the automation's stored script. Pausing the BB automation
 stops new dispatches; it does not cancel already-running workers.
+Completion recording refuses to release dispatch capacity while the origin owns
+an active/queued durable workflow or queued native work. Unreadable work state
+also retains the lease; an origin's claimed outcome alone cannot release it.
 
 Do not revive retired host PR pollers or deploy duplicate merge executors.
 This native project automation does not modify unrelated host schedules.
