@@ -37,6 +37,7 @@ class GitHub:
                    "user": {"login": "trusted"}, "draft": False, "state": "open",
                    "mergeable": True, "labels": [], "auto_merge": None,
                    "changed_files": 2, "merged": False}
+        self.open_prs = None
         self.rules = [{"type": "required_status_checks", "parameters": {
             "strict_required_status_checks_policy": True,
             "required_status_checks": [{"context": "validate", "integration_id": 15368},
@@ -112,7 +113,10 @@ class GitHub:
         if path == root + "/branches/main/protection":
             return {"required_pull_request_reviews": copy.deepcopy(self.classic_reviews)}
         if path.startswith(root + "/pulls?state=open"):
-            return [copy.deepcopy(self.pr)]
+            pulls = [self.pr] if self.open_prs is None else self.open_prs
+            size = int(path.split("per_page=")[1].split("&")[0])
+            page = int(path.rsplit("&page=", 1)[1])
+            return copy.deepcopy(pulls[(page - 1) * size:page * size])
         if path.startswith(root + "/rules/branches/"):
             size = int(path.split("per_page=")[1].split("&")[0]) if "per_page=" in path else 30
             page = int(path.rsplit("&page=", 1)[1]) if "&page=" in path else 1
@@ -287,8 +291,15 @@ class LifecycleTests(unittest.TestCase):
                           {"id": 2, "user": {"login": "reviewer"}, "state": "CHANGES_REQUESTED"},
                           {"id": 3, "user": {"login": "reviewer"}, "state": "COMMENTED"}]
         self.assert_blocked(github, "review")
+        self.assertFalse(self.inspect(github)["dispatchable"])
+        proposal = {"message": "fix: candidate", "changes": [
+            {"path": "src/a.py", "content": "updated = True\n", "mode": "100644"}]}
+        with self.assertRaisesRegex(lifecycle.Refusal, "scope is not authorized"):
+            lifecycle.publish_changes(github, REPO, 7, "trusted", HEAD, BASE, proposal)
+        self.assertIsNone(github.published_entries)
         github.reviews.append({"id": 4, "user": {"login": "reviewer"}, "state": "APPROVED"})
         self.assertTrue(self.inspect(github)["eligible"])
+        self.assertTrue(self.inspect(github)["dispatchable"])
         github.threads = [{"id": "thread", "isResolved": False, "isOutdated": True}]
         self.assert_blocked(github, "unresolved")
         github.threads[0]["isResolved"] = True
@@ -811,8 +822,23 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(lifecycle.scan_prs(github, REPO, "other", 10)["pull_requests"], [])
         with self.assertRaises(lifecycle.Refusal):
             lifecycle.scan_prs(github, REPO, "trusted", 101)
-        with self.assertRaises(lifecycle.Refusal):
-            lifecycle.scan_prs(github, REPO, "trusted", 1)
+        self.assertEqual([p["number"] for p in lifecycle.scan_prs(github, REPO, "trusted", 1)["pull_requests"]], [7])
+
+    def test_scan_finds_owner_prs_across_full_pages(self):
+        for other_count in (29, 30, 60):
+            github = GitHub()
+            github.open_prs = [{"number": index + 100, "user": {"login": "someone-else"}}
+                               for index in range(other_count)] + [github.pr]
+            with self.subTest(other_count=other_count):
+                result = lifecycle.scan_prs(github, REPO, "trusted")
+                self.assertEqual([pr["number"] for pr in result["pull_requests"]], [7])
+
+    def test_scan_refuses_incomplete_results_at_the_page_bound(self):
+        github = GitHub()
+        github.open_prs = [{"number": index + 100, "user": {"login": "someone-else"}}
+                           for index in range(lifecycle.MAX_PAGES * 2)]
+        with self.assertRaisesRegex(lifecycle.Refusal, "pagination bound"):
+            lifecycle.scan_prs(github, REPO, "trusted", 2)
 
     def test_oversize_receipt_and_duplicate_json_keys_refuse(self):
         with tempfile.TemporaryDirectory() as directory:

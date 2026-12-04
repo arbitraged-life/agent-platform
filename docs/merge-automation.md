@@ -172,14 +172,18 @@ The gate repeats these observations and verifies the final target, but this
 is not a transaction across concurrent actors or strong worker isolation.
 
 `scripts/pr/lifecycle_trigger.py` supplies the inexpensive scheduled scan.
+The open-PR listing is paginated before author filtering, within the controller's
+finite page and API-call bounds; `scan --limit` controls page size, not total PR count.
 It starts no model while checks are pending or the observed state is unchanged.
 SQLite reservations survive process restarts; idle origin threads do not
 release running durable workflows. Attempt budgets persist across branch
 pushes and base updates. An uncertain spawn is quarantined rather than retried
 into a possibly duplicated writer. `sdlc:hold`, `review-remediation:hold`, and
-`do-not-merge` stop lifecycle execution. Exhausted budgets, credentials,
-irreducible failures, and genuine human approval requirements are exceptions,
-not permission to weaken safeguards.
+`do-not-merge` stop lifecycle execution. An active changes-requested review also
+stops dispatch and repair publication until the review is cleared; it is not
+permission to dismiss the reviewer or push over an explicit stop.
+Exhausted budgets, credentials, irreducible failures, and genuine human approval
+requirements are exceptions, not permission to weaken safeguards.
 
 A late successful spawn result can attach its original native identity to a
 quarantined, still-unowned reservation. Conflicting ownership fails closed

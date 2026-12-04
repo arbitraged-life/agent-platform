@@ -52,7 +52,7 @@ const reviewSchema = {
   }, required: ["kind", "reviewer_thread_id", "head", "base", "complete", "reviewed_files", "findings", "summary", "resolutions"],
   additionalProperties: false
 };
-const resultSchema = {
+const integrationSchema = {
   type: "object", properties: {
     state: { type: "string", enum: ["merged", "waiting", "blocked"] },
     number: { type: "integer" }, head: { type: "string" }, summary: { type: "string", minLength: 1 }
@@ -171,7 +171,7 @@ GitHub enforces protections and expected-head atomicity.
 NEVER replace a refused gate with gh pr merge, direct API merge, an admin flag, altered evidence or a success status.
 If pending CI/up-to-date race blocks, return waiting. Other refusal is blocked. Report merged only from successful
 controller output followed by actual GitHub merged state on the reviewed head. Never reset dispatch budgets.`, {
-    label: "Exact-head protected merge", schema: resultSchema
+    label: "Exact-head protected merge", schema: integrationSchema
   });
   if (!integration || integration.number !== args.number || integration.head !== repair.head) {
     return { state: "blocked", number: args.number, head: repair.head,

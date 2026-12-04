@@ -269,12 +269,17 @@ class DispatchTests(unittest.TestCase):
                 self.assertIsNotNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
 
     def test_unreadable_completion_work_state_preserves_capacity(self):
-        for response in ({"runs": None}, {"runs": [{"status": "unknown"}]}, {"runs": []}):
-            with self.subTest(response=response):
+        cases = (
+            ("missing workflow list", lambda _: {"runs": None}, "origin-scoped durable workflows"),
+            ("unknown workflow state", self.native(runs=[{"status": "unknown"}]), "origin-scoped durable workflows"),
+            ("invalid queue", self.native(queue={}), "native queued work"),
+        )
+        for name, runner, message in cases:
+            with self.subTest(case=name):
                 self.db.execute("DELETE FROM attempts")
                 ticket = self.start()
-                with self.assertRaisesRegex(ValueError, "Unreadable"):
-                    TRIGGER.finish(self.db, ticket, "thr_owner", "completed", lambda _: response)
+                with self.assertRaisesRegex(ValueError, message):
+                    TRIGGER.finish(self.db, ticket, "thr_owner", "completed", runner)
                 self.assertIsNone(TRIGGER.reserve(self.db, self.config, dict(self.pr, head="c" * 40)))
 
     def test_same_observation_does_not_wake_another_model(self):

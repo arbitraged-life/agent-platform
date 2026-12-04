@@ -168,15 +168,15 @@ def validate_target(repository, number, author):
             "invalid trusted author login")
 
 
-def pages(client, path, key=None):
+def pages(client, path, key=None, *, page_size=PAGE_SIZE):
     result = []
     for page in range(1, MAX_PAGES + 1):
         separator = "&" if "?" in path else "?"
-        data = client.api(f"{path}{separator}per_page={PAGE_SIZE}&page={page}")
+        data = client.api(f"{path}{separator}per_page={page_size}&page={page}")
         values = data[key] if key else data
-        require(isinstance(values, list) and len(values) <= PAGE_SIZE, "invalid API page")
+        require(isinstance(values, list) and len(values) <= page_size, "invalid API page")
         result.extend(values)
-        if len(values) < PAGE_SIZE:
+        if len(values) < page_size:
             if key and "total_count" in data:
                 require(type(data["total_count"]) is int and data["total_count"] == len(result),
                         "incomplete API pagination")
@@ -442,6 +442,7 @@ def _inspect_pr(client, repository, number, author, merge_method):
     blocking = sorted(login for login, review in reviews.items() if review["state"] == "CHANGES_REQUESTED")
     if blocking:
         blockers.append("blocking changes-requested review")
+        dispatch_blockers.append("blocking_review")
     approved = [review for login, review in reviews.items() if review["state"] == "APPROVED" and
                 login.casefold() != pr["user"]["login"].casefold() and
                 (not stale or review.get("commit_id") == head)]
@@ -464,8 +465,7 @@ def _inspect_pr(client, repository, number, author, merge_method):
 def scan_prs(client, repository, author, limit=30):
     validate_target(repository, 1, author)
     require(type(limit) is int and 1 <= limit <= 100, "scan limit must be 1..100")
-    pulls = client.api(f"repos/{repository}/pulls?state=open&per_page={limit}&page=1")
-    require(isinstance(pulls, list) and len(pulls) < limit, "scan pagination may be truncated; increase limit")
+    pulls = pages(client, f"repos/{repository}/pulls?state=open", page_size=limit)
     selected = []
     for pr in pulls:
         require(isinstance(pr, dict) and isinstance(pr.get("user"), dict), "invalid scan result")
@@ -742,7 +742,8 @@ def main(argv=None):
             command.add_argument("--repo", required=True)
             command.add_argument("--author", required=True)
             if action == "scan":
-                command.add_argument("--limit", type=int, default=30)
+                command.add_argument("--limit", type=int, default=30,
+                                     help="Open-PR page size (1..100); scan all pages within the API bound")
             else:
                 command.add_argument("--number", type=int, required=True)
             if action in {"verify", "publish", "ready", "merge"}:

@@ -28,17 +28,21 @@ function scenario() {
 async function run(input, responses = [input.repair, ...input.reviews, input.integration]) {
   let calls = 0;
   let publisherCalled = false;
+  let publisherPrompt;
   const result = await execute(
     { repository: 'example/project', author: 'trusted', number: 7, controller: '/trusted/lifecycle.py' },
     async prompt => {
       const response = responses[calls++];
-      if (response === input.integration) publisherCalled = true;
+      if (response === input.integration) {
+        publisherCalled = true;
+        publisherPrompt = prompt;
+      }
       return typeof response === 'function' ? response(prompt) : response;
     },
     async jobs => Promise.all(jobs.map(job => job())),
     () => {},
   );
-  return { result, publisherCalled };
+  return { result, publisherCalled, publisherPrompt };
 }
 
 for (const [index, kind] of ['correctness', 'security'].entries()) {
@@ -93,6 +97,37 @@ for (const state of ['merged', 'waiting', 'blocked']) {
     assert.equal(result.state, state);
     assert.equal(result.number, 7);
     assert.equal(result.head, input.repair.head);
+  });
+}
+
+for (const state of ['closed', 'waiting', 'blocked']) {
+  test(`preserves a terminal ${state} repair result without publication`, async () => {
+    const input = scenario();
+    input.repair.state = state;
+    input.repair.verification = {};
+    const { result, publisherCalled } = await run(input);
+    assert.equal(result.state, state);
+    assert.equal(result.number, 7);
+    assert.equal(result.head, input.repair.head);
+    assert.equal(publisherCalled, false);
+  });
+}
+
+for (const shared of [true, false]) {
+  test(`passes ${shared ? 'only jointly accepted' : 'no unagreed'} discussion resolutions to the publisher`, async () => {
+    const input = scenario();
+    input.reviews[0].resolutions = [
+      { thread_id: 'thread-shared', reason: 'Correctness verified the fixed behavior.' },
+      { thread_id: 'thread-correctness-only', reason: 'Not accepted by security.' },
+    ];
+    input.reviews[1].resolutions = [
+      { thread_id: shared ? 'thread-shared' : 'thread-security-other', reason: 'Security verified the boundary.' },
+      { thread_id: 'thread-security-only', reason: 'Not accepted by correctness.' },
+    ];
+    const { result, publisherPrompt } = await run(input);
+    const resolutions = JSON.parse(publisherPrompt.split('\n').find(line => line.startsWith('[')));
+    assert.equal(result.state, 'merged');
+    assert.deepEqual(resolutions, shared ? [input.reviews[0].resolutions[0]] : []);
   });
 }
 
