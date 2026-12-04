@@ -1,0 +1,97 @@
+name: Skill change review
+
+on:
+  pull_request:
+    paths:
+      # Tool-only changes run the repository tests; a PR is not its own trusted evaluator.
+      - skills-lock.json
+      - skills/**
+      - .agents/skills/**
+      - licenses/**
+      - LICENSE*
+      - NOTICE*
+      - AGENTS.md
+      - CLAUDE.md
+      - GEMINI.md
+      - .claude/**
+      - .cursor/hooks.json
+      - .codex/config.toml
+      - .github/instructions/**
+      - .github/copilot-instructions.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        if: ${{ github.event.repository.private == false }}
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+      # PR helpers and dependency files are never executed or installed. A PR
+      # introducing this workflow needs the trusted helper merged before it runs.
+      - name: Check out trusted tools at the exact base commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          persist-credentials: false
+      - name: Require trusted-base rollout before evaluating PR data
+        run: |
+          for file in scripts/skill_review.py scripts/skill-review-requirements.txt; do
+            if [[ ! -f "$GITHUB_WORKSPACE/trusted/$file" ]]; then
+              echo 'Rollout prerequisite missing from trusted base; this first introducing PR cannot run candidate helpers.'
+              echo 'Merge the reviewed base tooling first, then evaluate subsequent PRs or dispatch the trusted workflow.'
+              exit 1
+            fi
+          done
+      - name: Check out candidate as data only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.12'
+          # setup-python caching is opt-in; deliberately no cache input.
+      - name: Install immutable reduced NVIDIA 1.4.0 tools in ephemeral scratch
+        env:
+          PIP_CONFIG_FILE: /dev/null
+          PIP_DISABLE_PIP_VERSION_CHECK: '1'
+        run: |
+          python3 -I -m venv "$RUNNER_TEMP/skill-evaluator"
+          "$RUNNER_TEMP/skill-evaluator/bin/python" -I -m pip install \
+            --isolated --no-cache-dir --no-deps --only-binary=:all: --require-hashes \
+            -r "$GITHUB_WORKSPACE/trusted/scripts/skill-review-requirements.txt"
+      - name: Review exact old/new files and run only static quality and harness checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REVIEW_REPOSITORY: ${{ github.repository }}
+          REVIEW_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          REVIEW_EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          args=()
+          if [[ "$REVIEW_EVENT" == workflow_dispatch ]]; then args+=(--all); fi
+          python3 -I "$GITHUB_WORKSPACE/trusted/scripts/skill_review.py" \
+            --base-repo "$GITHUB_WORKSPACE/trusted" \
+            --head-repo "$GITHUB_WORKSPACE/candidate" \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --repository "$REVIEW_REPOSITORY" \
+            --head-repository "$REVIEW_HEAD_REPOSITORY" \
+            --evaluator-python "$RUNNER_TEMP/skill-evaluator/bin/python" "${args[@]}"

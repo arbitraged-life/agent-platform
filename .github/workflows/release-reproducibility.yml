@@ -1,0 +1,158 @@
+name: Release reproducibility (dry-build)
+on:
+  # Dispatch from the default branch: trusted tooling can rebuild an older
+  # immutable source commit even when that source does not contain this workflow.
+  workflow_dispatch:
+    inputs:
+      reviewed_lock_sha256:
+        description: 'Optional published source-lock SHA-256 from independently reviewed pinned consumer configuration (never an adjacent checksum)'
+        required: false
+        default: ''
+        type: string
+      published_asset_id:
+        description: 'Optional numeric public GitHub release asset ID in this repository; requires independently reviewed source-lock SHA-256'
+        required: false
+        default: ''
+        type: string
+      source_commit:
+        description: 'Optional full 40-character source commit SHA; defaults to the trusted workflow commit'
+        required: false
+        default: ''
+        type: string
+      release_tag:
+        description: 'Optional version tag for official archive naming, e.g. v0.4.0; not a mutable source ref'
+        required: false
+        default: ''
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: release-reproducibility-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  resolve:
+    if: github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      source_commit: ${{ steps.source.outputs.source_commit }}
+      release_tag: ${{ steps.source.outputs.release_tag }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate immutable source and safe archive naming
+        id: source
+        timeout-minutes: 1
+        env:
+          SOURCE_COMMIT: ${{ inputs.source_commit || github.sha }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python3 -I scripts/ci_release_parity.py resolve --commit "$SOURCE_COMMIT" --tag "$RELEASE_TAG"
+  linux:
+    if: github.event.repository.private == false
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      result: ${{ steps.build.outputs.result }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: workflow
+      - name: Check out source data without executing candidate tooling
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+        with:
+          ref: ${{ needs.resolve.outputs.source_commit }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        timeout-minutes: 3
+        with:
+          python-version: '3.14.9'
+          cache: ''
+      - name: Dry-build immutable candidate on Linux
+        id: build
+        timeout-minutes: 2
+        env:
+          SOURCE_COMMIT: ${{ needs.resolve.outputs.source_commit }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: python3 -I workflow/scripts/ci_release_parity.py build --root "$GITHUB_WORKSPACE/source" --commit "$SOURCE_COMMIT" --tag "$RELEASE_TAG"
+  macos:
+    if: github.event.repository.private == false
+    needs: resolve
+    runs-on: macos-15
+    timeout-minutes: 8
+    outputs:
+      result: ${{ steps.build.outputs.result }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: workflow
+      - name: Check out source data without executing candidate tooling
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+        with:
+          ref: ${{ needs.resolve.outputs.source_commit }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        timeout-minutes: 3
+        with:
+          python-version: '3.14.9'
+          cache: ''
+      - name: Dry-build immutable candidate on macOS
+        id: build
+        timeout-minutes: 2
+        env:
+          SOURCE_COMMIT: ${{ needs.resolve.outputs.source_commit }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release_tag }}
+        run: python3 -I workflow/scripts/ci_release_parity.py build --root "$GITHUB_WORKSPACE/source" --commit "$SOURCE_COMMIT" --tag "$RELEASE_TAG"
+  compare:
+    if: always() && github.event.repository.private == false && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: [resolve, linux, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Compare tar and source-lock SHA-256 receipts (fail closed)
+        timeout-minutes: 2
+        env:
+          LEFT_RESULT: ${{ needs.linux.outputs.result }}
+          RIGHT_RESULT: ${{ needs.macos.outputs.result }}
+          REVIEWED_LOCK_SHA256: ${{ inputs.reviewed_lock_sha256 }}
+          PUBLISHED_ASSET_ID: ${{ inputs.published_asset_id }}
+          SOURCE_COMMIT: ${{ needs.resolve.outputs.source_commit }}
+        run: python3 -I scripts/ci_release_parity.py compare --commit "$SOURCE_COMMIT"

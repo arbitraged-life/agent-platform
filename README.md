@@ -85,8 +85,8 @@ printf 'bandit\nuv\n' | uv --no-config pip install --no-python-downloads \
 . .agents/skillevaluator-cli/bin/activate
 ```
 
-This deliberately partial CLI environment is not for full validation. No
-scanner provisioning, Docker, CI integration or model access is configured.
+This deliberately partial local CLI is not for full validation. No scanners,
+Docker runtime, optional tiers or model access are installed by this restore.
 
 ## Validation and security
 
@@ -94,6 +94,39 @@ scanner provisioning, Docker, CI integration or model access is configured.
 gates. CI additionally runs an independent secret scanner. Paid model runs and
 live GitHub mutations require explicit deployment configuration and credentials;
 the test suite uses isolated fixtures and fake clients.
+
+The following GitHub Actions jobs extend CI; they are not additional required
+merge checks or authorization to publish:
+
+- On skill or lock PRs, [review the upstream files and static findings](.github/workflows/skill-review.yml).
+  On lock changes, [restore the whole lock on Ubuntu and macOS](.github/workflows/skill-restore.yml)
+  and check native Codex discovery and explicit instruction loading without model inference.
+  The verification tools come from the trusted base, not the work being reviewed.
+  A PR introducing a verifier cannot bootstrap it from its own code.
+- The [weekly Node compatibility run](.github/workflows/fixture-compatibility.yml)
+  compares the pinned runtime and the next LTS on offline routing and coding fixtures.
+  The [release reproducibility check](.github/workflows/release-reproducibility.yml)
+  builds the same commit on Linux and macOS without publishing.
+- [Skill effectiveness smoke](.github/workflows/skill-effectiveness.yml) defaults to a
+  **preview** of the pinned NVIDIA skill’s first public case. It makes no model call.
+  A live dispatch runs one Codex trial with the skill and one without, on the same
+  model, with a judge. It reports activation and paired lift, not publication readiness.
+  Fork PRs, schedules and job re-runs cannot trigger it.
+
+To enable the optional live run, an administrator must separately configure the
+`skill-eval-smoke` environment: restrict it to the default branch, require
+reviewers, prevent self-review and disable administrator bypass. Set an
+**environment-only** `SKILL_SMOKE_PROVIDER_KEY` for the approved OpenAI provider
+and `SKILL_SMOKE_MODEL` to the approved model ID. Set `SKILL_SMOKE_PROVIDER_CAPPED=true`
+only after enforcing a spending limit at the provider. If the account
+supports only budget alerts, leave live mode off. A second person must approve
+each fresh live dispatch. Trial and judge limits do **not** cap dollar spend.
+Use public fixtures only; no credentials, private datasets or transcripts belong in this repo.
+
+[Standard public GitHub-hosted runner time is free](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+These checks use job summaries rather than storing bundles or transcripts.
+Larger runners, private callers, storage overages and external provider inference
+have separate billing rules.
 
 Semgrep Managed Scans own automatic full-repository and pull-request diff scans.
 `.github/workflows/semgrep.yml` is a manual-only fallback (`workflow_dispatch`)
