@@ -1,5 +1,6 @@
 """Credential-free, bounded public GitHub asset downloads."""
 import hashlib
+from http.client import HTTPException
 import re
 import time
 from urllib.parse import urlsplit
@@ -49,16 +50,26 @@ def asset_request(repository, asset_id):
                             'User-Agent': 'agent-platform-release-reproducibility'})
 
 
+def asset_digest(source, deadline):
+    if source.headers.get_content_type() != 'application/octet-stream':
+        raise PublishedAssetError('Public release asset API did not return archive bytes')
+    digest, size = hashlib.sha256(), 0
+    while True:
+        # read1 returns after one underlying read instead of waiting to fill a MiB.
+        block = source.read1(1024 * 1024)
+        size += len(block)
+        if size > MAX_BYTES or time.monotonic() > deadline:
+            raise PublishedAssetError('Public release asset exceeded download bounds')
+        if not block:
+            return digest.hexdigest()
+        digest.update(block)
+
+
 def download_public_asset(repository, asset_id):
     request = asset_request(repository, asset_id)
-    digest, size, started = hashlib.sha256(), 0, time.monotonic()
-    # No Authorization header; API failures and unexpected responses fail closed.
-    with build_opener(PublicAssetRedirects()).open(request, timeout=15) as source:
-        if source.headers.get_content_type() != 'application/octet-stream':
-            raise PublishedAssetError('Public release asset API did not return archive bytes')
-        while block := source.read(1024 * 1024):
-            size += len(block)
-            if size > MAX_BYTES or time.monotonic() - started > 45:
-                raise PublishedAssetError('Public release asset exceeded download bounds')
-            digest.update(block)
-    return digest.hexdigest()
+    deadline = time.monotonic() + 45
+    try:
+        with build_opener(PublicAssetRedirects()).open(request, timeout=15) as source:
+            return asset_digest(source, deadline)
+    except HTTPException as error:
+        raise PublishedAssetError('Public release asset returned an incomplete or invalid HTTP response') from error

@@ -17,7 +17,7 @@ def sensitive(path):
     if len(p.parts) == 1:
         if name in POLICY_NAMES or name.startswith(('license', 'licence', 'copying', 'notice')):
             return True
-    if root in POLICY_ROOTS or path in SETTINGS:
+    if root in POLICY_ROOTS or path.casefold() in SETTINGS:
         return True
     if root not in GOVERNANCE:
         return False

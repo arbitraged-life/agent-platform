@@ -1,5 +1,6 @@
 """Focused, offline checks for the release and Node advisory workflows."""
 import hashlib
+from http.client import IncompleteRead
 import importlib
 import io
 import json
@@ -148,6 +149,19 @@ class ReleaseParityTests(unittest.TestCase):
                     'https://api.github.com:/asset', 'https://api.github.com.evil.invalid/asset']:
             with self.subTest(url=url), self.assertRaises(ValueError):
                 module.PublicAssetRedirects().redirect_request(None, None, 302, '', {}, url)
+
+    def test_asset_deadline_at_eof_and_truncated_http_use_fixed_errors(self):
+        source = io.BytesIO(b'data')
+        source.headers = Message()
+        source.headers['Content-Type'] = 'application/octet-stream'
+        with patch.object(parity_assets.time, 'monotonic', side_effect=[1, 46]):
+            with self.assertRaisesRegex(parity_assets.PublishedAssetError, 'download bounds'):
+                parity_assets.asset_digest(source, 45)
+        with patch.object(parity_assets, 'build_opener') as factory:
+            factory.return_value.open.side_effect = IncompleteRead(b'upstream diagnostics', 10)
+            with self.assertRaisesRegex(parity_assets.PublishedAssetError, 'invalid HTTP response') as failure:
+                parity_assets.download_public_asset('example/public-repo', '123')
+            self.assertNotIn('upstream diagnostics', str(failure.exception))
 
     def test_tar_lock_commit_and_reviewed_reference_mismatches_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

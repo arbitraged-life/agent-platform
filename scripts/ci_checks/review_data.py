@@ -39,7 +39,10 @@ def pairs(items):
 def decode(data):
     if len(data) > LIMIT:
         raise ValueError('JSON evidence exceeds bound')
-    return json.loads(data, object_pairs_hook=pairs)
+    try:
+        return json.loads(data, object_pairs_hook=pairs)
+    except RecursionError as error:
+        raise ValueError('JSON evidence exceeds nesting bound') from error
 
 
 def validate_entry(name, row):
@@ -57,6 +60,8 @@ def load_lock(data):
     if data is None:
         return {}
     document = decode(data)
+    if not isinstance(document, dict):
+        raise ValueError('Unsupported project skill lock')
     if document.get('version') != 2 or not isinstance(document.get('skills'), dict):
         raise ValueError('Unsupported project skill lock')
     entries = document['skills']

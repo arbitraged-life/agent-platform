@@ -43,9 +43,15 @@ class LockSafetyTests(unittest.TestCase):
         original = lock()
         original['skills']['other'] = {**original['skills']['research'],
                                         'ref': 'v1.2.3', 'skillPath': 'skills/other/SKILL.md'}
-        self.assertEqual(locks.validate_lock(original), original['skills'])
+        before = copy.deepcopy(original)
+        self.assertEqual(locks.validate_lock(original), before['skills'])
+        self.assertEqual(original, before)
         del original['skills']['other']['ref']  # Native default-branch tracking.
-        self.assertEqual(locks.validate_lock(original), original['skills'])
+        before = copy.deepcopy(original)
+        self.assertEqual(locks.validate_lock(original), before['skills'])
+        self.assertEqual(original, before)
+        original['skills']['research']['ref'] = 'A' * 40
+        self.assertEqual(locks.validate_lock(original)['research']['commit'], 'a' * 40)
 
     def test_rejects_sources_that_could_select_a_different_transport_or_host(self):
         for source in ('https://example.org/repo', 'git@github.com:a/b', '../repo',
@@ -60,7 +66,7 @@ class LockSafetyTests(unittest.TestCase):
         for field, value in (
             ('sourceType', 'git'), ('ref', '--upload-pack=evil'), ('ref', 'x..y'),
             ('ref', 'main\nother'), ('ref', 'x/.hidden'), ('ref', 'x.lock'),
-            ('ref', 'c' * 40),
+            ('ref', 'c' * 40), ('ref', 'C' * 40),
             ('commit', 'main'), ('commit', 'A' * 40), ('computedHash', 'b' * 40),
             ('skillPath', '../SKILL.md'),
             ('skillPath', str(Path(Path.cwd().anchor) / 'unsafe' / 'SKILL.md')),
@@ -95,6 +101,11 @@ class LockSafetyTests(unittest.TestCase):
     def test_duplicate_json_keys_cannot_hide_lock_values(self):
         with self.assertRaises(ValueError):
             locks.parse_lock(b'{"version":2,"version":2,"skills":{}}')
+
+    def test_decoder_recursion_failure_has_a_controlled_lock_diagnostic(self):
+        with patch.object(locks.json, 'loads', side_effect=RecursionError):
+            with self.assertRaisesRegex(ValueError, 'Malformed lock JSON'):
+                locks.parse_lock(b'{}')
 
 
 class InstalledEvidenceTests(unittest.TestCase):
@@ -142,16 +153,19 @@ class InstalledEvidenceTests(unittest.TestCase):
         (self.skill / 'a').mkdir()
         (self.skill / 'a' / 'a').write_bytes(b'last\r\n')
         (self.skill / 'z').write_bytes(b'\0binary\r\n')
+        (self.skill / '雪').write_bytes(b'utf8')
         (self.skill / 'metadata.json').write_text('excluded')
         (self.skill / '__pycache__').mkdir()
         (self.skill / '__pycache__' / 'ignored').write_text('excluded')
-        expected = hashlib.sha256(b'a/a\0' + b'5\0last\n' + b'z\0' + b'9\0\0binary\r\n').hexdigest()
+        expected = hashlib.sha256(b'a/a\0' + b'5\0last\n' + b'z\0' + b'9\0\0binary\r\n'
+                                  + '雪'.encode() + b'\0' + b'4\0utf8').hexdigest()
         self.assertEqual(hashes.folder_hash(self.skill), expected)
 
     def test_hash_rejects_support_file_and_directory_symlinks(self):
         outside = self.project / 'outside'
         outside.mkdir()
-        for name, target in (('support', outside), ('support.txt', self.skill / 'SKILL.md')):
+        for name, target in (('support', outside), ('support.txt', self.skill / 'SKILL.md'),
+                             *((name, outside) for name in hashes.IGNORED_DIRECTORIES)):
             link = self.skill / name
             link.symlink_to(target)
             with self.subTest(name=name), self.assertRaises(ValueError):
@@ -185,6 +199,9 @@ class InstalledEvidenceTests(unittest.TestCase):
         entries = {'alpha': nvidia, 'beta': {'source': 'example/other'},
                    'research': {'source': 'example/research'}, 'skillevaluator': nvidia}
         self.assertEqual(native.representative_skills(entries, entries), ['skillevaluator', 'beta'])
+        same_source = {'alpha': nvidia, 'skillevaluator': nvidia}
+        self.assertEqual(native.representative_skills(same_source, same_source), ['skillevaluator'])
+        self.assertEqual(native.representative_skills({'alpha': nvidia}, entries), ['alpha'])
 
     def test_duplicate_or_wrong_cwd_native_discovery_cannot_count_as_complete(self):
         found = {'research': self.skill / 'SKILL.md'}
@@ -275,6 +292,22 @@ class IsolationSafetyTests(unittest.TestCase):
         self.assertEqual(config['protocol.allow'], 'never')
         self.assertEqual(config['http.followRedirects'], 'false')
         self.assertEqual(config['url.https://github.com/.insteadOf'], 'https://github.com/')
+
+    def test_native_server_effective_settings_are_offline_even_with_a_quoted_project_path(self):
+        import tomllib
+        project = Path('/tmp/project "with spaces"')
+        argv = sandbox.app_server_arguments(['sandbox', 'native'], project)
+        self.assertEqual(argv[:3], ['sandbox', 'native', 'app-server'])
+        options = argv[3:]
+        self.assertEqual(options[::2], ['-c'] * len(options[1::2]))
+        settings = tomllib.loads('\n'.join(options[1::2]))
+        self.assertEqual(settings['projects'][str(project)]['trust_level'], 'trusted')
+        self.assertFalse(settings['analytics']['enabled'])
+        self.assertFalse(settings['feedback']['enabled'])
+        provider = settings['model_providers'][settings['model_provider']]
+        self.assertEqual(provider['base_url'], 'http://127.0.0.1:9/v1')
+        self.assertFalse(provider['requires_openai_auth'])
+        self.assertEqual((provider['request_max_retries'], provider['stream_max_retries']), (0, 0))
 
     def test_linux_network_boundary_uses_absolute_tools_and_drops_root_before_native(self):
         binary = Path(Path.cwd().anchor) / 'trusted' / 'native'

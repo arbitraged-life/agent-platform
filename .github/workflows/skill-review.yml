@@ -7,17 +7,21 @@ on:
       - skills-lock.json
       - skills/**
       - .agents/skills/**
-      - licenses/**
-      - LICENSE*
-      - NOTICE*
-      - AGENTS.md
-      - CLAUDE.md
-      - GEMINI.md
-      - .claude/**
-      - .cursor/hooks.json
-      - .codex/config.toml
-      - .github/instructions/**
-      - .github/copilot-instructions.md
+      # Conservative superset of review_policy.sensitive; GitHub globs are case-sensitive.
+      - '[lL][iI][cC][eE][nN]*'
+      - '[lL][iI][cC][eE][nN]*/**'
+      - '[cC][oO][pP][yY][iI][nN][gG]*'
+      - '[nN][oO][tT][iI][cC][eE]*'
+      - '**/[aA][gG][eE][nN][tT][sS].[mM][dD]'
+      - '**/[cC][lL][aA][uU][dD][eE].[mM][dD]'
+      - '**/[gG][eE][mM][iI][nN][iI].[mM][dD]'
+      - '**/*[iI][nN][sS][tT][rR][uU][cC][tT][iI][oO][nN][sS].[mM][dD]'
+      - '**/[iI][nN][sS][tT][rR][uU][cC][tT][iI][oO][nN][sS]/**'
+      - '**/[hH][oO][oO][kK][sS].*'
+      - '**/[hH][oO][oO][kK][sS]/**'
+      - '.[gG][iI][tT][hH][oO][oO][kK][sS]/**'
+      - '.[cC][lL][aA][uU][dD][eE]/**'
+      - '.[cC][oO][dD][eE][xX]/**'
   workflow_dispatch:
 
 permissions:
@@ -29,7 +33,9 @@ concurrency:
 
 jobs:
   review:
-    if: github.event.repository.private == false
+    if: >-
+      github.event.repository.private == false &&
+      (github.event_name == 'pull_request' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     defaults:

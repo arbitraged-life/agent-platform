@@ -12,10 +12,10 @@ IGNORED_DIRECTORIES = {'.git', '__pycache__', '__pypackages__'}
 def evidence_files(folder):
     files = []
     for parent, dirs, names in os.walk(folder, followlinks=False):
-        dirs[:] = [name for name in dirs if name not in IGNORED_DIRECTORIES]
         for name in dirs + names:
             if (Path(parent) / name).is_symlink():
                 raise ValueError('Installed evidence contains a symlink')
+        dirs[:] = [name for name in dirs if name not in IGNORED_DIRECTORIES]
         for name in names:
             if name == 'metadata.json':
                 continue

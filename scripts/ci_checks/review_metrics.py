@@ -6,8 +6,14 @@ HARNESS_ERROR = 'Harness tool failed or report evidence is incomplete'
 STATUSES = ('loads', 'degraded', 'not_loaded')
 
 
+def mapping(value, error):
+    if not isinstance(value, dict):
+        raise ValueError(error)
+    return value
+
+
 def quality_score(result):
-    score = result.get('quality', {}).get('overall_score')
+    score = mapping(result.get('quality'), QUALITY_ERROR).get('overall_score')
     if type(score) not in (float, int):
         raise ValueError(QUALITY_ERROR)
     if not math.isfinite(score) or not 0 <= score <= 100:
@@ -16,26 +22,27 @@ def quality_score(result):
 
 
 def quality_result(result, passed):
-    if result.get('validator') != 'QUALITY' or result.get('status') not in {'passed', 'failed'}:
+    result = mapping(result, QUALITY_ERROR)
+    if result.get('validator') != 'QUALITY' or result.get('passed') is not passed:
         raise ValueError(QUALITY_ERROR)
     if result.get('skipped') or result.get('incomplete_scans'):
         raise ValueError(QUALITY_ERROR)
-    if (result.get('status') == 'passed') != passed:
+    if result.get('status') != ('passed' if passed else 'failed'):
         raise ValueError(QUALITY_ERROR)
     quality_score(result)
 
 
 def quality_report(code, report):
     error = 'Quality tool failed or report evidence is incomplete'
-    if code not in {0, 1} or report.get('overall_status') not in {'passed', 'failed'}:
+    if code not in (0, 1):
         raise ValueError(error)
     if report.get('incomplete_scans'):
         raise ValueError(error)
     results = report.get('results')
     if not isinstance(results, list) or len(results) != 1:
         raise ValueError(error)
-    passed = report.get('overall_passed') is True
-    if (code == 0) != passed:
+    passed = code == 0
+    if report.get('overall_passed') is not passed or report.get('overall_status') != ('passed' if passed else 'failed'):
         raise ValueError(QUALITY_ERROR)
     quality_result(results[0], passed)
 
@@ -44,6 +51,7 @@ def harness_rows(rows):
     if not isinstance(rows, list) or not rows:
         raise ValueError(HARNESS_ERROR)
     for row in rows:
+        row = mapping(row, HARNESS_ERROR)
         if row.get('status') not in STATUSES or not row.get('harness'):
             raise ValueError(HARNESS_ERROR)
 
@@ -59,6 +67,7 @@ def harness_report(code, report):
 
 
 def validate_report(kind, code, report):
+    report = mapping(report, 'Expected an evaluator report object')
     if kind == 'quality':
         quality_report(code, report)
     else:

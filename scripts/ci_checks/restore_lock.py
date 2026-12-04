@@ -22,7 +22,7 @@ def parse_lock(raw):
         raise ValueError('Lock exceeds the bounded public gate size')
     try:
         document = json.loads(raw, object_pairs_hook=unique_object)
-    except (UnicodeError, json.JSONDecodeError) as error:
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
         raise ValueError('Malformed lock JSON') from error
     validate_lock(document)
     return document

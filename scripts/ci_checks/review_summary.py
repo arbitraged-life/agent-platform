@@ -40,11 +40,15 @@ def lock_row(change):
 
 def tracked_row(change, report):
     links = []
-    for repo, commit, label in ((report.get('repository'), report.get('base'), 'old source'),
-                                (report.get('head_repository'), report.get('head'), 'new source')):
+    entrypath = change['path'] + SKILL_SUFFIX
+    status = next((f['status'] for f in change['files'] if f['path'] == entrypath), None)
+    for repo, commit, label, absent in ((report.get('repository'), report.get('base'), 'old source', 'added'),
+                                        (report.get('head_repository'), report.get('head'), 'new source', 'deleted')):
+        if status == absent:
+            continue
         if repo and commit:
             links.append(source_link({'source': repo, 'commit': commit,
-                                      'skillPath': change['path'] + SKILL_SUFFIX}, label))
+                                      'skillPath': entrypath}, label))
     return f'<tr><td>{display(change["path"])}</td><td>tracked files</td><td>{" · ".join(links)}</td></tr>'
 
 

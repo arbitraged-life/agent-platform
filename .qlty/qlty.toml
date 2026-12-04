@@ -25,6 +25,7 @@ exclude_patterns = [
   "**/protos/**",
   "**/seed/**",
   "**/target/**",
+  # Inherited Qlty scope. scripts/audit_dependencies.py separately audits the worker template lock.
   "**/templates/**",
   "**/testdata/**",
   "**/vendor/**",

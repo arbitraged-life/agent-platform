@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import time
 
-from .process import RunOptions, run_async
+from .process import RunOptions, run_async, stop_group
 from .restore_discovery import validate_discovery
 from .restore_package import VERSION
 from .restore_rpc import MAX_LINE, NativeRPC
@@ -54,16 +54,6 @@ async def load_skill(client, project, name, path, sessions):
     await await_loaded(client, sessions, thread_id, wanted)
 
 
-async def stop_process(process):
-    if process.returncode is None:
-        process.terminate()
-    try:
-        await asyncio.wait_for(process.wait(), timeout=3)
-    except TimeoutError:
-        process.kill()
-        await process.wait()
-
-
 async def native_probe(binary, project, installed, entries, env):
     command = network_denied_command(binary, env)
     version = await run_async(command + ['--version'],
@@ -72,7 +62,7 @@ async def native_probe(binary, project, installed, entries, env):
         raise ValueError('Pinned native version or OS network boundary unavailable')
     process = await asyncio.create_subprocess_exec(*app_server_arguments(command, project),
         cwd=project, env=env, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL, limit=MAX_LINE)
+        stderr=asyncio.subprocess.DEVNULL, limit=MAX_LINE, start_new_session=True)
     client = NativeRPC(process)
     try:
         await client.rpc('initialize', {'clientInfo': {'name': 'frozen-skill-ci', 'version': '1'},
@@ -80,11 +70,11 @@ async def native_probe(binary, project, installed, entries, env):
         await client.send({'method': 'initialized', 'params': {}})
         response = await client.rpc('skills/list', {'cwds': [str(project)], 'forceReload': True})
         count = validate_discovery(response, project, installed)
-        # Load the evaluator and one distinct source, without running their workflows.
+        # Up to two distinct sources; prefer the evaluator when present.
         selected = representative_skills(installed, entries)
         sessions = Path(env['CODEX_HOME']) / 'sessions'
         for name in selected:
             await load_skill(client, project, name, installed[name], sessions)
         return count, len(selected)
     finally:
-        await stop_process(process)
+        await stop_group(process)

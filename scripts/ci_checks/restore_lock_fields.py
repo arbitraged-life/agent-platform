@@ -29,7 +29,7 @@ def validate_ref(ref, commit):
             raise ValueError('Unsafe Git ref')
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise ValueError('Expected an immutable commit consistent with the tracking ref')
-    if re.fullmatch(r'[0-9a-f]{40}', ref) and ref != commit:
+    if re.fullmatch(r'[0-9a-fA-F]{40}', ref) and ref.lower() != commit:
         raise ValueError('Expected an immutable commit consistent with the tracking ref')
 
 

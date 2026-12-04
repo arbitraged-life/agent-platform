@@ -5,6 +5,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from ci_checks import review_data as data
@@ -14,6 +15,8 @@ from ci_checks import review_matching as matching
 from ci_checks import review_github as github
 from ci_checks import review_local as local
 from ci_checks import review_log as evidence
+from ci_checks import review_evaluator as evaluator
+from ci_checks.process import Result
 from ci_checks import review_metrics as metrics
 from ci_checks import review_policy as policy
 from ci_checks import review_summary as presentation
@@ -47,6 +50,9 @@ class LockTests(unittest.TestCase):
         self.assertEqual(matching.lock_pairs(old, new), [('old', 'new')])
         self.assertEqual(matching.lock_pairs(old, {'one': entry(), 'two': entry()}),
                          [('old', None), (None, 'one'), (None, 'two')])
+        self.assertEqual(matching.lock_pairs({'alpha': entry(), 'beta': entry()},
+                                            {'alpha': entry(), 'gamma': entry()}),
+                         [('beta', None), (None, 'gamma')])
 
     def test_reject_untrusted_repository_revision_paths_and_duplicate_keys(self):
         for patch in ({'source': 'https://evil.test/repo'}, {'source': '-x/repo'},
@@ -57,6 +63,9 @@ class LockTests(unittest.TestCase):
                 data.load_lock(json.dumps({'version': 2, 'skills': {'demo': entry() | patch}}).encode())
         with self.assertRaises(ValueError):
             data.load_lock(b'{"version":2,"skills":{},"skills":{}}')
+        for raw in (b'null', b'[]'):
+            with self.subTest(raw=raw), self.assertRaisesRegex(ValueError, 'Unsupported project skill lock'):
+                data.load_lock(raw)
 
 
 class EvidenceTests(unittest.TestCase):
@@ -89,6 +98,10 @@ class EvidenceTests(unittest.TestCase):
         rows = diff.file_changes({}, selected, None, entry())
         self.assertTrue(any(row['path'] == 'LICENSE' for row in rows))
         self.assertTrue(any(row['new']['mode'] == '100755' for row in rows))
+        for name in ('.CLAUDE/settings.local.json', '.CODEX/Config.toml', 'COPYING.txt',
+                     'instructions.md', 'licences/notice', 'hooks/check', '.githooks/check'):
+            with self.subTest(name=name):
+                self.assertTrue(policy.sensitive(name))
 
     def test_missing_skill_and_truncated_tree_fail(self):
         with self.assertRaises(ValueError):
@@ -106,8 +119,8 @@ class EvidenceTests(unittest.TestCase):
                 return {'truncated': False, 'tree': [{'path': 'SKILL.md', **blob()}]}
             return {'private': False, 'visibility': 'public'}
         client = github.GitHub(get)
-        for _ in range(40):
-            client.tree(entry())
+        client.tree(entry())
+        client.tree(entry(path='skills/other/SKILL.md'))
         self.assertEqual(len(calls), 2)
 
     def test_blob_download_requires_exact_identity_and_no_truncation(self):
@@ -157,17 +170,49 @@ class ToolReportTests(unittest.TestCase):
                              'status': 'failed', 'quality': {'overall_score': 45}}]}
         self.assertEqual(metrics.validate_report('quality', 1, good), 'advisory')
         for code, report in ((1, {}), (2, good), (1, good | {'overall_status': 'incomplete'}),
-                             (1, good | {'results': []})):
+                             (1, good | {'overall_status': 'passed'}), (1, []),
+                             (1, good | {'results': []}), (1, good | {'results': [None]}),
+                             (1, good | {'results': [good['results'][0] | {'passed': True}]}),
+                             (1, good | {'results': [good['results'][0] | {'quality': None}]})):
             with self.subTest(code=code, report=report), self.assertRaises(ValueError):
                 metrics.validate_report('quality', code, report)
 
     def test_harness_findings_are_advisory_not_missing_report(self):
         report = {'harness_compatibility': {'demo': [{'harness': 'codex', 'status': 'not_loaded'}]}}
         self.assertEqual(metrics.validate_report('harness', 0, report), 'advisory')
-        for value in ({}, {'harness_compatibility': {}},
+        for value in ([], {}, {'harness_compatibility': {}}, {'harness_compatibility': {'demo': [None]}},
                       {'harness_compatibility': {'demo': [{'harness': 'codex', 'status': 'pending'}]}}):
             with self.assertRaises(ValueError):
                 metrics.validate_report('harness', 0, value)
+
+    def test_evaluator_requires_bounded_reports_and_a_consistent_exit_in_isolation(self):
+        valid = json.dumps({'overall_status': 'passed', 'overall_passed': True, 'results': [
+            {'validator': 'QUALITY', 'passed': True, 'status': 'passed', 'quality': {'overall_score': 98}}]}).encode()
+        for content, code in ((None, 0), (b'x' * 1025, 0), (valid, 2)):
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(size=len(content or b''), code=code):
+                work = Path(tmp)
+                python = work / 'venv/bin/python'
+                def invoke(argv, options):
+                    self.assertEqual(argv[:3], [str(python), '-I', '-c'])
+                    self.assertEqual(options.cwd, work)
+                    self.assertEqual(options.env['HOME'], str(work / 'home'))
+                    self.assertNotIn('GH_TOKEN', options.env)
+                    self.assertNotIn('PYTHONPATH', options.env)
+                    if content is not None:
+                        (work / 'reports/skillevaluator-quality.json').write_bytes(content)
+                    return Result(code, b'', b'')
+                with patch.object(evaluator, 'run', side_effect=invoke), patch.object(evaluator, 'REPORT_LIMIT', 1024):
+                    with self.assertRaises(ValueError):
+                        evaluator.evaluate(python, work / 'skill', work)
+
+    def test_tracked_source_links_only_point_to_an_existing_entrypoint(self):
+        report = {'repository': 'owner/repo', 'head_repository': 'fork/repo', 'base': A, 'head': B}
+        path = 'skills/demo/SKILL.md'
+        for status, old, new in [('added', False, True), ('deleted', True, False), ('changed', True, True)]:
+            with self.subTest(status=status):
+                row = presentation.tracked_row({'path': 'skills/demo', 'files': [{'path': path, 'status': status}]}, report)
+                self.assertEqual(f'owner/repo/blob/{A}/{path}' in row, old)
+                self.assertEqual(f'fork/repo/blob/{B}/{path}' in row, new)
 
     def test_summary_escapes_labels_and_rejects_arbitrary_link_targets(self):
         value = {'tracked_skills': [{'path': '<script>x</script>\n::error::bad', 'files': []}]}

@@ -1,7 +1,9 @@
 """Contract for disposable hosted CI commands; no shell or network involved."""
+import fcntl
 import os
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
@@ -35,9 +37,20 @@ class CommandBoundaryTests(unittest.TestCase):
             run(command, RunOptions(timeout=5, limit=1024))
 
     def test_timeout_reaps_a_descendant_holding_a_report_pipe_after_parent_exits(self):
-        command = python('import os, time; pid = os.fork(); os._exit(0) if pid else time.sleep(30)')
-        with self.assertRaises(TimeoutError):
-            run(command, RunOptions(timeout=0.5))
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / 'child'
+            command = python(
+                'import fcntl, os, sys, time\n'
+                'if os.fork(): os._exit(0)\n'
+                'with open(sys.argv[1], "w") as f:\n'
+                ' fcntl.flock(f, fcntl.LOCK_EX); f.write("running"); f.flush()\n'
+                ' time.sleep(4); f.write("natural exit")\n'
+            ) + (str(lock),)
+            with self.assertRaises(TimeoutError):
+                run(command, RunOptions(timeout=1))
+            with lock.open() as child:
+                fcntl.flock(child, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self.assertEqual(child.read(), 'running')
 
     def test_quiet_mode_discards_output_without_masking_the_exit_code(self):
         result = run(python('import sys; print("private report"); sys.exit(4)'), RunOptions(limit=0))

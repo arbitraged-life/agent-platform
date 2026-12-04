@@ -57,7 +57,7 @@ async def _feed(stream, data):
             stream.close()
 
 
-async def _abort(proc, tasks):
+async def stop_group(proc, tasks=()):
     # A child may outlive its direct parent while still holding an output pipe.
     with suppress(ProcessLookupError):
         os.killpg(proc.pid, signal.SIGKILL)
@@ -90,7 +90,7 @@ async def run_async(argv, options=RunOptions(), *, input_data=None):
         return Result(returncode, out, err)
     finally:
         if not complete:
-            await _abort(proc, tasks)
+            await stop_group(proc, tasks)
 
 
 def run(argv, options=RunOptions(), *, input_data=None):
