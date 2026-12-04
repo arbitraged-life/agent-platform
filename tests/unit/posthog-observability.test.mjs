@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { turnEvent } from '../../runtime/observability/records.mjs';
+import { openAgentEvent, turnEvent } from '../../runtime/observability/records.mjs';
 import { createPosthogExporter, posthogOperationalRecord, validatePosthogConfig } from '../../runtime/observability/posthog.mjs';
 import { evidenceRecord, validateObservabilityRecord } from '../../runtime/observability/evidence.mjs';
 
@@ -42,6 +42,23 @@ test('PostHog exporter sends one fail-fast HTTPS capture request without leaking
   assert.equal(sent[0].body.properties.opik_trace_id,event.event_id);
   assert.ok(!JSON.stringify(sent[0].body.properties).includes('fixture-secret'));
   assert.equal(sent[0].options.redirect,'error');
+});
+
+test('provider conversation text never crosses the telemetry boundary, even on failed turns',async()=>{
+  const privateText='fixture: confidential project context';
+  const event=openAgentEvent({runtime:'opencode',sessionID:'fixture-session',endedMs:timing.endedMs,
+    assistant:{role:'assistant',time:{created:timing.startedMs},content:privateText,error:{message:privateText},
+      tokens:{input:17,output:3,total:20}},tools:{calls:1,errors:1,arguments:{text:privateText}},error:privateText});
+  let payload;
+  const send=createPosthogExporter(config,{environment:{POSTHOG_PROJECT_TOKEN:'synthetic'},fetcher:async(_url,request)=>{
+    payload=JSON.parse(request.body);
+    return new Response(null,{status:200});
+  }});
+  assert.equal((await send(event)).delivery_status,'accepted');
+  assert.equal(payload.properties.status,'failed');
+  assert.equal(payload.properties.total_tokens,20);
+  assert.equal(payload.properties.tool_failures,1);
+  assert.equal(JSON.stringify(payload).includes(privateText),false);
 });
 
 test('PostHog configuration rejects inline secrets and unsafe endpoints',()=>{

@@ -1,0 +1,80 @@
+name: Frozen skill restore and native load
+
+on:
+  pull_request:
+    paths:
+      # npm changes rerun the trusted base CLI; candidate npm dependencies are not executed here.
+      - skills-lock.json
+      - package.json
+      - package-lock.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-restore-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  restore:
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        if: ${{ github.event.repository.private == false }}
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+      - name: Require the default branch for manual restore
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          DEFAULT_REF: refs/heads/${{ github.event.repository.default_branch }}
+        run: test "$GITHUB_REF" = "$DEFAULT_REF"
+      # A PR proposes data only. Its package scripts, lockfile dependencies,
+      # helpers, repository config, hooks and plugins are never executed here.
+      # Manual runs use the immutable dispatched SHA of the default branch only.
+      - name: Read immutable trusted base tooling
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: trusted
+          persist-credentials: false
+          submodules: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /package-lock.json
+            /scripts/skill_restore.py
+            /scripts/ci_checks/
+      - name: Read proposed lock data only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: candidate
+          persist-credentials: false
+          submodules: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /skills-lock.json
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.1'
+          # This v4 action caches only when explicitly requested.
+          cache: ''
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+          cache: ''
+      - name: Real frozen install, complete native discovery, bounded explicit native loads
+        run: |
+          python3 -I trusted/scripts/skill_restore.py \
+            --trusted trusted --lock candidate/skills-lock.json
