@@ -46,8 +46,40 @@ Choose an existing approved environment or an authorized isolated worktree.
 An existing environment determines its machine. For a new worktree, confirm
 the installed `--machine`, `--new-environment worktree` and `--base-branch`
 options. Creating another machine, changing permission modes or selecting
-another billed provider requires its own authority. Preserve suitable verified
-defaults rather than overriding them for convenience.
+another billed provider requires its own authority. Resolve the selected
+provider's supported sandboxed mode under the consuming policy; inherited or
+product defaults do not prove capability or authorization.
+
+### Select a supported sandboxed mode
+
+Through `read`, use `provider list --environment ID --json` for the selected
+environment (or `provider list --machine ID --json` for a new worktree, after
+confirming that selector in live help). Inspect the already-authorized provider's
+`available` and `capabilities.permissionModes`, not another provider or a model
+name. Require an unambiguous provider entry with `available: true` and a valid
+permission-mode list; missing or malformed capability data, an absent provider
+or unavailable provider blocks launch and continuation. Confirm live
+`thread spawn` and `thread tell` help before passing `--permission-mode`.
+
+BB describes `accept-edits` as workspace sandboxing with human-reviewed
+escalation, `auto` as the same sandbox with provider-native automatic review,
+and `full` as explicit sandbox and approval bypass. The product default does
+not imply every provider supports it. This reusable adapter changes no user's
+default: the consuming policy owns the authorized preference.
+If that policy prefers and authorizes `auto`, select it only when the selected
+provider advertises it; otherwise retain supported `accept-edits` only when
+that fallback is authorized, and report the limitation. If neither authorized
+sandboxed mode is supported, stop. Never substitute `full`, switch
+provider/model/account, broaden an allowlist or retry a rejected mode.
+Preserve a tighter host ceiling and any explicit task-specific restriction.
+
+Use the verified mode explicitly on authorized spawn/future tell operations.
+This does not authorize converting active threads, rewriting queued work,
+restarting sessions or answering pending host approvals. Action-level merge,
+deployment, spending, sensitive-operation, credential and security gates remain
+separate. `thread tell --mode auto` chooses message delivery; it is **not**
+`--permission-mode auto`. Native host approvals remain binding; do not use
+broader native overrides or another tool to bypass them.
 
 ## Launch a bounded task
 
@@ -74,15 +106,18 @@ return await bb.json(
   ["thread", "spawn",
    "--project", projectId,
    "--environment", environmentId,
+   "--provider", providerId,
+   "--permission-mode", permissionMode,
    "--title", correlationTitle,
    "--prompt-file", "-"],
   {stdin: handoff}
 );
 ```
 
-The identifiers and handoff above are values populated from inspection, not
-literal placeholder arguments. Use `--provider` or `--model` only for an
-authorized, verified selection. Record the returned thread and environment IDs
+The identifiers, supported sandboxed `permissionMode` and handoff above are
+values populated from inspection and consuming policy, not literal placeholders.
+Pin the already-authorized provider; use `--model` only for an authorized,
+verified selection. Record the returned thread and environment IDs
 and any actual URL. External ChatGPT has no BB parent thread: MCP clears
 `BB_THREAD_ID` and related context, so do not use `--parent-self` or invent
 a parent ID.

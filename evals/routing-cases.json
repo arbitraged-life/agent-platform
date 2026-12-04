@@ -162,5 +162,161 @@
     "name": "v2 typed delegate availability rejected",
     "facts": {"contract_version": 2, "authority_blocked": true, "delegate_available": "false"},
     "expected_error": "delegate_available must be boolean"
+  },
+  {
+    "name": "v2 bounded authorized source edit stays direct",
+    "facts": {
+      "contract_version": 2,
+      "local_available": true,
+      "delegate_available": true
+    },
+    "expected": "direct-local"
+  },
+  {
+    "name": "v2 research becomes authorized iterative implementation",
+    "facts": {
+      "contract_version": 2,
+      "native_available": true,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "Implementation is authorized; repeated edit/test/review loops need an independently resumable task."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 offline local host uses authorized saved hosted repository executor",
+    "facts": {
+      "contract_version": 2,
+      "local_available": false,
+      "delegate_available": true,
+      "delegate_reason": "explicit-user-choice",
+      "delegate_detail": "User selected an eligible saved hosted environment for portable repository work; no local state is needed."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 missing implementation authority blocks lifecycle handoff",
+    "facts": {
+      "contract_version": 2,
+      "authority_blocked": true,
+      "native_available": true,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "Research found sustained implementation work but write/launch authority is absent."
+    },
+    "expected": "needs-user"
+  },
+  {
+    "name": "v2 authorized plan anticipates isolated implementation",
+    "facts": {
+      "contract_version": 2,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "The approved plan needs isolated implementation and resumable verification before edits begin."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 diagnosis becomes authorized debug and CI loop",
+    "facts": {
+      "contract_version": 2,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "Diagnosis is complete and implementation authorized; repeated debug, test and CI cycles need resumable execution."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 first fix expands within authorized scope",
+    "facts": {
+      "contract_version": 2,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "The first fix exposed more authorized work; effects are reconciled and the existing task is transferred to one resumable owner."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 expanded scope lacks authority despite available executor",
+    "facts": {
+      "contract_version": 2,
+      "authority_blocked": true,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "The first fix exposed implementation outside the approved scope; delegation cannot grant that authority."
+    },
+    "expected": "needs-user"
+  },
+  {
+    "name": "v2 absent user can use online authorized local executor",
+    "facts": {
+      "contract_version": 2,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "The user cannot supervise synchronous work; the local host is verified online and its authorized executor can resume independently."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 device and private runtime dependencies use local harness",
+    "facts": {
+      "contract_version": 2,
+      "native_available": true,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "local-harness",
+      "delegate_detail": "An authorized local executor has the required device and private runtime; portable hosted execution cannot complete this task."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 explicit handoff need not wait for elapsed time",
+    "facts": {
+      "contract_version": 2,
+      "native_available": true,
+      "local_available": true,
+      "delegate_available": true,
+      "delegate_reason": "explicit-user-choice",
+      "delegate_detail": "The user authorized handoff now to the selected eligible executor; no duration threshold is required."
+    },
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 no safe execution surface reports blocker",
+    "facts": {
+      "contract_version": 2,
+      "native_available": false,
+      "local_available": false,
+      "delegate_available": false,
+      "delegate_reason": "execution-lifecycle",
+      "delegate_detail": "Sustained implementation needs resumable execution but no eligible execution surface is available."
+    },
+    "expected": "needs-user"
+  },
+  {
+    "name": "v2 bounded app action stays with owning tool",
+    "facts": {
+      "contract_version": 2,
+      "native_available": true,
+      "local_available": true,
+      "delegate_available": true
+    },
+    "expected": "owner-tool"
+  },
+  {
+    "name": "v2 read-only research check stays direct",
+    "facts": {
+      "contract_version": 2,
+      "local_available": true,
+      "delegate_available": false
+    },
+    "expected": "direct-local"
   }
 ]
