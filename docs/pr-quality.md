@@ -15,6 +15,7 @@ knowledge layer.
 | Code-generation budgets | `scripts/quality/codegen_budget.py` + example config | Hard size budgets fail; comment/test ratios are advisory by default |
 | Team style | `repo-style-miner` skill | Mine accepted target-repo PRs/review feedback; never invent or publish proprietary examples here |
 | Tool-free review verdict | `scripts/review/stream_verdict.py` + `scripts/review/adversarial-review-gate.sh` | PASS requires empty findings; FAIL requires nonblank findings; a valid shape does not establish factual review quality |
+| Autonomous PR lifecycle | `scripts/pr/lifecycle.py`, `scripts/pr/lifecycle.workflow`, `scripts/pr/lifecycle_trigger.py` | Exact-head independent reviews and protected merge; deployment identities, native provider selection and private state stay consumer-owned |
 
 Required PR headings and minimum content must be visible outside HTML comments.
 An unterminated comment hides the remaining body. Matched inline-code spans and
@@ -41,6 +42,13 @@ duplicate JSON fields and trailing non-JSON content, and fails closed on an
 invalid completed response even if a later message contains a valid PASS.
 Error-bearing completions are rejected even when their error field is null.
 JSON decoder failures follow the same rejection and child-cleanup path.
+
+The lifecycle's controller receipt is evidence structure, not authentication or
+an assurance that model findings are correct. Its native workflow supplies
+separate repair, correctness-review, and security-review contexts; GitHub
+supplies authoritative checks, discussions, reviews, and branch enforcement.
+See [merge automation](merge-automation.md) for bounded dispatch, hold labels,
+deployment ownership, and exceptional blockers.
 
 ## Intended work-repository rollout
 

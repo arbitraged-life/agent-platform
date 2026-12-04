@@ -192,8 +192,11 @@ next startup. Abandoned claims require review; the queue never guesses whether a
 remote mutation succeeded.
 
 Admission is serialized across Node instances and processes by an owner-only
-`admission.sqlite` transaction. JSON records remain the authoritative queue; the
-SQLite file stores no second copy of events. Lock contention waits asynchronously
+`admission.sqlite` transaction acquired with `BEGIN EXCLUSIVE` before queue files
+are changed. This also excludes cold-start schema readers: SQLite's first commit
+initializes its database header and must not fail a lock upgrade after publishing
+JSON evidence. JSON records remain the authoritative queue; the SQLite file stores
+no second copy of events. Lock contention waits asynchronously
 for at most five seconds, then rejects the new admission. Network delivery never
 holds this transaction, and a terminated lock owner does not strand the lock.
 Do not delete the admission file while writers are active. Stop old-version

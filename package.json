@@ -14,7 +14,7 @@
     "quality:cached": "node scripts/quality-cache.mjs",
     "skills:install": "node ./node_modules/skills/bin/cli.mjs install --frozen-lockfile --agent codex"
   },
-  "devDependencies": { "knip": "6.44.1", "skills": "1.9.0", "turbo": "2.11.11" },
+  "devDependencies": { "knip": "6.44.2", "skills": "1.9.0", "turbo": "2.11.11" },
   "overrides": { "skills@1.9.0": { "tar": "8.0.5" } },
   "packageManager": "npm@11.21.2"
 }

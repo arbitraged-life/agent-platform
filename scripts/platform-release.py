@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build reproducible release bundles and install digest-pinned local bundles."""
 import argparse
+from contextlib import contextmanager
 import ctypes
 import errno
 import hashlib
@@ -60,44 +61,115 @@ def register_path(value, spellings):
     return name
 
 
+def _repository_path(root, *query):
+    """Resolve a Git path without stripping whitespace from its components."""
+    # qlty-ignore(bandit:B603): Resolved executable and literal argv.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+    data = subprocess.check_output([GIT_EXECUTABLE, 'rev-parse', *query], cwd=root)
+    value = os.fsdecode(data)
+    ending = '\r\n' if os.name == 'nt' and value.endswith('\r\n') else '\n'
+    return Path(root).absolute() / value.removesuffix(ending)
+
+
+def _validate_committed_attributes(root, work_tree, archive_env):
+    """Require readable committed rules, including ancestors of a subtree."""
+    scope = Path(root).resolve().relative_to(work_tree.resolve())
+    paths = [str(scope), *(str(parent / '.gitattributes') for parent in scope.parents)]
+    try:
+        # Listing recursively also rejects unavailable trees in the selected scope.
+        # qlty-ignore(bandit:B603): Resolved Git, fixed operation, literal paths after --, isolated environment.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        entries = subprocess.check_output(
+            [GIT_EXECUTABLE, 'ls-tree', '-r', '-z', '--full-tree', 'HEAD', '--', *paths],
+            cwd=work_tree, env=archive_env, stderr=subprocess.DEVNULL)
+        for entry in entries.split(b'\0'):
+            metadata, _, name = entry.partition(b'\t')
+            if name.rsplit(b'/', 1)[-1] != b'.gitattributes':
+                continue
+            _, kind, oid = metadata.split()
+            if kind == b'blob':
+                # Read the complete blob, not just its header: archive's attribute
+                # reader can silently ignore missing/unreadable export-ignored rules.
+                # qlty-ignore(bandit:B603): Object ID from Git's tree listing; fixed blob read, no shell or fetching.
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+                subprocess.run([GIT_EXECUTABLE, 'cat-file', 'blob', oid.decode('ascii')],
+                               cwd=work_tree, env=archive_env, check=True,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('Committed archive attributes or trees are unavailable') from error
+
+
+@contextmanager
+def _committed_archive(root, commit):
+    """Apply committed export attributes in a private Git configuration."""
+    object_dir = _repository_path(root, '--git-path', 'objects')
+    work_tree = _repository_path(root, '--show-toplevel')
+    archive_env = {key: value for key, value in os.environ.items()
+                   if not key.startswith('GIT_') or key == 'GIT_ALTERNATE_OBJECT_DIRECTORIES'}
+    archive_env.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                       GIT_ATTR_NOSYSTEM='1', GIT_NO_LAZY_FETCH='1')
+    with tempfile.TemporaryDirectory(prefix='platform-release-git-') as git_dir:
+        # qlty-ignore(bandit:B603): Initialize only the private, template-free repository.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        subprocess.run([GIT_EXECUTABLE, 'init', '--bare', '--quiet', '--template='],
+                       cwd=git_dir, check=True, env=archive_env)
+        (Path(git_dir) / 'HEAD').write_text(commit + '\n', encoding='ascii')
+        archive_env['GIT_DIR'] = git_dir
+        archive_env['GIT_OBJECT_DIRECTORY'] = str(object_dir)
+        # Preserve git archive's subtree scope when --root names a subdirectory.
+        # Git reads archive attributes from HEAD unless --worktree-attributes is set.
+        archive_env['GIT_WORK_TREE'] = str(work_tree)
+        _validate_committed_attributes(root, work_tree, archive_env)
+        # Source objects are read in place. Repository refs, configuration and
+        # info/attributes belong to the disposable view, not the source checkout.
+        command = [GIT_EXECUTABLE, '-c', 'core.attributesFile=' + os.devnull, '-c', 'tar.umask=0000',
+                   'archive', '--format=tar', 'HEAD']
+        # qlty-ignore(bandit:B603): Resolved Git executable with explicit archive arguments.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        process = subprocess.Popen(command, cwd=root, env=archive_env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        try:
+            with process.stdout, tarfile.open(fileobj=process.stdout, mode='r|') as source:
+                yield source
+            if process.wait(timeout=30) != 0:
+                raise RuntimeError('Git archive failed')
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=30)
+
+
 def build(root, output):
     if GIT_EXECUTABLE is None:
         raise RuntimeError('git executable is required to build a release')
     # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
     if subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'status', '--porcelain'], text=True).strip():
         raise ValueError('Release build requires a clean working tree')
     # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
+    # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
     commit = subprocess.check_output([GIT_EXECUTABLE, '-C', str(root), 'rev-parse', 'HEAD'], text=True).strip()
+    if not re.fullmatch('[0-9a-f]{40}', commit):
+        raise ValueError('Release lock v1 requires a SHA-1 source commit')
     files, modes = {}, {}
     spellings = {}
     register_path(MANIFEST_NAME, spellings)
-    # qlty-ignore(bandit:B603): Resolved executable and literal argv; shell interpretation is disabled.
-    process = subprocess.Popen([GIT_EXECUTABLE, '-c', 'tar.umask=0000', '-C', str(root), 'archive', '--format=tar', commit], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     total = 0
     entries = 0
-    try:
-        with tarfile.open(fileobj=process.stdout, mode='r|') as source:
-            for member in source:
-                entries += 1
-                total += member.size
-                if entries > 10000 or total > MAX_RELEASE_BYTES:
-                    raise ValueError('Expanded release exceeds size limit')
-                if member.isdir():
-                    continue
-                if not member.isfile():
-                    raise ValueError(f'Unsupported release entry: {member.name}')
-                register_path(member.name, spellings)
-                if member.name == MANIFEST_NAME:
-                    raise ValueError('Reserved release manifest in source')
-                files[member.name] = source.extractfile(member).read()
-                modes[member.name] = 0o755 if member.mode & 0o111 else 0o644
-        if process.wait(timeout=30) != 0:
-            raise RuntimeError('Git archive failed')
-    finally:
-        process.stdout.close()
-        if process.poll() is None:
-            process.kill()
-        process.wait()
+    with _committed_archive(root, commit) as source:
+        for member in source:
+            entries += 1
+            total += member.size
+            if entries > 10000 or total > MAX_RELEASE_BYTES:
+                raise ValueError('Expanded release exceeds size limit')
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise ValueError(f'Unsupported release entry: {member.name}')
+            register_path(member.name, spellings)
+            if member.name == MANIFEST_NAME:
+                raise ValueError('Reserved release manifest in source')
+            files[member.name] = source.extractfile(member).read()
+            modes[member.name] = 0o755 if member.mode & 0o111 else 0o644
     manifest = {'schema_version': 1, 'commit': commit, 'files': {name: sha(data) for name, data in files.items()}}
     files[MANIFEST_NAME] = (json.dumps(manifest, sort_keys=True, indent=2) + '\n').encode()
     if len(files)>10000 or sum(map(len,files.values()))>MAX_RELEASE_BYTES:
@@ -277,6 +349,19 @@ def validate_lock(lock):
         raise ValueError('Invalid release artifact name')
 
 
+def _read_release_input(path, read_size, kind, *, follow_symlinks):
+    def open_input(path, flags):
+        flags |= os.O_NONBLOCK | os.O_NOCTTY
+        if not follow_symlinks:
+            flags |= os.O_NOFOLLOW
+        return os.open(path, flags)
+
+    with open(path, 'rb', opener=open_input) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError(f'Release {kind} must be a regular file')
+        return stream.read(read_size)
+
+
 def cli_bundle_and_lock(bundle_arg, lock_arg, expected_lock_sha256):
     """Verify a separately pinned lock digest before accepting CLI artifact bytes.
 
@@ -292,10 +377,11 @@ def cli_bundle_and_lock(bundle_arg, lock_arg, expected_lock_sha256):
         raise ValueError('Unsafe release argument path')
     if bundle_arg.parent.absolute() != lock_arg.parent.absolute():
         raise ValueError('Release bundle and lock must use the same explicit directory')
-    trusted_lock = lock_arg.resolve(strict=True)
-    trusted_dir = trusted_lock.parent
-    with trusted_lock.open('rb') as stream:
-        lock_bytes = stream.read(65537)
+    require_posix_installation()
+    trusted_dir = lock_arg.parent.resolve(strict=True)
+    trusted_lock = trusted_dir / lock_arg.name
+
+    lock_bytes = _read_release_input(trusted_lock, 65537, 'lock', follow_symlinks=False)
     if len(lock_bytes) > 65536 or sha(lock_bytes) != expected_lock_sha256:
         raise ValueError('Untrusted release lock: digest or size mismatch')
     lock = json.loads(lock_bytes)
@@ -343,14 +429,14 @@ def require_posix_installation():
         raise RuntimeError('Release installation and permission verification require POSIX filesystems')
 
 
-def _read_pinned_bundle(bundle, lock):
+def _read_pinned_bundle(bundle, lock, *, follow_symlinks):
     validate_lock(lock)
     if bundle.name != lock['artifact']:
         raise ValueError('Release artifact filename mismatch')
     # A separate stat followed by read_bytes is vulnerable to concurrent
     # growth; a bounded read cannot allocate beyond the release size cap.
-    with bundle.open('rb') as stream:
-        data = stream.read(MAX_RELEASE_BYTES + 1)
+    data = _read_release_input(bundle, MAX_RELEASE_BYTES + 1, 'bundle',
+                               follow_symlinks=follow_symlinks)
     if len(data) > MAX_RELEASE_BYTES:
         raise ValueError('Release bundle exceeds size limit')
     if sha(data) != lock['sha256']:
@@ -411,7 +497,8 @@ def _cleanup_owned_stage(temporary_fd, temporary_name, directory_fd, staged_iden
     return None
 
 
-def install(bundle, lock, destination, *, destination_is_canonical=False, destination_fd=None, directory_mode=0o700):
+def install(bundle, lock, destination, *, destination_is_canonical=False, destination_fd=None,
+            directory_mode=0o700, follow_bundle_symlinks=True):
     """Install through trusted directory fds with atomic no-replace publication.
 
     CLI callers supply a prevalidated and pinned destination descriptor.
@@ -419,7 +506,7 @@ def install(bundle, lock, destination, *, destination_is_canonical=False, destin
     """
     require_posix_installation()
     _require_directory_mode(directory_mode)
-    data = _read_pinned_bundle(bundle, lock)
+    data = _read_pinned_bundle(bundle, lock, follow_symlinks=follow_bundle_symlinks)
     # Python callers may use macOS system aliases, e.g. /tmp -> /private/tmp.
     destination = Path(destination) if destination_is_canonical else Path(os.path.realpath(destination))
     directory_fd = (os.dup(destination_fd) if destination_fd is not None
@@ -557,6 +644,8 @@ def _finish_installed_directory(frame):
     _, directory_fd, parent_fd, name, initial, entries = frame
     if not _unchanged_inode(initial, os.fstat(directory_fd)):
         raise ValueError(READBACK_DIRECTORY_CHANGED)
+    if initial.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        raise ValueError('Unsafe writable installed release directory')
     if parent_fd is not None:
         current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
         if not _unchanged_inode(initial, current):
@@ -656,7 +745,7 @@ def _expected_release_inventory(data, lock):
     return names, modes, file_sizes, manifest_bytes, declared
 
 
-def verify_installation(bundle, lock, destination, *, destination_fd=None):
+def verify_installation(bundle, lock, destination, *, destination_fd=None, follow_bundle_symlinks=True):
     """Check installed bytes against the caller-supplied lock and artifact.
 
     This cannot authenticate a Python caller's choice of lock: the caller must
@@ -664,7 +753,7 @@ def verify_installation(bundle, lock, destination, *, destination_fd=None):
     or runtime acceptance or that contents remain immutable after readback.
     """
     require_posix_installation()
-    data = _read_pinned_bundle(bundle, lock)
+    data = _read_pinned_bundle(bundle, lock, follow_symlinks=follow_bundle_symlinks)
     destination = (Path(destination) if destination_fd is not None
                    else Path(os.path.realpath(destination)))
     names, expected_modes, expected_sizes, manifest_bytes, declared = _expected_release_inventory(data, lock)
@@ -723,10 +812,11 @@ def main():
             if args.command == 'install':
                 print(install(pinned_bundle, pinned_lock, destination,
                               destination_is_canonical=True, destination_fd=fd,
-                              directory_mode=directory_mode))
+                              directory_mode=directory_mode, follow_bundle_symlinks=False))
             else:
                 print(json.dumps(verify_installation(
-                    pinned_bundle, pinned_lock, destination, destination_fd=fd), indent=2))
+                    pinned_bundle, pinned_lock, destination, destination_fd=fd,
+                    follow_bundle_symlinks=False), indent=2))
         finally:
             os.close(fd)
 
