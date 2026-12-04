@@ -102,9 +102,9 @@ class EvidenceTests(unittest.TestCase):
 
     def test_blob_download_requires_exact_identity_and_no_truncation(self):
         import base64
-        import hashlib
+        import subprocess
         content = b'plain skill data'
-        oid = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
+        oid = subprocess.check_output(['git', 'hash-object', '--stdin'], input=content).decode().strip()
         payload = {'encoding': 'base64', 'size': len(content),
                    'content': base64.b64encode(content).decode()}
         client = review.GitHub(lambda _: payload)
@@ -113,6 +113,9 @@ class EvidenceTests(unittest.TestCase):
             client.blob('owner/repo', blob(B))
         payload['size'] += 1
         with self.assertRaises(ValueError):
+            review.GitHub(lambda _: payload).blob('owner/repo', blob(oid))
+        payload.update(size=len(content), content=base64.b64encode(b'x' * len(content)).decode())
+        with self.assertRaisesRegex(ValueError, 'identity mismatch'):
             review.GitHub(lambda _: payload).blob('owner/repo', blob(oid))
 
     def test_private_repository_is_not_fetched(self):

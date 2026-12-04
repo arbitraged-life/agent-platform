@@ -19,7 +19,7 @@ import subprocess
 import tarfile
 import tempfile
 import time
-from urllib.request import urlopen
+from urllib.request import HTTPRedirectHandler, build_opener
 
 
 VERSION = '0.173.0'
@@ -82,7 +82,7 @@ def validate_lock(document):
                 or '..' in ref or any(not p or p.startswith('.') or p.endswith(('.', '.lock')) for p in ref.split('/'))):
             raise ValueError('Unsafe Git ref')
         if (not re.fullmatch(r'[0-9a-f]{40}', entry['commit'])
-                or re.fullmatch(r'[0-9a-f]{40}', ref) and ref != entry['commit']):
+                or (re.fullmatch(r'[0-9a-f]{40}', ref) and ref != entry['commit'])):
             raise ValueError('Expected an immutable commit consistent with the tracking ref')
         path = entry['skillPath']
         if (len(path) > 512 or not path.endswith('/SKILL.md') and path != 'SKILL.md'
@@ -267,6 +267,11 @@ def extract_native(archive, integrity, member_name, target):
     target.chmod(0o700)
 
 
+class NoNativeRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError('Unexpected native package redirect')
+
+
 def download_native(root):
     specification = NATIVE.get((platform.system(), platform.machine()))
     if specification is None:
@@ -274,9 +279,7 @@ def download_native(root):
     suffix, target, integrity = specification
     archive = root / 'native.tgz'
     url = f'https://registry.npmjs.org/@openai/codex/-/codex-{VERSION}-{suffix}.tgz'
-    with urlopen(url, timeout=60) as response, archive.open('xb') as output:
-        if response.url != url:
-            raise ValueError('Unexpected native package redirect')
+    with build_opener(NoNativeRedirect()).open(url, timeout=60) as response, archive.open('xb') as output:
         size = 0
         while chunk := response.read(1024 * 1024):
             size += len(chunk)
@@ -304,8 +307,8 @@ def network_denied_command(binary, env):
 
 async def native_probe(binary, project, installed, entries, env):
     command = network_denied_command(binary, env)
-    version = subprocess.run(command + ['--version'], cwd=project, env=env,
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
+    version = await asyncio.to_thread(subprocess.run, command + ['--version'], cwd=project, env=env,
+                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=15)
     if version.returncode or version.stdout.strip() != b'codex-cli 0.173.0':
         raise ValueError('Pinned native version or OS network boundary unavailable')
     # A no-key, loopback-only provider is never served. Even a native regression

@@ -3,7 +3,6 @@
 import argparse
 import base64
 from functools import cache
-import hashlib
 import html
 import json
 import math
@@ -152,8 +151,12 @@ class GitHub:
             if payload.get('encoding') != 'base64' or payload.get('size', FILE_LIMIT + 1) > FILE_LIMIT:
                 raise ValueError('Missing, oversized or unsupported upstream blob')
             content = base64.b64decode(''.join(payload['content'].split()), validate=True)
-            oid = hashlib.sha1(b'blob ' + str(len(content)).encode() + b'\0' + content).hexdigest()
-            if oid != row['sha'] or len(content) != payload['size']:
+            if len(content) != payload['size']:
+                raise ValueError('Upstream blob size mismatch')
+            # Compare the Git object ID with Git itself, without filters or object writes.
+            oid = subprocess.check_output(['git', 'hash-object', '--no-filters', '--stdin'],
+                                          input=content, stderr=subprocess.PIPE, timeout=10)
+            if oid.strip() != row['sha'].encode('ascii'):
                 raise ValueError('Upstream blob identity mismatch')
             self.total += len(content)
             if self.total > LIMIT:
@@ -435,7 +438,8 @@ def summary(report):
 
 
 def review(args):
-    base, head = Local(args.base_repo, args.base), Local(args.head_repo, args.head)
+    trusted = Path(__file__).resolve().parents[1]
+    base, head = Local(trusted, args.base), Local(trusted.parent / 'candidate', args.head)
     old, new = base.lock(), head.lock()
     names = sorted(old.keys() | new.keys()) if args.all else lock_changes(old, new)
     client = GitHub()
@@ -506,20 +510,17 @@ def review(args):
         for index, (name, target) in enumerate(targets):
             work = scratch / 'runs' / str(index)
             work.mkdir(parents=True)
-            report['evaluations'].append({'skill': name, **evaluate(args.evaluator_python, target, work)})
+            report['evaluations'].append({'skill': name, **evaluate(Path(sys.executable), target, work)})
     report['status'] = 'complete' if targets or names or report['tracked_skills'] or report['external_files'] else 'no changed skills'
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--base-repo', type=Path, required=True)
-    parser.add_argument('--head-repo', type=Path, required=True)
     parser.add_argument('--base', required=True)
     parser.add_argument('--head', required=True)
     parser.add_argument('--repository', required=True)
     parser.add_argument('--head-repository', help='Public fork coordinates for candidate source links')
-    parser.add_argument('--evaluator-python', type=lambda p: Path(p).absolute(), required=True)
     parser.add_argument('--all', action='store_true')
     args = parser.parse_args()
     try:

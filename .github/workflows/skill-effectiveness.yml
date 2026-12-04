@@ -50,9 +50,9 @@ jobs:
       - name: Preview the reviewed case (no CLI install, sandbox or model)
         shell: bash
         run: |
-          python3 -I scripts/skill_smoke.py plan skills-lock.json "$(git -C upstream rev-parse HEAD)" upstream/skills/skillevaluator/evals/evals.json | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -I scripts/skill_smoke.py plan "$(git -C upstream rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Refuse an absent or unprotected environment before requesting secrets
-        if: inputs.run_live
+        if: ${{ inputs.run_live }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,7 +61,7 @@ jobs:
 
   paired-trial:
     needs: plan
-    if: inputs.run_live && github.run_attempt == 1
+    if: ${{ inputs.run_live && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -103,7 +103,7 @@ jobs:
       - name: Install only the reviewed Tier 3 runtime on this disposable runner
         shell: bash
         run: |
-          python -I scripts/skill_smoke.py plan skills-lock.json "$(git -C upstream rev-parse HEAD)" upstream/skills/skillevaluator/evals/evals.json
+          python -I scripts/skill_smoke.py plan "$(git -C upstream rev-parse HEAD)"
           printf '%s\n' 'uv==0.13.8 --hash=sha256:e18a57b8b352eb7c8feb317b9f6f533c8f0ad9673fd6cf34bbe3cf1a9f6a8984' > "$RUNNER_TEMP/bootstrap.txt"
           python -I -m pip --isolated install --index-url https://pypi.org/simple --no-cache-dir --require-hashes --only-binary=:all: -r "$RUNNER_TEMP/bootstrap.txt"
           uv --no-config --no-cache sync --locked --no-dev --extra tier3 --project upstream --python "$(command -v python)"
@@ -128,4 +128,4 @@ jobs:
         if: ${{ !cancelled() && (steps.trial.outcome == 'success' || steps.trial.outcome == 'failure') }}
         shell: bash
         run: |
-          upstream/.venv/bin/python -I scripts/skill_smoke.py report upstream/skills/skillevaluator "$RUNNER_TEMP/paired-results" | tee -a "$GITHUB_STEP_SUMMARY"
+          upstream/.venv/bin/python -I scripts/skill_smoke.py report | tee -a "$GITHUB_STEP_SUMMARY"

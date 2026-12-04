@@ -89,9 +89,6 @@ jobs:
         run: |
           args=()
           if [[ "$REVIEW_EVENT" == workflow_dispatch ]]; then args+=(--all); fi
-          python3 -I "$GITHUB_WORKSPACE/trusted/scripts/skill_review.py" \
-            --base-repo "$GITHUB_WORKSPACE/trusted" \
-            --head-repo "$GITHUB_WORKSPACE/candidate" \
+          "$RUNNER_TEMP/skill-evaluator/bin/python" -I "$GITHUB_WORKSPACE/trusted/scripts/skill_review.py" \
             --base "$BASE_SHA" --head "$HEAD_SHA" --repository "$REVIEW_REPOSITORY" \
-            --head-repository "$REVIEW_HEAD_REPOSITORY" \
-            --evaluator-python "$RUNNER_TEMP/skill-evaluator/bin/python" "${args[@]}"
+            --head-repository "$REVIEW_HEAD_REPOSITORY" "${args[@]}"

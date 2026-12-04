@@ -2,11 +2,14 @@
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import re
 import sys
 
 
+ROOT = Path(__file__).resolve().parents[1]
+UPSTREAM_SKILL = ROOT / 'upstream/skills/skillevaluator'
 SKILL = 'skillevaluator'
 CASE = 'skillevaluator-001-explicit-keyless'
 
@@ -51,17 +54,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     plan = commands.add_parser('plan')
-    plan.add_argument('lock', type=Path)
     plan.add_argument('revision')
-    plan.add_argument('dataset', type=Path)
     commands.add_parser('reviewers')
     commands.add_parser('approved').add_argument('actor')
-    report = commands.add_parser('report')
-    report.add_argument('skill', type=Path)
-    report.add_argument('results', type=Path)
+    commands.add_parser('report')
     args = parser.parse_args()
     if args.command == 'plan':
-        check_case(json.loads(args.lock.read_text()), args.revision, json.loads(args.dataset.read_text()))
+        check_case(json.loads((ROOT / 'skills-lock.json').read_bytes()), args.revision,
+                   json.loads((UPSTREAM_SKILL / 'evals/evals.json').read_bytes()))
         print(f'Reviewed smoke: `{CASE}` at `{args.revision}`. One case, one agent, one attempt with and without the skill (two trials), plus judging. Not publication evidence.')
         return 0
     if args.command == 'reviewers':
@@ -73,11 +73,12 @@ def main():
             raise SystemExit('No independent approval on this run for skill-eval-smoke; refusing provider access')
         return 0
     # Never glob into trial directories or the upstream latest-run alias.
-    runs = [p.parent for p in args.results.glob('*/result.json') if p.is_file() and not p.parent.is_symlink()]
+    results = Path(os.environ['RUNNER_TEMP']) / 'paired-results'
+    runs = [p.parent for p in results.glob('*/result.json') if p.is_file() and not p.parent.is_symlink()]
     if len(runs) != 1:
         raise SystemExit('NO SCORE: expected one native run receipt')
     from skillevaluator.evaluation.tier3_report import agent_eval_result_from_directory
-    result = agent_eval_result_from_directory(args.skill, runs[0], env_mode='docker', use_llm_judge=False)
+    result = agent_eval_result_from_directory(UPSTREAM_SKILL, runs[0], env_mode='docker', use_llm_judge=False)
     text, passed = receipt(result.metadata['agent_eval']['summary'] if result else {})
     print(f'SkillEvaluator smoke: {text}. One case, not publication evidence.')
     return 0 if passed else 1

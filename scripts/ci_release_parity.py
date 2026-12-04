@@ -50,8 +50,12 @@ def inspect(directory, commit, tag=''):
     require_hex(commit, 40)
     bundle = directory / artifact_name(tag)
     lock_path = directory / 'agent-platform.lock.json'
-    lock_digest = digest_file(lock_path, 4096)
-    lock = json.loads(lock_path.read_text())
+    with lock_path.open('rb') as source:
+        lock_bytes = source.read(4097)
+    if len(lock_bytes) > 4096:
+        raise ValueError('Release lock exceeds size limit')
+    lock_digest = hashlib.sha256(lock_bytes).hexdigest()
+    lock = json.loads(lock_bytes)
     archive_digest = digest_file(bundle, MAX_BYTES)
     if (lock.get('schema_version') != 1 or lock.get('commit') != commit
             or lock.get('artifact') != bundle.name or lock.get('sha256') != archive_digest):
@@ -147,10 +151,8 @@ def emit(result, comparison=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['resolve', 'build', 'inspect', 'compare'])
+    parser.add_argument('command', choices=['resolve', 'build', 'compare'])
     parser.add_argument('--commit', required=True)
-    parser.add_argument('--root', type=Path, default=ROOT)
-    parser.add_argument('--directory', type=Path)
     parser.add_argument('--tag', default='', help='Optional safe version tag, e.g. v0.4.0, for the official archive basename')
     args = parser.parse_args()
     require_hex(args.commit, 40)
@@ -163,10 +165,6 @@ def main():
         return
     if args.command == 'compare':
         result = compare(args.commit)
-    elif args.command == 'inspect':
-        if args.directory is None:
-            parser.error('inspect requires --directory')
-        result = inspect(args.directory, args.commit, args.tag)
     else:
         # Execute only tooling from this trusted workflow checkout. Candidate
         # scripts are archived as data; the existing builder reads --root without
@@ -175,7 +173,7 @@ def main():
             directory = Path(tmp)
             completed = subprocess.run(
                 [sys.executable, '-I', str(ROOT / 'scripts/platform-release.py'),
-                 'build', '--root', str(args.root), '--output', str(directory / archive_name)],
+                 'build', '--root', '.', '--output', str(directory / archive_name)],
                 capture_output=True, timeout=90, check=False)
             if completed.returncode:
                 raise ValueError('Existing release dry-build failed; run platform-release.py build locally for diagnostics')

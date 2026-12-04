@@ -121,18 +121,12 @@ def emit(result, comparison=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['run', 'normalize', 'compare'])
+    parser.add_argument('command', choices=['run', 'compare'])
     parser.add_argument('--commit', required=True)
-    parser.add_argument('--routing', type=Path)
-    parser.add_argument('--benchmark', type=Path)
     args = parser.parse_args()
     require_hex(args.commit, 40)
     if args.command == 'compare':
         result = compare(args.commit)
-    elif args.command == 'normalize':
-        if args.routing is None or args.benchmark is None:
-            parser.error('normalize requires --routing and --benchmark')
-        result = normalize(args.routing, args.benchmark, args.commit)
     else:
         result = run_fixtures(args.commit)
     emit(result, args.command == 'compare')

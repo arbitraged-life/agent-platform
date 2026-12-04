@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import tarfile
@@ -20,12 +21,12 @@ FIXTURES = ROOT / 'scripts/ci_fixture_compatibility.py'
 COMMIT = 'a' * 40
 
 
-def run_cli(script, *args, **values):
+def run_cli(script, *args, cwd=None, **values):
     environment = {key: value for key, value in os.environ.items()
                    if key not in {'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY'}}
     environment.update(values)
     return subprocess.run([sys.executable, '-I', str(script), *map(str, args)],
-                          env=environment, capture_output=True, text=True, timeout=15)
+                          cwd=cwd, env=environment, capture_output=True, text=True, timeout=15)
 
 
 def release_module():
@@ -46,9 +47,7 @@ class ReleaseParityTests(unittest.TestCase):
         lock.write_text(json.dumps({'schema_version': 1, 'commit': COMMIT,
                                     'sha256': hashlib.sha256(bundle.read_bytes()).hexdigest(),
                                     'artifact': bundle.name}, indent=2) + '\n')
-        result = run_cli(RELEASE, 'inspect', '--directory', directory, '--commit', COMMIT)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout)
+        return release_module().inspect(directory, COMMIT)
 
     def test_identical_archives_and_locks_compare_and_reviewed_lock_is_honored(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -69,10 +68,7 @@ class ReleaseParityTests(unittest.TestCase):
             lock = json.loads(lock_path.read_text())
             lock['artifact'] = official
             lock_path.write_text(json.dumps(lock, indent=2) + '\n')
-            response = run_cli(RELEASE, 'inspect', '--directory', directory,
-                               '--commit', COMMIT, '--tag', 'v0.4.0')
-            self.assertEqual(response.returncode, 0, response.stderr)
-            result = json.loads(response.stdout)
+            result = release_module().inspect(directory, COMMIT, 'v0.4.0')
             self.assertEqual(result['source_lock_sha256'], hashlib.sha256(lock_path.read_bytes()).hexdigest())
 
     def test_candidate_script_is_never_executed_by_trusted_builder(self):
@@ -82,7 +78,7 @@ class ReleaseParityTests(unittest.TestCase):
             candidate.parent.mkdir()
             marker = root / 'untrusted-script-executed'
             candidate.write_text(f'from pathlib import Path\nPath({str(marker)!r}).write_text(\"executed\")\n')
-            response = run_cli(RELEASE, 'build', '--root', root, '--commit', COMMIT)
+            response = run_cli(RELEASE, 'build', '--commit', COMMIT, cwd=root)
             self.assertNotEqual(response.returncode, 0)
             self.assertFalse(marker.exists(), 'The source candidate must be treated as data, not executable tooling')
 
@@ -167,8 +163,8 @@ class ReleaseParityTests(unittest.TestCase):
             self.archive_result(directory)
             with (directory / 'agent-platform.tar').open('ab') as output:
                 output.write(b'changed')
-            result = run_cli(RELEASE, 'inspect', '--directory', directory, '--commit', COMMIT)
-            self.assertNotEqual(result.returncode, 0)
+            with self.assertRaisesRegex(ValueError, 'identity mismatch'):
+                release_module().inspect(directory, COMMIT)
 
 
 class FixtureParityTests(unittest.TestCase):
@@ -179,22 +175,21 @@ class FixtureParityTests(unittest.TestCase):
             benchmark = directory / 'benchmark.xml'
             routing.write_text(json.dumps({'passed': 1, 'total': 1, 'results': [
                 {'name': 'safe route', 'actual': 'local', 'pass': True}]}))
+            normalize_receipts = runpy.run_path(str(FIXTURES))['normalize']
             def normalize(xml):
                 benchmark.write_text(xml)
-                return run_cli(FIXTURES, 'normalize', '--commit', COMMIT,
-                               '--routing', routing, '--benchmark', benchmark)
+                return normalize_receipts(routing, benchmark, COMMIT)
             first = normalize('<testsuites><testsuite><testcase name="safe case" time="0.1"/></testsuite></testsuites>')
             second = normalize('<testsuites><testsuite><testcase name="safe case" time="99.2"/></testsuite></testsuites>')
-            self.assertEqual(first.returncode, 0, first.stderr)
-            self.assertEqual(first.stdout, second.stdout)
+            self.assertEqual(first, second)
             for status in ['failure', 'error', 'skipped']:
-                failed = normalize(f'<testsuites><testsuite><testcase name="safe case"><{status}/></testcase></testsuite></testsuites>')
-                self.assertNotEqual(failed.returncode, 0)
+                with self.assertRaisesRegex(ValueError, 'failed or skipped'):
+                    normalize(f'<testsuites><testcase name="safe case"><{status}/></testcase></testsuites>')
             routing.write_text(json.dumps({'passed': 0, 'total': 1, 'results': [
                 {'name': '::error::unsafe text', 'actual': 'wrong', 'pass': False}]}))
-            failed = normalize('<testsuites><testcase name="safe case"/></testsuites>')
-            self.assertNotEqual(failed.returncode, 0)
-            self.assertNotIn('::error::', failed.stdout + failed.stderr)
+            with self.assertRaisesRegex(ValueError, 'Routing fixtures failed') as failure:
+                normalize('<testsuites><testcase name="safe case"/></testsuites>')
+            self.assertNotIn('::error::', str(failure.exception))
 
     def semantic_result(self):
         return {'commit': COMMIT, 'routing_sha256': 'a' * 64,
