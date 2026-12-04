@@ -188,12 +188,6 @@
       "license": "LICENSE"
     },
     {
-      "name": "skill-audit",
-      "description": "Evaluate agentic skills for overlap, quality, coverage, and compliance with architectural and purity standards.",
-      "path": "skills/skill-audit/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "skillspector",
       "description": "Perform a bounded pre-install security review of an agent skill, plugin, or MCP package by inspecting its instructions, scripts, dependencies, permissions, and data flows before execution.",
       "path": "skills/skillspector/SKILL.md",

@@ -30,7 +30,7 @@ The wrapper selects `--cache=local:rw`; no Vercel account, hosting migration, re
 
 ## Turborepo agent skill
 
-Run `npm ci --ignore-scripts --include=dev` to install the pinned Skills CLI, including when npm normally omits dev dependencies. Then run `npm run skills:install` to restore the repository's Codex skill from `skills-lock.json`. The npm lock pins the installer and its dependencies; the Skills lock pins the upstream Git commit and installed-tree hash. A clean checkout must restore with `--frozen-lockfile`, without changing either lock. To change the skill, review the upstream revision and diff the regenerated lock; do not replace a failed frozen restore with a floating install.
+Run `npm ci --ignore-scripts --include=dev` to install the pinned Skills CLI, including when npm normally omits dev dependencies. Then run `npm run skills:install` to restore all locked Codex skills, including Turborepo. The npm lock pins the installer and its dependencies; `skills-lock.json` pins each skill's upstream Git commit and installed-tree hash. A clean checkout must restore with `--frozen-lockfile`, without changing either lock. To update a skill, review the upstream revision and diff the regenerated lock; do not replace a failed frozen restore with a floating install.
 
 Skills 1.9.0 requests `tar` 7.x. Its scoped npm override pins a patched 8.x release; `npm audit` includes this development graph. Do not use a floating `npx` installer that bypasses the override.
 

@@ -27,7 +27,8 @@ class SkillTests(unittest.TestCase):
 
     def test_discovery_and_installed_hashes(self):
         rows = MODULE['catalog'](self.root)
-        self.assertEqual(len(rows), 42)
+        self.assertEqual({row['path'] for row in rows},
+                         {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
         self.assertEqual(len(lock['files']), 358)
         self.assertEqual(len(lock['overlays']), 10)
@@ -99,7 +100,7 @@ class SkillTests(unittest.TestCase):
 
     def test_research_workflow_migrations_are_public_and_portable(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        expected = {"workflow-designer", "skill-audit", "repo-framework-analyst", "evaluator-comparer", "tool-hunter"}
+        expected = {"workflow-designer", "repo-framework-analyst", "evaluator-comparer", "tool-hunter"}
         self.assertTrue(expected.issubset(rows))
         for name in expected:
             self.assertEqual(rows[name]["license"], "LICENSE")
@@ -107,11 +108,6 @@ class SkillTests(unittest.TestCase):
             self.assertNotIn("agent-framework", content)
             self.assertNotIn("$HOMELAB_ROOT", content)
             self.assertNotIn("/" + "Users/", content)
-
-        audit = (self.root / "skills/skill-audit/SKILL.md").read_text()
-        self.assertIn("declared skill catalog/index", audit)
-        self.assertNotIn("NERV purity", audit)
-
 
     def test_generic_wrapper_replacements_are_bounded(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
