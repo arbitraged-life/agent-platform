@@ -114,11 +114,15 @@ pages, unavailable APIs, forks, hold labels, or stale evidence fail closed.
 
 `scripts/pr/lifecycle.workflow` runs native BB workers: static repair plus hosted
 CI verification, independent correctness and security reviewers, then an
-integration publisher. Each review must cover the entire exact-head diff;
-reviewers must differ from the repair worker and each other. Only thread
-resolutions independently accepted by both reviewers may be published.
-Remaining findings return to repair, with at most two rounds. The publisher
-cannot substitute a direct/admin merge for a rejected controller transition.
+integration publisher. Each review must cover the entire exact-head diff and
+every unresolved discussion; reviewers must differ from the repair worker and
+each other. Both must independently accept every proposed resolution before
+publication. Automated metric/style advisories need an explicit adjudication:
+an accepted tradeoff is not a claimed fix or permission to suppress a rule.
+Required quality policy, real defects and human approval requests remain blocking.
+No-findings reviews cannot silently omit advisory discussions. Remaining findings
+return to repair, with at most two rounds. The publisher cannot substitute a
+direct/admin merge for a rejected controller transition.
 
 Candidate source is data on the native host: workers do not check it out, import
 it, run setup/tests, or invoke its Git hooks. They read exact-SHA files through

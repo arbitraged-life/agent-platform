@@ -12,14 +12,18 @@ function scenario() {
   const head = 'a'.repeat(40);
   const base = 'b'.repeat(40);
   const files = ['src/a.py', 'tests/test_a.py'];
+  const threadIds = ['thread-first', 'thread-second'];
   return {
     repair: {
       state: 'ready', head, base, thread_id: 'repair', files,
+      unresolved_thread_ids: threadIds,
       verification: { run_id: 42, run_attempt: 1 }, provider_retry: null, summary: 'Verified fixture CI.',
     },
     reviews: ['correctness', 'security'].map(kind => ({
       kind, reviewer_thread_id: kind, head, base, complete: true,
-      reviewed_files: files, findings: [], resolutions: [], summary: 'Reviewed fixture diff.',
+      reviewed_files: files, findings: [],
+      resolutions: threadIds.map(thread_id => ({ thread_id, reason: `${kind} verified the fixture discussion.` })),
+      summary: 'Reviewed fixture diff.',
     })),
     integration: { state: 'merged', number: 7, head, summary: 'Fixture integration result.' },
   };
@@ -65,6 +69,12 @@ for (const [name, mutate] of [
   ['missing file coverage', input => { input.reviews[0].reviewed_files = ['src/a.py']; }],
   ['extraneous file coverage', input => { input.reviews[0].reviewed_files = [...input.repair.files, 'unexpected.py']; }],
   ['duplicate file coverage', input => { input.reviews[0].reviewed_files = [...input.repair.files, 'src/a.py']; }],
+  ['missing discussion disposition', input => { input.reviews[0].resolutions.pop(); }],
+  ['jointly partial discussion dispositions', input => { for (const review of input.reviews) review.resolutions.pop(); }],
+  ['omitted discussion dispositions', input => { for (const review of input.reviews) review.resolutions = []; }],
+  ['duplicate discussion disposition', input => { input.reviews[0].resolutions[1] = input.reviews[0].resolutions[0]; }],
+  ['unexpected discussion disposition', input => { input.reviews[0].resolutions[1].thread_id = 'unexpected-thread'; }],
+  ['duplicate discussion snapshot', input => { input.repair.unresolved_thread_ids.push('thread-first'); }],
 ]) {
   test(`blocks ${name} before publication`, async () => {
     const input = scenario();
@@ -181,23 +191,24 @@ test('a retry in the second repair round stops before further review or publicat
   assert.equal(publisherCalled, false);
 });
 
-for (const shared of [true, false]) {
-  test(`passes ${shared ? 'only jointly accepted' : 'no unagreed'} discussion resolutions to the publisher`, async () => {
-    const input = scenario();
-    input.reviews[0].resolutions = [
-      { thread_id: 'thread-shared', reason: 'Correctness verified the fixed behavior.' },
-      { thread_id: 'thread-correctness-only', reason: 'Not accepted by security.' },
-    ];
-    input.reviews[1].resolutions = [
-      { thread_id: shared ? 'thread-shared' : 'thread-security-other', reason: 'Security verified the boundary.' },
-      { thread_id: 'thread-security-only', reason: 'Not accepted by correctness.' },
-    ];
-    const { result, publisherPrompt } = await run(input);
-    const resolutions = JSON.parse(publisherPrompt.split('\n').find(line => line.startsWith('[')));
-    assert.equal(result.state, 'merged');
-    assert.deepEqual(resolutions, shared ? [input.reviews[0].resolutions[0]] : []);
-  });
-}
+test('publishes only after both reviewers account for every unresolved discussion', async () => {
+  const input = scenario();
+  input.reviews[1].resolutions.reverse();
+  const { result, publisherCalled, publisherPrompt } = await run(input);
+  const resolutions = JSON.parse(publisherPrompt.split('\n').find(line => line.startsWith('[')));
+  assert.equal(result.state, 'merged');
+  assert.equal(publisherCalled, true);
+  assert.deepEqual(resolutions, input.reviews[0].resolutions);
+});
+
+test('allows integration when there are no unresolved discussions', async () => {
+  const input = scenario();
+  input.repair.unresolved_thread_ids = [];
+  for (const review of input.reviews) review.resolutions = [];
+  const { result, publisherCalled } = await run(input);
+  assert.equal(result.state, 'merged');
+  assert.equal(publisherCalled, true);
+});
 
 test('repairs an independent finding and integrates only the newly reviewed revision', async () => {
   const first = scenario();
@@ -208,6 +219,7 @@ test('repairs an independent finding and integrates only the newly reviewed revi
     fix: 'Reject a missing signature before updating the branch.',
   };
   first.reviews[0].findings = [finding];
+  for (const review of first.reviews) review.resolutions = [];
   second.repair.head = 'c'.repeat(40);
   second.repair.thread_id = 'repair-next';
   second.repair.verification.run_id = 43;

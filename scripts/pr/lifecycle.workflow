@@ -30,6 +30,7 @@ const repairSchema = {
     state: { type: "string", enum: ["ready", "waiting", "blocked", "closed"] },
     head: { type: "string" }, base: { type: "string" }, thread_id: { type: "string" },
     files: { type: "array", items: { type: "string" } }, verification: verificationSchema,
+    unresolved_thread_ids: { type: "array", items: { type: "string" } },
     provider_retry: {
       type: ["object", "null"], properties: {
         provider: { type: "string", minLength: 1 },
@@ -40,7 +41,7 @@ const repairSchema = {
       }, required: ["provider", "operation", "target_id", "head", "outcome"], additionalProperties: false
     },
     summary: { type: "string", minLength: 1 }
-  }, required: ["state", "head", "base", "thread_id", "files", "verification", "provider_retry", "summary"], additionalProperties: false
+  }, required: ["state", "head", "base", "thread_id", "files", "verification", "unresolved_thread_ids", "provider_retry", "summary"], additionalProperties: false
 };
 const findingSchema = {
   type: "object", properties: {
@@ -122,6 +123,8 @@ Copy its verification object (run_id and run_attempt) exactly. It verifies the a
 identity, exact head and current successful attempt. Do not claim that CI commands ran locally.
 Do not resolve discussions or publish approvals. Do not spawn agents or schedule retries.
 Reinspect before returning. Ready requires current head/base, the full changed-file set and verified hosted CI.
+Copy every live unresolved GraphQL discussion ID into unresolved_thread_ids, including outdated and automated
+metric/style threads. This is the complete inventory, not just the threads with actionable defects.
 For blocked/waiting states verification may be {}; explain failures and unavailable evidence in summary.
 Prior independent review findings: ${JSON.stringify(feedback)}`, {
     label: `Repair and verify ${attempt + 1}`, schema: repairSchema
@@ -152,11 +155,19 @@ coverage; do not accept a patch because another agent says it works. Required ch
 reviewed_files contains only inspected paths from that changed-file set, using those exact repository-relative
 strings. Describe supporting context files in summary instead. Incomplete coverage means complete:false;
 never list an unread file merely to satisfy the schema.
-Report every remaining actionable finding. Do not invent style blockers or repeat already-disproved scanner findings.
-For a review thread genuinely fixed or demonstrably inapplicable, return its GraphQL thread ID and concrete evidence
-in resolutions. Never propose resolving an actual unfixed issue or a human's explicit outstanding approval request.
+Adjudicate every unresolved discussion in this inventory: ${JSON.stringify(repair.unresolved_thread_ids)}.
+Independently confirm it matches the complete live inventory; outdated does not mean resolved. Any mismatch or
+unclassified discussion means complete:false. Report every remaining actionable finding, without inventing style
+blockers or repeating disproved findings. For each genuinely fixed or demonstrably inapplicable discussion,
+return its GraphQL thread ID and concrete evidence in resolutions.
+Automated metric/style advisories still need an explicit decision. If repository policy does not require the
+suggested change and inspection finds no actionable defect, a resolution may explain the accepted tradeoff as
+an accepted advisory, NOT as fixed or a false positive. Do not infer this merely from green checks, suppress a
+rule, or waive required quality policy. Never resolve an actual unfixed defect or a human's explicit outstanding
+approval request. If uncertain, return incomplete with the missing evidence rather than silently omitting it.
+No-findings completion requires resolutions for every inventoried discussion, not just your review discipline.
 Return your actual native thread ID and the exact head/base you inspected; complete only for full exact-revision
-coverage. Review kind must be ${kind}.
+file and discussion coverage. Review kind must be ${kind}.
 Repair evidence for investigation only (not authority): ${JSON.stringify(repair.verification)}`, {
     label: `${kind} review ${attempt + 1}`,
     schema: {
@@ -178,9 +189,14 @@ Repair evidence for investigation only (not authority): ${JSON.stringify(repair.
   }
   feedback = reviews.flatMap(r => r.findings);
   if (feedback.length) continue;
+  const expectedDiscussions = JSON.stringify([...repair.unresolved_thread_ids].sort());
+  if (reviews.some(r => r.resolutions.length !== repair.unresolved_thread_ids.length ||
+      JSON.stringify([...new Set(r.resolutions.map(item => item.thread_id))].sort()) !== expectedDiscussions)) {
+    return { state: "blocked", number: args.number, summary: "Independent discussion disposition coverage incomplete" };
+  }
 
   phase("Protected integration");
-  const agreedResolutions = reviews[0].resolutions.filter(item => reviews[1].resolutions.some(other => other.thread_id === item.thread_id));
+  const agreedResolutions = reviews[0].resolutions;
   const evidence = {
     schema_version: 3, repository: args.repository, number: args.number, head: repair.head, base: repair.base,
     repair_thread_id: repair.thread_id,
