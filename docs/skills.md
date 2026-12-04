@@ -80,7 +80,7 @@ Check from the agent's own shell and project directory. `command -v NAME` report
 
 In BB, `bb skill list --environment "$BB_ENVIRONMENT_ID" --json` reports discovered paths, descriptions, scope and providers. The release catalog above reports what ships, not what a client loaded. For this checkout, after installing locked dev dependencies, `node node_modules/skills/bin/cli.mjs ls --json` checks project skills against their lock. Add `-g` for the global inventory, not to change its owner. A global `tracked` status is not a content-integrity check. Compare full skill trees, not just `SKILL.md`; preserve project overrides and do not count multiple links to one directory as copies.
 
-Where installed, `mise ls --current --json`, `mise ls --installed --json` and `mise skills ls --json` distinguish requested tools, installed tools and skills shipped by active tools. Use the tool owner's existing installation rather than giving the same skill to two managers. Cross-manager inventory is optional; neither mpm nor a particular workstation configuration is required by the release. Keep machine inventories, MCP endpoints and secret references in the consuming environment, not in this repository.
+Where installed, `mise ls --current --json`, `mise ls --installed --json` and `mise skills ls --json` distinguish requested tools, installed tools and skills shipped by active tools. Use the tool owner's existing installation rather than giving the same skill to two managers. Cross-manager inventory is optional; the release does not require a particular workstation setup. Keep machine inventories, MCP endpoints and secret references in the consuming environment, not in this repository.
 
 ## Bundled references
 
