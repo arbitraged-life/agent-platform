@@ -81,8 +81,9 @@ Bandit and the scanner launcher from the upstream base dependencies:
 
 ```sh
 python3 -m venv .agents/skillevaluator-cli
-printf 'bandit\nuv\n' | uv --no-config pip install --no-python-downloads \
-  --python .agents/skillevaluator-cli/bin/python --only-binary=:all: --excludes - \
+printf 'bandit\nuv\n' > .agents/skillevaluator-cli/excludes.txt
+uv --no-config pip install --no-python-downloads --only-binary=:all: \
+  --python .agents/skillevaluator-cli/bin/python --excludes .agents/skillevaluator-cli/excludes.txt \
   'https://github.com/NVIDIA/SkillEvaluator/releases/download/v1.4.0/skillevaluator-1.4.0-py3-none-any.whl#sha256=52b62acc511bd982659f84677392338ef0b05f7092f5dfc3310e90ac07e9f23d'
 . .agents/skillevaluator-cli/bin/activate
 ```
