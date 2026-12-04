@@ -177,6 +177,9 @@ finite page and API-call bounds; `scan --limit` controls page size, not total PR
 Fresh or undated pending checks suppress model dispatch. Once every remaining
 pending check is at least one hour old, one diagnostic run may inspect the
 provider and request at most one evidence-backed native retry or event redelivery.
+The provider, target, revision and outcome are recorded, and any retry attempt ends
+that workflow, even if it finishes immediately. A later repair round cannot repeat
+it; subsequent work needs a fresh observation and remaining PR budget.
 Time never turns a pending check into success: merge remains blocked, including
 after read-only reviews of a CI-verified revision. No scanner rules or statuses
 are weakened. Unchanged observations do not start another run; actual new check

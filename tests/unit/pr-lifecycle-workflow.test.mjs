@@ -15,7 +15,7 @@ function scenario() {
   return {
     repair: {
       state: 'ready', head, base, thread_id: 'repair', files,
-      verification: { run_id: 42, run_attempt: 1 }, summary: 'Verified fixture CI.',
+      verification: { run_id: 42, run_attempt: 1 }, provider_retry: null, summary: 'Verified fixture CI.',
     },
     reviews: ['correctness', 'security'].map(kind => ({
       kind, reviewer_thread_id: kind, head, base, complete: true,
@@ -112,6 +112,61 @@ for (const state of ['closed', 'waiting', 'blocked']) {
     assert.equal(publisherCalled, false);
   });
 }
+
+for (const [state, outcome, expected] of [
+  ['ready', 'accepted', 'waiting'],
+  ['ready', 'completed', 'waiting'],
+  ['waiting', 'accepted', 'waiting'],
+  ['ready', 'refused', 'blocked'],
+  ['ready', 'uncertain', 'blocked'],
+  ['closed', 'completed', 'closed'],
+]) {
+  test(`ends the workflow after a ${outcome} provider retry reported as ${state}`, async () => {
+    const input = scenario();
+    input.repair.state = state;
+    input.repair.provider_retry = {
+      provider: 'external', operation: 'webhook_redelivery', target_id: '9007199254740993',
+      head: input.repair.head, outcome,
+    };
+    const { result, publisherCalled } = await run(input, [
+      input.repair, () => assert.fail('No review or later repair may follow a provider retry'),
+    ]);
+    assert.equal(result.state, expected);
+    assert.equal(result.head, input.repair.head);
+    assert.deepEqual(result.provider_retry, input.repair.provider_retry);
+    assert.equal(publisherCalled, false);
+  });
+}
+
+test('blocks a provider retry record for a different revision', async () => {
+  const input = scenario();
+  input.repair.provider_retry = {
+    provider: 'external', operation: 'job_rerun', target_id: '42',
+    head: 'c'.repeat(40), outcome: 'accepted',
+  };
+  const { result } = await run(input, [
+    input.repair, () => assert.fail('A mismatched retry record must not advance'),
+  ]);
+  assert.equal(result.state, 'blocked');
+});
+
+test('a retry in the second repair round stops before further review or publication', async () => {
+  const first = scenario();
+  first.reviews[0].findings = [
+    { severity: 'medium', file: 'src/a.py', detail: 'Provider evidence is stale.', fix: 'Diagnose the stale provider result.' },
+  ];
+  const second = scenario();
+  second.repair.provider_retry = {
+    provider: 'external', operation: 'workflow_rerun', target_id: '43',
+    head: second.repair.head, outcome: 'completed',
+  };
+  const { result, publisherCalled } = await run(second, [
+    first.repair, ...first.reviews, second.repair,
+    () => assert.fail('The second-round retry must also end the workflow'),
+  ]);
+  assert.equal(result.state, 'waiting');
+  assert.equal(publisherCalled, false);
+});
 
 for (const shared of [true, false]) {
   test(`passes ${shared ? 'only jointly accepted' : 'no unagreed'} discussion resolutions to the publisher`, async () => {

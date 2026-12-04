@@ -30,8 +30,17 @@ const repairSchema = {
     state: { type: "string", enum: ["ready", "waiting", "blocked", "closed"] },
     head: { type: "string" }, base: { type: "string" }, thread_id: { type: "string" },
     files: { type: "array", items: { type: "string" } }, verification: verificationSchema,
+    provider_retry: {
+      type: ["object", "null"], properties: {
+        provider: { type: "string", minLength: 1 },
+        operation: { type: "string", enum: ["workflow_rerun", "job_rerun", "webhook_redelivery"] },
+        target_id: { type: "string", minLength: 1 },
+        head: { type: "string", pattern: "^[0-9a-f]{40}$" },
+        outcome: { type: "string", enum: ["accepted", "completed", "refused", "uncertain"] }
+      }, required: ["provider", "operation", "target_id", "head", "outcome"], additionalProperties: false
+    },
     summary: { type: "string", minLength: 1 }
-  }, required: ["state", "head", "base", "thread_id", "files", "verification", "summary"], additionalProperties: false
+  }, required: ["state", "head", "base", "thread_id", "files", "verification", "provider_retry", "summary"], additionalProperties: false
 };
 const findingSchema = {
   type: "object", properties: {
@@ -90,9 +99,13 @@ Pending checks never become successful merely because time passed. If every pend
 the controller (at least one hour old), diagnose the provider's actual job/delivery state using existing authority.
 Do not blindly cancel active work. At most one evidence-backed provider-native retry or exact-event redelivery
 is allowed per workflow; bind it to this PR and current head, preserve exact IDs, and record the outcome.
+Return provider_retry=null when none was attempted. Otherwise record the provider, operation, non-secret
+target_id as a lossless string, head and actual outcome. After any retry attempt, stop: return waiting even
+if it already completed, or blocked if refused or uncertain. Do not publish a repair or perform another retry.
+The orchestrator ends this workflow on that record, so another repair round cannot spend the budget again.
 Never change scanner rules, fabricate a status, switch credentials, or push a no-op commit to wake a check.
-If a retry is still in flight, return waiting. If no repair remains and hosted CI is verified, unchanged stale
-external checks may proceed to independent read-only reviews; integration must still enforce every merge gate.
+Without a retry, if no repair remains and hosted CI is verified, unchanged stale external checks may proceed
+to independent read-only reviews; integration must still enforce every merge gate.
 Fresh or undated pending checks mean waiting. Reassess old comments against current source: do not rewrite
 already-correct code or documentation merely because a discussion still awaits independent resolution.
 Fix root causes and relevant review findings, not scanner suppression unless independently established as a false
@@ -114,6 +127,13 @@ Prior independent review findings: ${JSON.stringify(feedback)}`, {
     label: `Repair and verify ${attempt + 1}`, schema: repairSchema
   });
   if (!repair) return { state: "blocked", number: args.number, summary: "Repair worker failed; no merge attempted" };
+  if (repair.provider_retry) {
+    const retry = repair.provider_retry;
+    const state = retry.head !== repair.head || ["refused", "uncertain"].includes(retry.outcome)
+      ? "blocked" : repair.state === "ready" ? "waiting" : repair.state;
+    return { ...repair, state, number: args.number,
+      summary: `Provider retry ends this workflow (${retry.outcome}); ${repair.summary}` };
+  }
   if (repair.state !== "ready") return { ...repair, number: args.number };
   if (!repair.files.length || !Number.isSafeInteger(repair.verification.run_id) ||
       !Number.isSafeInteger(repair.verification.run_attempt)) {
