@@ -795,7 +795,8 @@ class LifecycleTests(unittest.TestCase):
         self.assertFalse(state["dispatchable"])
         self.assertEqual(state["dispatch_blockers"], ["pending_checks"])
         self.assertEqual(state["pending_checks"], [
-            {"context": "validate", "app_id": 15368, "status": "in_progress"}])
+            {"context": "validate", "app_id": 15368, "status": "in_progress",
+             "since": None, "stale": False}])
         github.runs[0].update(status="completed", conclusion="failure")
         github.pr["labels"] = [{"name": "do-not-merge"}]
         self.assertEqual(self.inspect(github)["dispatch_blockers"], ["held"])
@@ -814,6 +815,53 @@ class LifecycleTests(unittest.TestCase):
         self.assertTrue(self.inspect(github)["dispatchable"])
         github.statuses.append({"id": 3, "context": "legacy", "state": "pending"})
         self.assertFalse(self.inspect(github)["dispatchable"])
+
+    def test_stale_pending_checks_allow_diagnosis_but_never_merge(self):
+        for kind in ("check", "legacy"):
+            github = GitHub()
+            if kind == "check":
+                github.runs.append({"id": 4, "name": "optional", "head_sha": HEAD,
+                                    "app": {"id": 999}, "status": "in_progress", "conclusion": None,
+                                    "started_at": "1970-01-01T00:00:00Z"})
+            else:
+                github.statuses = [{"id": 1, "context": "legacy", "state": "pending",
+                                    "created_at": "1970-01-01T00:00:00Z"}]
+            with self.subTest(kind=kind):
+                with patch.object(lifecycle.time, "time", return_value=3599):
+                    self.assertFalse(self.inspect(github)["dispatchable"])
+                with patch.object(lifecycle.time, "time", return_value=3600):
+                    observed = self.inspect(github)
+                    self.assertTrue(observed["dispatchable"])
+                    self.assertFalse(observed["eligible"])
+                    self.assertTrue(observed["pending_checks"][0]["stale"])
+                    with self.assertRaisesRegex(lifecycle.Refusal, "checks pending"):
+                        self.transition(github)
+                    self.assertFalse(github.pr["merged"])
+                    github.pr["labels"] = [{"name": "sdlc:hold"}]
+                    self.assertFalse(self.inspect(github)["dispatchable"])
+                    github.pr["labels"] = []
+                    github.reviews = [{"id": 1, "user": {"login": "reviewer"},
+                                       "state": "CHANGES_REQUESTED"}]
+                    self.assertFalse(self.inspect(github)["dispatchable"])
+                    github.reviews = []
+                with patch.object(lifecycle.time, "time", return_value=7200):
+                    self.assertEqual(self.inspect(github)["pending_checks"], observed["pending_checks"])
+
+    def test_fresh_or_undated_pending_checks_prevent_stale_dispatch(self):
+        for timestamp in (None, 42, "not-a-date", "1970-01-01T00:00:00",
+                          "1970-01-01T01:59:59Z", "1970-01-01T02:00:01Z"):
+            github = GitHub()
+            github.runs.append({"id": 4, "name": "optional", "head_sha": HEAD,
+                                "app": {"id": 999}, "status": "queued", "conclusion": None,
+                                "started_at": "1970-01-01T00:00:00Z"})
+            github.statuses = [{"id": 1, "context": "legacy", "state": "pending",
+                                "created_at": timestamp}]
+            with self.subTest(timestamp=timestamp), patch.object(lifecycle.time, "time", return_value=7200):
+                self.assertFalse(self.inspect(github)["dispatchable"])
+        github.statuses = []
+        github.runs.append(dict(github.runs[-1], id=5, started_at="1970-01-01T02:00:00Z"))
+        with patch.object(lifecycle.time, "time", return_value=7200):
+            self.assertFalse(self.inspect(github)["dispatchable"])
 
     def test_scan_is_bounded_and_author_filtered(self):
         github = GitHub()

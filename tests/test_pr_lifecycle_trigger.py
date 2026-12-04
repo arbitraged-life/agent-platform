@@ -372,6 +372,18 @@ class DispatchTests(unittest.TestCase):
                            ("unresolved_threads", ["thread-new"]), ("blocking_reviews", ["reviewer"])]:
             self.assertNotEqual(original, TRIGGER.fingerprint(self.config, dict(self.pr, **{key: value})))
 
+    def test_stale_check_retries_are_deduplicated_and_keep_the_pr_budget(self):
+        for hour in range(3):
+            self.pr["pending_checks"] = [{"context": "external", "app_id": None, "status": "pending",
+                                         "since": f"2026-01-01T0{hour}:00:00Z", "stale": True}]
+            ticket = self.start()
+            self.assertIsNotNone(ticket)
+            TRIGGER.finish(self.db, ticket, "thr_owner", "waiting", self.native())
+            self.assertIsNone(TRIGGER.reserve(self.db, self.config, self.pr))
+        self.pr["pending_checks"][0]["since"] = "2026-01-01T04:00:00Z"
+        self.assertIsNone(TRIGGER.reserve(self.db, self.config, self.pr))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM attempts").fetchone()[0], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

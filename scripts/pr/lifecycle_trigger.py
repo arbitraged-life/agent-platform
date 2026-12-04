@@ -154,7 +154,7 @@ def database(state_dir):
 def fingerprint(config, pr):
     relevant = {key: pr.get(key) for key in
                 ("number", "head", "base", "draft", "state", "mergeable", "behind",
-                 "checks", "unresolved_threads", "blocking_reviews", "blockers")}
+                 "checks", "pending_checks", "unresolved_threads", "blocking_reviews", "blockers")}
     relevant["deployment"] = {key: config[key] for key in
                               ("source_sha", "controller_sha256", "workflow_sha256")}
     return hashlib.sha256(json.dumps(relevant, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

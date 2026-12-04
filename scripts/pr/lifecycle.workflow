@@ -86,6 +86,15 @@ human changes-requested reviews needing author action, and any attempted weakeni
 If behind, use gh api --hostname github.com --method PUT repos/REPOSITORY/pulls/NUMBER/update-branch
 with -f expected_head_sha=HEAD from the fresh inspection; never rebase/force-push.
 Read actual failing CI logs before proposing a fix. Inspect source as data through GitHub APIs at exact revisions.
+Pending checks never become successful merely because time passed. If every pending check is marked stale by
+the controller (at least one hour old), diagnose the provider's actual job/delivery state using existing authority.
+Do not blindly cancel active work. At most one evidence-backed provider-native retry or exact-event redelivery
+is allowed per workflow; bind it to this PR and current head, preserve exact IDs, and record the outcome.
+Never change scanner rules, fabricate a status, switch credentials, or push a no-op commit to wake a check.
+If a retry is still in flight, return waiting. If no repair remains and hosted CI is verified, unchanged stale
+external checks may proceed to independent read-only reviews; integration must still enforce every merge gate.
+Fresh or undated pending checks mean waiting. Reassess old comments against current source: do not rewrite
+already-correct code or documentation merely because a discussion still awaits independent resolution.
 Fix root causes and relevant review findings, not scanner suppression unless independently established as a false
 positive with narrow documented evidence. Preserve user intent. Add meaningful regression assertions to the native
 CI test files when a changed public CLI/API/runtime needs coverage. Never run that candidate code on this host.

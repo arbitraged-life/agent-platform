@@ -8,6 +8,7 @@ refuse automation rather than guessing how to satisfy them.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import json
 import os
 import re
@@ -26,6 +27,7 @@ MAX_API_BYTES = 4 * 1024 * 1024
 MAX_API_CALLS = 250
 MAX_PAGES = 20
 PAGE_SIZE = 100
+STALE_CHECK_SECONDS = 60 * 60
 HOLD_LABELS = {"sdlc:hold", "review-remediation:hold", "do-not-merge"}
 SHA = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -324,7 +326,7 @@ def check_gates(required, runs, statuses, head, blockers):
 
 
 def pending_checks(runs, statuses, head):
-    """Ignore superseded attempts/statuses, but wait for all current-head CI."""
+    """Keep current pending gates; age them only to permit bounded diagnosis."""
     latest = {}
     for run in runs:
         require(type(run["id"]) is int and type(run["app"]["id"]) is int and
@@ -333,7 +335,8 @@ def pending_checks(runs, statuses, head):
         key = (run["name"], run["app"]["id"])
         if run["head_sha"] == head and (key not in latest or run["id"] > latest[key]["id"]):
             latest[key] = run
-    pending = [{"context": context, "app_id": app_id, "status": run["status"]}
+    pending = [{"context": context, "app_id": app_id, "status": run["status"],
+                "since": run.get("started_at")}
                for (context, app_id), run in latest.items() if run["status"] != "completed"]
     legacy = {}
     for status in statuses:
@@ -342,8 +345,20 @@ def pending_checks(runs, statuses, head):
         context = status["context"]
         if context not in legacy or status["id"] > legacy[context]["id"]:
             legacy[context] = status
-    pending.extend({"context": context, "app_id": None, "status": "pending"}
+    pending.extend({"context": context, "app_id": None, "status": "pending",
+                    "since": status.get("created_at")}
                    for context, status in legacy.items() if status["state"] == "pending")
+    now = time.time() if pending else 0
+    for item in pending:
+        item["stale"] = False
+        if not isinstance(item["since"], str):
+            item["since"] = None
+            continue
+        try:
+            since = datetime.fromisoformat(item["since"].replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        item["stale"] = since.tzinfo is not None and now - since.timestamp() >= STALE_CHECK_SECONDS
     return sorted(pending, key=lambda item: (item["context"], str(item["app_id"])))
 
 
@@ -436,7 +451,8 @@ def _inspect_pr(client, repository, number, author, merge_method):
     checks = check_gates(required, runs, statuses, head, blockers)
     pending = pending_checks(runs, statuses, head)
     if pending:
-        dispatch_blockers.append("pending_checks")
+        if not all(item["stale"] for item in pending):
+            dispatch_blockers.append("pending_checks")
         blockers.append("current-head checks pending")
     reviews = latest_reviews(pages(client, f"{root}/pulls/{number}/reviews"))
     blocking = sorted(login for login, review in reviews.items() if review["state"] == "CHANGES_REQUESTED")

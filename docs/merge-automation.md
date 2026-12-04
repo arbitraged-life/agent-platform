@@ -174,7 +174,13 @@ is not a transaction across concurrent actors or strong worker isolation.
 `scripts/pr/lifecycle_trigger.py` supplies the inexpensive scheduled scan.
 The open-PR listing is paginated before author filtering, within the controller's
 finite page and API-call bounds; `scan --limit` controls page size, not total PR count.
-It starts no model while checks are pending or the observed state is unchanged.
+Fresh or undated pending checks suppress model dispatch. Once every remaining
+pending check is at least one hour old, one diagnostic run may inspect the
+provider and request at most one evidence-backed native retry or event redelivery.
+Time never turns a pending check into success: merge remains blocked, including
+after read-only reviews of a CI-verified revision. No scanner rules or statuses
+are weakened. Unchanged observations do not start another run; actual new check
+attempts share the same cumulative PR budget.
 SQLite reservations survive process restarts; idle origin threads do not
 release running durable workflows. Attempt budgets persist across branch
 pushes and base updates. An uncertain spawn is quarantined rather than retried
