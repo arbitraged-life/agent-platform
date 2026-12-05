@@ -20,12 +20,15 @@ class HookCanaryTests(unittest.TestCase):
         codex = tomllib.loads((ROOT / ".codex/config.toml").read_text())["hooks"]
         claude = json.loads((ROOT / ".claude/settings.json").read_text())["hooks"]
         with tempfile.TemporaryDirectory() as temp:
+            fixture_home = Path(temp) / "home"
+            fixture_home.mkdir()
             root = Path(temp) / "checkout with $ and spaces"
             nested = root / "nested"
             nested.mkdir(parents=True)
             (root / SCRIPT.parent).mkdir()
             shutil.copyfile(ROOT / SCRIPT, root / SCRIPT)
             env = {
+                "HOME": str(fixture_home),
                 "PATH": os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p)),
                 "CLAUDE_PROJECT_DIR": str(root),
                 "GIT_CONFIG_GLOBAL": os.devnull,
@@ -66,7 +69,8 @@ class HookCanaryTests(unittest.TestCase):
             self.assertEqual(list((root / SCRIPT.parent).iterdir()), [root / SCRIPT])
 
     def test_unusable_input_returns_empty_response(self):
-        response = runpy.run_path(str(ROOT / SCRIPT))["response"]
+        module = runpy.run_path(str(ROOT / SCRIPT))
+        response = module["response"]
         for body in (b"", b"{", b"[]", b"null", b'"Stop"', b"\xff", b"[" * 2000 + b"]" * 2000,
                      b'{"hook_event_name":"Stop"}', b'{"hook_event_name":"SessionStart","source":"resume"}'):
             with self.subTest(body=body[:80]):
@@ -74,7 +78,8 @@ class HookCanaryTests(unittest.TestCase):
         valid = b'{"hook_event_name":"Stop"}'
         for args in ([], ["other", "Stop"], ["claude", "other"]):
             self.assertEqual(response(args, io.BytesIO(valid)), {})
-        limit = 64 * 1024  # Exercise the documented byte limit independently of the implementation.
+        limit = module["MAX_INPUT"]
+        self.assertEqual(limit, 64 * 1024, "documented maximum input size")
         self.assertIn("systemMessage", response(["claude", "Stop"], io.BytesIO(valid.ljust(limit))))
         oversized = io.BytesIO(valid.ljust(limit * 2))
         self.assertEqual(response(["claude", "Stop"], oversized), {})
