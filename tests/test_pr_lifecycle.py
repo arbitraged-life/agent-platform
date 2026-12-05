@@ -271,7 +271,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(self.inspect(github)["base"], BASE)
         self.assertTrue(self.transition(github)["merged"])
 
-    def test_hosted_intake_correlates_ci_without_trusting_event_pr_numbers(self):
+    def test_hosted_intake_correlates_external_checks_without_trusting_event_pr_numbers(self):
         github = GitHub()
         others = [copy.deepcopy(github.pr) for _ in range(4)]
         for number, pr in enumerate(others, 8):
@@ -339,6 +339,22 @@ class LifecycleTests(unittest.TestCase):
             lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)
         with self.assertRaises(lifecycle.Refusal):
             lifecycle.hosted_intake(github, REPO, "trusted", "main", 7)
+
+    def test_hosted_intake_discards_same_head_scope_changes(self):
+        for change in (
+            lambda pr: pr.update(draft=True),
+            lambda pr: pr.update(labels=[{"name": "sdlc:hold"}]),
+            lambda pr: pr.update(state="closed"),
+            lambda pr: pr["base"].update(ref="release"),
+            lambda pr: pr["base"]["repo"].update(full_name="example/elsewhere"),
+            lambda pr: pr["user"].update(login="other"),
+            lambda pr: pr["head"].update(repo=None),
+        ):
+            github = GitHub()
+            github.on_read = lambda g: change(g.pr) if g.reads == 2 else None
+            self.assertEqual(lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)["observations"],
+                             [{"number": 7, "disposition": "superseded"}])
+            self.assertEqual(github.mutations, [])
 
     def test_identity_fork_hold_and_base(self):
         for mutation, expected in (

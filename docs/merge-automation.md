@@ -125,20 +125,29 @@ mutation APIs remain blocked rather than bypassing the controller.
 
 ### Hosted intake
 
-`Owner PR intake` records a read-only snapshot on owner PR changes and when
-the repository's PR CI completes. The workflow loads the trusted base workflow
-revision, never the candidate. Its `owner-pr-intake` JSON artifact identifies
-the event head, current base and PR. Delayed events can be superseded; a CI
-commit with no matching open owner PR produces no observations. API or
-protection errors fail the run rather than returning a clean result.
+`Owner PR intake` observes open/reopen, head updates, edits, ready/draft,
+label changes, closure, and submitted/dismissed reviews for owner PRs against
+`main`. It also observes completed checks from the pinned Mergify merge
+protection App when GitHub delivers a `check_run` event. This is not a feed
+of every CI job or discussion edit: GitHub can suppress recursive check
+events. The original `CI` run remains the source for build results. A manual
+observation on `main` accepts a PR number and expected head.
+
+The job checks out only the repository's `main`. When its workflow is new
+or differs from the version on `main`, it tests read-only rules access but
+withholds the artifact. Normal `owner-pr-intake-*` artifacts include the event
+head and an observation for each matched PR. A current observation includes
+its PR, head, and base. A superseded one contains only the PR number and
+`superseded`; the consumer must fetch current state. No matching open owner PR
+for a check means an empty list. Unavailable APIs or rules fail the run.
 
 `withheld` and `await_checks` are not repair work. `inspect_discussions` and
 `inspect_gates` point to live evidence to examine, not an instruction to invoke
 a model. `await_independent_review` is **not** approval to merge. This job does
 not dispatch a worker, consume an attempt, change a branch or replace the
-merge owner. A hosted repair consumer must recheck scope, deduplicate against
-the existing attempt history, and prove review and merge on the exact revision
-before the local writer can be retired.
+merge owner. A consumer must independently verify workflow provenance, recheck
+live scope, deduplicate against the existing attempt history, and prove review
+and merge on the exact revision before the local writer can be retired.
 
 ### Repair and integration
 

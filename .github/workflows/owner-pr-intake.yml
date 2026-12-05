@@ -1,10 +1,11 @@
 name: Owner PR intake
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, labeled, unlabeled, edited]
-  workflow_run:
-    workflows: [CI]
+    types: [opened, reopened, synchronize, closed, ready_for_review, converted_to_draft, labeled, unlabeled, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+  check_run:
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -24,12 +25,12 @@ permissions:
 jobs:
   observe:
     if: >-
-      (github.event_name == 'pull_request_target' &&
+      ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') &&
+       github.event.pull_request.base.ref == 'main' &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.user.login == github.repository_owner) ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' &&
-       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
-       github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'check_run' && github.event.check_run.app.id == 10562 &&
+       github.event.check_run.name == 'Mergify Merge Protections') ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -42,13 +43,33 @@ jobs:
       - name: Load the trusted base, never the PR branch
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.sha }}
+          ref: refs/heads/main
           persist-credentials: false
           sparse-checkout: scripts/pr
-      - name: Observe live gates without dispatching a worker
+      - name: Withhold observations from an unaccepted workflow revision
+        id: policy
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || inputs.head }}
+        shell: bash
+        run: |
+          workflow=.github/workflows/owner-pr-intake.yml
+          accepted=$(git ls-tree --format='%(objectname)' HEAD -- "$workflow")
+          running=$(gh api "repos/$GITHUB_REPOSITORY/contents/$workflow?ref=$GITHUB_WORKFLOW_SHA" --jq .sha)
+          if [[ -n "$accepted" && "$accepted" == "$running" ]]; then
+            echo 'accepted=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Observation withheld: the running workflow differs from the trusted base.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Test read-only rules access when the policy itself is under review
+        if: steps.policy.outputs.accepted != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --silent "repos/$GITHUB_REPOSITORY/rules/branches/main?per_page=1"
+      - name: Observe live gates without dispatching a worker
+        if: steps.policy.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha || inputs.head }}
           PR_NUMBER: ${{ github.event.pull_request.number || inputs.number }}
         shell: bash
         run: |
@@ -57,6 +78,7 @@ jobs:
           python3 -I scripts/pr/lifecycle.py "${args[@]}" > "$RUNNER_TEMP/owner-pr-intake.json"
           cat "$RUNNER_TEMP/owner-pr-intake.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Save the event observation (not a merge receipt)
+        if: steps.policy.outputs.accepted == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: owner-pr-intake-${{ github.run_attempt }}

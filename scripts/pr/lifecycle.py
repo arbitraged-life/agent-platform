@@ -389,10 +389,11 @@ def inspect_pr(client, repository, number, author, *, merge_method=None):
         raise Refusal("missing or malformed authoritative GitHub data") from error
 
 
-def _inspect_pr(client, repository, number, author, merge_method):
+def _inspect_pr(client, repository, number, author, merge_method, *, pr=None):
     root = "repos/" + repository
     repo = client.api(root)
-    pr = client.api(f"{root}/pulls/{number}")
+    if pr is None:
+        pr = client.api(f"{root}/pulls/{number}")
     require(repo["full_name"].casefold() == repository.casefold(), "repository identity mismatch")
     require(type(pr["number"]) is int and pr["number"] == number, "PR identity mismatch")
     head, base = pr["head"]["sha"], pr["base"]["sha"]
@@ -514,27 +515,43 @@ def scan_prs(client, repository, author, limit=30):
     return {"repository": repository, "author": author, "pull_requests": selected}
 
 
+def associated_owner_head(pr, repository, author, head):
+    if pr["state"] != "open" or pr["head"]["sha"] != head:
+        return False
+    source = pr["head"]["repo"]
+    if not source or source["full_name"].casefold() != repository.casefold():
+        return False
+    return pr["user"]["login"].casefold() == author.casefold()
+
+
+def intake_scope(pr):
+    return (pr["head"]["sha"], (pr["head"]["repo"] or {}).get("full_name"), pr["base"]["ref"],
+            pr["base"]["repo"]["full_name"], pr["user"]["login"], pr["draft"], pr["state"],
+            frozenset(label["name"].casefold() for label in pr["labels"]))
+
+
 def hosted_intake(client, repository, author, head, number=None):
     """Read-only observations, not permission to spend, publish or merge."""
     validate_target(repository, number if number is not None else 1, author)
     require(isinstance(head, str) and SHA.fullmatch(head), "event head must be a full SHA")
     if number is None:
-        # workflow_run can omit pull_requests. A commit association by itself
-        # does not establish current head, open state, or a trusted author.
+        # A check's commit association alone does not establish current PR scope.
         associated = pages(client, f"repos/{repository}/commits/{head}/pulls")
         numbers = sorted({pr["number"] for pr in associated
-                          if pr["state"] == "open" and pr["head"]["sha"] == head
-                          and pr["head"]["repo"]
-                          and pr["head"]["repo"]["full_name"].casefold() == repository.casefold()
-                          and pr["user"]["login"].casefold() == author.casefold()})
+                          if associated_owner_head(pr, repository, author, head)})
     else:
         numbers = [number]
 
     observations = []
     for pr_number in numbers:
-        state = inspect_pr(client, repository, pr_number, author)
-        if (state["head"] != head or
-                client.api(f"repos/{repository}/pulls/{pr_number}")["head"]["sha"] != head or
+        validate_target(repository, pr_number, author)
+        path = f"repos/{repository}/pulls/{pr_number}"
+        pr = client.api(path)
+        if pr["head"]["sha"] != head:
+            observations.append({"number": pr_number, "disposition": "superseded"})
+            continue
+        state = _inspect_pr(client, repository, pr_number, author, None, pr=pr)
+        if (intake_scope(client.api(path)) != intake_scope(pr) or
                 client.api(f"repos/{repository}/git/ref/heads/main")["object"]["sha"] != state["base"]):
             observations.append({"number": pr_number, "disposition": "superseded"})
             continue
