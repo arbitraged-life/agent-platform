@@ -9,11 +9,20 @@ tool. ChatGPT and CLI/coding agents are peer surfaces, not authority owners.
 ## Selecting an engineering environment
 
 When the consuming deployment selects cloud-first routing, prepare v2 facts
-for the exact operation. Check required claims, approvals and existing repair
-reservations before a write or handoff. On denial, unresolved spending, a
-missing required owner or tracker, or an ambiguous prior mutation, set
-`authority_blocked` and report the specific gap. Reconcile the original
-invocation and authoritative state before another writer can act.
+for the exact operation. On denial, unresolved spending or an ambiguous prior
+mutation, set `authority_blocked` and report the specific gap. Reconcile the
+original invocation and authoritative state before another writer can act.
+
+Resolve the work owner from the target repository's current instructions.
+For deployments using GitHub Issues and Projects, read the exact issue or
+PR in its repository and check dependencies, reservations, holds and required
+approvals. Keep the GitHub identity with the execution task ID on handoff.
+An unavailable optional local aid such as Beads leaves an otherwise eligible
+cloud route open. When continuing known in-flight work, retain its original
+ID and dependencies and reconcile any existing claim or unfinished effect
+before another writer starts. Set `authority_blocked` for the affected
+operation if its required owner or tracker cannot be checked, a competing
+claim is unresolved, or a required approval is missing.
 
 - **Bounded app operation or existing workflow.** Set `native_available` when
   the authorized owner can finish the operation. Omit a delegation reason.
