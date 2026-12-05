@@ -123,6 +123,34 @@ Provider retries support failed current-PR GitHub Actions runs/jobs using unchan
 accepted workflows, and exact current-head PR webhook deliveries. Other provider
 mutation APIs remain blocked rather than bypassing the controller.
 
+### Hosted intake
+
+`Owner PR intake` observes open/reopen, head updates, edits, ready/draft,
+label changes, closure, and submitted/dismissed reviews for owner PRs against
+`main`. It also observes completed checks from the pinned Mergify merge
+protection App when GitHub delivers a `check_run` event. This is not a feed
+of every CI job or discussion edit: GitHub can suppress recursive check
+events. The original `CI` run remains the source for build results. A manual
+observation on `main` accepts a PR number and expected head.
+
+The job checks out only the repository's `main`. When its workflow is new
+or differs from the version on `main`, it tests read-only rules access but
+withholds the artifact. Normal `owner-pr-intake-*` artifacts include the event
+head and an observation for each matched PR. A current observation includes
+its PR, head, and base. A superseded one contains only the PR number and
+`superseded`; the consumer must fetch current state. No matching open owner PR
+for a check means an empty list. Unavailable APIs or rules fail the run.
+
+`withheld` and `await_checks` are not repair work. `inspect_discussions` and
+`inspect_gates` point to live evidence to examine, not an instruction to invoke
+a model. `await_independent_review` is **not** approval to merge. This job does
+not dispatch a worker, consume an attempt, change a branch or replace the
+merge owner. A consumer must independently verify workflow provenance, recheck
+live scope, deduplicate against the existing attempt history, and prove review
+and merge on the exact revision before the local writer can be retired.
+
+### Repair and integration
+
 `scripts/pr/lifecycle.workflow` runs native BB workers: static repair plus hosted
 CI verification, independent correctness and security reviewers, then an
 integration publisher. Each review must cover the entire exact-head diff and
