@@ -2,7 +2,6 @@
 import json
 import sys
 
-
 MAX_INPUT = 64 * 1024
 
 

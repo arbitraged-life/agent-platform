@@ -2,14 +2,14 @@
 import io
 import json
 import os
-from pathlib import Path
 import runpy
 import shutil
-import subprocess
 import tempfile
 import tomllib
 import unittest
+from pathlib import Path
 
+from scripts.ci_checks.process import RunOptions, run, tool
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = Path("scripts/hook_canary.py")
@@ -25,8 +25,15 @@ class HookCanaryTests(unittest.TestCase):
             nested.mkdir(parents=True)
             (root / SCRIPT.parent).mkdir()
             shutil.copyfile(ROOT / SCRIPT, root / SCRIPT)
-            env = {"PATH": os.environ["PATH"], "CLAUDE_PROJECT_DIR": str(root)}
-            subprocess.run(["git", "init", "--quiet", str(root)], env=env, check=True)
+            env = {
+                "PATH": os.pathsep.join(p for p in os.get_exec_path() if os.path.isabs(p)),
+                "CLAUDE_PROJECT_DIR": str(root),
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1",
+            }
+            options = RunOptions(cwd=nested, env=env, timeout=3, limit=1024)
+            init = run([tool("git", env["PATH"]), "init", "--quiet", str(root)], options)
+            self.assertEqual(init.returncode, 0, init.stderr)
             for provider, hooks in [("codex", codex), ("claude", claude)]:
                 for event in ("SessionStart", "Stop"):
                     with self.subTest(provider=provider, event=event):
@@ -36,19 +43,22 @@ class HookCanaryTests(unittest.TestCase):
                         ]
                         self.assertEqual(group.get("matcher"), "^startup$" if event == "SessionStart" else None)
                         self.assertEqual(handler["type"], "command")
-                        self.assertEqual(handler["timeout"], 3)
+                        self.assertEqual(handler["timeout"], options.timeout)
                         if provider == "codex":
-                            argv = ["sh", "-c", handler["command"]]
+                            argv = ["/bin/sh", "-c", handler["command"]]
                         else:
-                            argv = [handler["command"], *(arg.replace("${CLAUDE_PROJECT_DIR}", str(root))
-                                                         for arg in handler["args"])]
+                            self.assertEqual(handler["command"], "python3")
+                            python = shutil.which(handler["command"], path=env["PATH"])
+                            self.assertIsNotNone(python)
+                            argv = [python, *(arg.replace("${CLAUDE_PROJECT_DIR}", str(root))
+                                              for arg in handler["args"])]
                         payload = {"hook_event_name": event, "cwd": "absent/path",
                                    "transcript_path": "unused", "last_assistant_message": "private fixture"}
                         if event == "SessionStart":
                             payload["source"] = "startup"
-                        result = subprocess.run(argv, cwd=nested, env=env, input=json.dumps(payload),
-                                                capture_output=True, text=True, timeout=handler["timeout"], check=True)
-                        self.assertEqual(result.stderr, "")
+                        result = run(argv, options, input_data=json.dumps(payload).encode())
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(result.stderr, b"")
                         self.assertEqual(json.loads(result.stdout),
                                          {"systemMessage": f"agent-platform canary / {provider} / {event}"})
             self.assertEqual(list(nested.iterdir()), [])
@@ -64,7 +74,7 @@ class HookCanaryTests(unittest.TestCase):
         valid = b'{"hook_event_name":"Stop"}'
         for args in ([], ["other", "Stop"], ["claude", "other"]):
             self.assertEqual(response(args, io.BytesIO(valid)), {})
-        limit = 64 * 1024
+        limit = 64 * 1024  # Exercise the documented byte limit independently of the implementation.
         self.assertIn("systemMessage", response(["claude", "Stop"], io.BytesIO(valid.ljust(limit))))
         oversized = io.BytesIO(valid.ljust(limit * 2))
         self.assertEqual(response(["claude", "Stop"], oversized), {})
