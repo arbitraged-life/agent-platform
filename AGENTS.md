@@ -21,6 +21,26 @@ explicit lock. This repository runs public CI on hosted runners with commit-pinn
 Reusable workflows accept trusted caller configuration; runner ownership stays
 with the consuming repository.
 
+## Engineering work in this repository
+
+Across executors, GitHub Issues own engineering work items and dependencies,
+GitHub Projects own planning and status, and pull requests own review, checks
+and change evidence. Reuse the existing issue or PR and identify it by
+`owner/repository#number`. Check dependencies, holds, current ownership and
+related pull requests before starting a write. Keep one writer for the work
+item through the existing owner's handoff or an exclusive reservation. An
+unassigned issue alone does not establish that reservation. Record the exact
+base and head commits at review handoff.
+
+Beads is an optional local implementation aid. A managed task can proceed
+with verified GitHub ownership and the required approvals while Beads is
+offline. For work already in Beads, retain its ID, dependencies and claim.
+Reconcile those with the existing GitHub item at the current owner's handoff
+and resolve outstanding operations before assigning a new writer. Avoid
+duplicate tasks and independent status updates in a second backlog. An
+unresolved prior claim or a missing required approval blocks the affected
+write. Each consumer defines ownership for its own repository.
+
 ## Review guidelines
 
 ### Scope and authority

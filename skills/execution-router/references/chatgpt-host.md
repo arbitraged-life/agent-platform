@@ -6,16 +6,52 @@ or a record that any particular app is installed. Chat/Work selection is
 platform-managed: do not ask the user to switch modes or invent a switching
 tool. ChatGPT and CLI/coding agents are peer surfaces, not authority owners.
 
-## Direct actions and host-required delegation
+## Selecting an engineering environment
 
-In an ordinary ChatGPT session, an owning connected app is an `owner-tool`
-route for its authorized cloud actions. An authorized Desktop Commander
-connection can be `direct-local` for filesystem, shell, Git, process, build,
-test, lint, Docker, and runtime work **when the current host permits direct
-access to that selected device**. Discover the actual connector and its tools
-rather than assuming availability. GitHub's remote contents API cannot safely
-replace a filter-aware checkout for encrypted Git paths; inspect the repository
-attributes and policy before any write.
+When the consuming deployment selects cloud-first routing, prepare v2 facts
+for the exact operation. On denial, unresolved spending or an ambiguous prior
+mutation, set `authority_blocked` and report the specific gap. Reconcile the
+original invocation and authoritative state before another writer can act.
+
+Resolve the work owner from the target repository's current instructions.
+For deployments using GitHub Issues and Projects, read the exact issue or
+PR in its repository and check dependencies, reservations, holds and required
+approvals. Keep the GitHub identity with the execution task ID on handoff.
+An unavailable optional local aid such as Beads leaves an otherwise eligible
+cloud route open. When continuing known in-flight work, retain its original
+ID and dependencies and reconcile any existing claim or unfinished effect
+before another writer starts. Set `authority_blocked` for the affected
+operation if its required owner or tracker cannot be checked, a competing
+claim is unresolved, or a required approval is missing.
+
+- **Bounded app operation or existing workflow.** Set `native_available` when
+  the authorized owner can finish the operation. Omit a delegation reason.
+  Read existing CI, dependency-update and review results through their owner.
+- **Device-bound or explicitly selected local work.** Verify the target device,
+  permission and required state, such as uncommitted files or a local service.
+  Inspect repository attributes and security rules before writing encrypted
+  paths and require a verified filter-aware checkout. Set `local_available`
+  for host-permitted direct access, such as an authorized Desktop Commander
+  operation. For a separately authorized local agent, set
+  `delegate_available`, give the applicable `delegate_reason` (for example
+  `local-harness` or `explicit-user-choice`) and supply its `delegate_detail`.
+- **Sustained portable engineering.** Prefer the selected managed cloud task
+  for code, documentation, tests, review or CI repair. Verify the exact
+  repository, required tools, isolation, data scope, lifecycle and authorized
+  cost before setting `delegate_available`. Give the concrete edit/test or
+  review loop in `delegate_detail` with `delegate_reason: execution-lifecycle`.
+  Keep `local_available` false even with an online device. A connector that
+  can only read the repository cannot complete the edit/test loop, so its
+  `native_available` is false too. If the cloud task is unavailable, these
+  facts yield `needs-user`. Apply the same checks to any future cloud provider.
+
+Use the native hosted-task workflow and record its actual task and environment
+identifiers. If the user has already started the selected task, continue there.
+If only a product UI can start it, return the bounded handoff for that UI and
+record the ID after creation. Verify the running task against the selected
+environment and checkout. Leave local CLI launcher profiles to local tasks.
+
+## Host-required delegation
 
 A dot coordinating in the cloud must use a host-supported delegated task for
 work on the user's computer, registered remote, or saved coding environment
