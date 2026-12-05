@@ -384,16 +384,16 @@ def inspect_pr(client, repository, number, author, *, merge_method=None):
     validate_target(repository, number, author)
     try:
         require(merge_method is None or merge_method in {"squash", "merge"}, "unsupported merge method")
-        return _inspect_pr(client, repository, number, author, merge_method)
+        state, _ = _inspect_pr(client, repository, number, author, merge_method)
+        return state
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise Refusal("missing or malformed authoritative GitHub data") from error
 
 
-def _inspect_pr(client, repository, number, author, merge_method, *, pr=None):
+def _inspect_pr(client, repository, number, author, merge_method):
     root = "repos/" + repository
     repo = client.api(root)
-    if pr is None:
-        pr = client.api(f"{root}/pulls/{number}")
+    pr = client.api(f"{root}/pulls/{number}")
     require(repo["full_name"].casefold() == repository.casefold(), "repository identity mismatch")
     require(type(pr["number"]) is int and pr["number"] == number, "PR identity mismatch")
     head, base = pr["head"]["sha"], pr["base"]["sha"]
@@ -500,7 +500,7 @@ def _inspect_pr(client, repository, number, author, merge_method, *, pr=None):
             "unresolved_threads": unresolved, "blocking_reviews": blocking, "auto_merge": pr["auto_merge"],
             "eligible": not blockers, "blockers": blockers, "pending_checks": pending,
             "dispatchable": not dispatch_blockers,
-            "dispatch_blockers": sorted(set(dispatch_blockers))}
+            "dispatch_blockers": sorted(set(dispatch_blockers))}, pr
 
 
 def scan_prs(client, repository, author, limit=30):
@@ -530,6 +530,29 @@ def intake_scope(pr):
             frozenset(label["name"].casefold() for label in pr["labels"]))
 
 
+def intake_disposition(state):
+    if set(state["dispatch_blockers"]) - {"pending_checks"}:
+        return "withheld"
+    if "pending_checks" in state["dispatch_blockers"]:
+        return "await_checks"
+    if state["unresolved_threads"]:
+        return "inspect_discussions"
+    return "await_independent_review" if state["eligible"] else "inspect_gates"
+
+
+def observe_head(client, repository, number, author, head):
+    validate_target(repository, number, author)
+    state, initial_pr = _inspect_pr(client, repository, number, author, None)
+    root = f"repos/{repository}"
+    if (state["head"] != head or
+            intake_scope(client.api(f"{root}/pulls/{number}")) != intake_scope(initial_pr) or
+            client.api(f"{root}/git/ref/heads/main")["object"]["sha"] != state["base"]):
+        return {"number": number, "disposition": "superseded"}
+    # Never forward PR text, filenames, check names or comments as instructions.
+    return {"number": number, "head": head, "base": state["base"], "disposition": intake_disposition(state),
+            "dispatch_blockers": state["dispatch_blockers"], "unresolved_discussions": len(state["unresolved_threads"])}
+
+
 def hosted_intake(client, repository, author, head, number=None):
     """Read-only observations, not permission to spend, publish or merge."""
     validate_target(repository, number if number is not None else 1, author)
@@ -542,33 +565,7 @@ def hosted_intake(client, repository, author, head, number=None):
     else:
         numbers = [number]
 
-    observations = []
-    for pr_number in numbers:
-        validate_target(repository, pr_number, author)
-        path = f"repos/{repository}/pulls/{pr_number}"
-        pr = client.api(path)
-        if pr["head"]["sha"] != head:
-            observations.append({"number": pr_number, "disposition": "superseded"})
-            continue
-        state = _inspect_pr(client, repository, pr_number, author, None, pr=pr)
-        if (intake_scope(client.api(path)) != intake_scope(pr) or
-                client.api(f"repos/{repository}/git/ref/heads/main")["object"]["sha"] != state["base"]):
-            observations.append({"number": pr_number, "disposition": "superseded"})
-            continue
-        if set(state["dispatch_blockers"]) - {"pending_checks"}:
-            disposition = "withheld"
-        elif "pending_checks" in state["dispatch_blockers"]:
-            disposition = "await_checks"
-        elif state["unresolved_threads"]:
-            disposition = "inspect_discussions"
-        elif not state["eligible"]:
-            disposition = "inspect_gates"
-        else:
-            disposition = "await_independent_review"
-        # Do not forward PR text, filenames, check names or comments as instructions.
-        observations.append({"number": pr_number, "head": head, "base": state["base"],
-                             "disposition": disposition, "dispatch_blockers": state["dispatch_blockers"],
-                             "unresolved_discussions": len(state["unresolved_threads"])})
+    observations = [observe_head(client, repository, n, author, head) for n in numbers]
     return {"schema_version": 1, "repository": repository, "event_head": head, "observations": observations}
 
 

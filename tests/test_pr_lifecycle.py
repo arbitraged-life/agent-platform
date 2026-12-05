@@ -351,7 +351,7 @@ class LifecycleTests(unittest.TestCase):
             lambda pr: pr["head"].update(repo=None),
         ):
             github = GitHub()
-            github.on_read = lambda g: change(g.pr) if g.reads == 2 else None
+            github.on_read = lambda g, change=change: change(g.pr) if g.reads == 2 else None
             self.assertEqual(lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)["observations"],
                              [{"number": 7, "disposition": "superseded"}])
             self.assertEqual(github.mutations, [])
