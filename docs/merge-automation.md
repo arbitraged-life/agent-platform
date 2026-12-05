@@ -123,6 +123,25 @@ Provider retries support failed current-PR GitHub Actions runs/jobs using unchan
 accepted workflows, and exact current-head PR webhook deliveries. Other provider
 mutation APIs remain blocked rather than bypassing the controller.
 
+### Hosted intake
+
+`Owner PR intake` records a read-only snapshot on owner PR changes and when
+the repository's PR CI completes. The workflow loads the trusted base workflow
+revision, never the candidate. Its `owner-pr-intake` JSON artifact identifies
+the event head, current base and PR. Delayed events can be superseded; a CI
+commit with no matching open owner PR produces no observations. API or
+protection errors fail the run rather than returning a clean result.
+
+`withheld` and `await_checks` are not repair work. `inspect_discussions` and
+`inspect_gates` point to live evidence to examine, not an instruction to invoke
+a model. `await_independent_review` is **not** approval to merge. This job does
+not dispatch a worker, consume an attempt, change a branch or replace the
+merge owner. A hosted repair consumer must recheck scope, deduplicate against
+the existing attempt history, and prove review and merge on the exact revision
+before the local writer can be retired.
+
+### Repair and integration
+
 `scripts/pr/lifecycle.workflow` runs native BB workers: static repair plus hosted
 CI verification, independent correctness and security reviewers, then an
 integration publisher. Each review must cover the entire exact-head diff and

@@ -144,6 +144,8 @@ class GitHub:
             size = int(path.split("per_page=")[1].split("&")[0])
             page = int(path.rsplit("&page=", 1)[1])
             return copy.deepcopy(pulls[(page - 1) * size:page * size])
+        if path.startswith(root + "/commits/" + HEAD + "/pulls?"):
+            return copy.deepcopy(getattr(self, "associated_pulls", [self.pr]))
         if path.startswith(root + "/rules/branches/"):
             size = int(path.split("per_page=")[1].split("&")[0]) if "per_page=" in path else 30
             page = int(path.rsplit("&page=", 1)[1]) if "&page=" in path else 1
@@ -218,9 +220,12 @@ class GitHub:
             if not self.stale_published_pr:
                 self.pr["head"]["sha"] = update["afterOid"]
             return {"updateRefs": {"clientMutationId": None}}
-        return {"repository": {"defaultBranchRef": {
-            "name": "main", "target": {"oid": self.base_sha},
-            "branchProtectionRule": copy.deepcopy(self.classic)},
+        return {"repository": {
+            "squashMergeAllowed": self.repository.get("allow_squash_merge", True),
+            "mergeCommitAllowed": self.repository.get("allow_merge_commit", True),
+            "defaultBranchRef": {
+                "name": "main", "target": {"oid": self.base_sha},
+                "branchProtectionRule": copy.deepcopy(self.classic)},
             "pullRequest": {"id": "PR_node", "reviewDecision": self.review_decision,
                             "reviewThreads": {"nodes": copy.deepcopy(self.threads),
                                               "pageInfo": {"hasNextPage": False, "endCursor": None}}}}}
@@ -265,6 +270,75 @@ class LifecycleTests(unittest.TestCase):
         github.pr["base"]["sha"] = "0" * 40
         self.assertEqual(self.inspect(github)["base"], BASE)
         self.assertTrue(self.transition(github)["merged"])
+
+    def test_hosted_intake_correlates_ci_without_trusting_event_pr_numbers(self):
+        github = GitHub()
+        others = [copy.deepcopy(github.pr) for _ in range(4)]
+        for number, pr in enumerate(others, 8):
+            pr["number"] = number
+        others[0]["head"]["sha"] = "d" * 40
+        others[1]["user"]["login"] = "other"
+        others[2]["head"]["repo"] = None
+        others[3]["state"] = "closed"
+        github.associated_pulls = [*others, github.pr]
+        result = lifecycle.hosted_intake(github, REPO, "trusted", HEAD)
+        self.assertEqual(result["observations"], [{
+            "number": 7, "head": HEAD, "base": BASE, "disposition": "await_independent_review",
+            "dispatch_blockers": [], "unresolved_discussions": 0,
+        }])
+        github.associated_pulls = others
+        self.assertEqual(lifecycle.hosted_intake(github, REPO, "trusted", HEAD)["observations"], [])
+        self.assertEqual(github.mutations, [])
+
+    def test_hosted_intake_never_turns_holds_or_missing_checks_into_repair_requests(self):
+        for change, disposition in (
+            (lambda g: g.pr.update(draft=True), "withheld"),
+            (lambda g: g.pr.update(labels=[{"name": "sdlc:hold"}]), "withheld"),
+            (lambda g: g.runs[0].update(status="in_progress", conclusion=None), "await_checks"),
+            (lambda g: g.runs.pop(), "inspect_gates"),
+            (lambda g: g.threads.append({"id": "discussion", "isResolved": False}), "inspect_discussions"),
+        ):
+            with self.subTest(disposition=disposition):
+                github = GitHub()
+                change(github)
+                observed = lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)["observations"][0]
+                self.assertEqual(observed["disposition"], disposition)
+                self.assertEqual(github.mutations, [])
+
+    def test_read_only_merge_settings_are_explicit_and_must_agree_across_apis(self):
+        github = GitHub()
+        del github.repository["allow_squash_merge"], github.repository["allow_merge_commit"]
+        self.assertEqual(lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)["observations"][0]
+                         ["disposition"], "await_independent_review")
+        graph = github.graphql
+        def no_merge(query, variables):
+            result = graph(query, variables)
+            result["repository"].update(squashMergeAllowed=False, mergeCommitAllowed=False)
+            return result
+        github.graphql = no_merge
+        self.assertEqual(lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)["observations"][0]
+                         ["disposition"], "inspect_gates")
+        github.repository["allow_merge_commit"] = True
+        with self.assertRaisesRegex(lifecycle.Refusal, "inconsistent"):
+            self.transition(github)
+        self.assertEqual(github.mutations, [])
+
+    def test_hosted_intake_discards_delayed_events_and_refuses_unreadable_policy(self):
+        github = GitHub()
+        observed = lifecycle.hosted_intake(github, REPO, "trusted", "d" * 40, 7)["observations"]
+        self.assertEqual(observed, [{"number": 7, "disposition": "superseded"}])
+        for revision in ("head", "base"):
+            moving = GitHub()
+            moving.race = revision
+            with self.subTest(revision=revision):
+                self.assertEqual(lifecycle.hosted_intake(moving, REPO, "trusted", HEAD, 7)["observations"],
+                                 [{"number": 7, "disposition": "superseded"}])
+                self.assertEqual(moving.mutations, [])
+        github.deny = "/rules/branches/"
+        with self.assertRaises(lifecycle.Refusal):
+            lifecycle.hosted_intake(github, REPO, "trusted", HEAD, 7)
+        with self.assertRaises(lifecycle.Refusal):
+            lifecycle.hosted_intake(github, REPO, "trusted", "main", 7)
 
     def test_identity_fork_hold_and_base(self):
         for mutation, expected in (
