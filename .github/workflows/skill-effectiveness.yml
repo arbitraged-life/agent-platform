@@ -24,7 +24,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: Harden Runner
@@ -62,7 +62,7 @@ jobs:
   paired-trial:
     needs: plan
     if: ${{ inputs.run_live && github.run_attempt == 1 }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: read
       contents: read
