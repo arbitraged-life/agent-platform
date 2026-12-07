@@ -1,0 +1,42 @@
+{
+  "name": "bb-plugin-dagu",
+  "version": "0.1.0",
+  "type": "module",
+  "keywords": [
+    "bb-plugin"
+  ],
+  "engines": {
+    "bb": ">=0.51",
+    "bbPluginSdk": ">=0.6.216"
+  },
+  "bb": {
+    "name": "Dagu",
+    "description": "Open the native local Dagu UI in BB without duplicating its scheduler.",
+    "branding": {
+      "icon": "Workflow"
+    },
+    "server": "./server.ts",
+    "app": "./app.tsx",
+    "skills": ["skills"]
+  },
+  "private": true,
+  "scripts": {
+    "build": "bb plugin build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test connection.test.mjs"
+  },
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "0.6.216",
+    "@types/better-sqlite3": "7.6.13",
+    "@types/node": "22.20.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "better-sqlite3": "12.11.1",
+    "cron-parser": "5.10.7",
+    "hono": "4.13.23",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
+  }
+}
