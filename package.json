@@ -16,5 +16,5 @@
   },
   "devDependencies": { "knip": "6.44.2", "skills": "1.9.0", "turbo": "2.11.13" },
   "overrides": { "skills@1.9.0": { "tar": "8.0.5" } },
-  "packageManager": "npm@11.21.2"
+  "packageManager": "npm@11.21.3"
 }
