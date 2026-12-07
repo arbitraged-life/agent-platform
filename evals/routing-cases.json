@@ -119,6 +119,16 @@
     "expected": "delegated-agent"
   },
   {
+    "name": "v2 GitHub-owned portable task can proceed while its optional local tracker is offline",
+    "facts": {"contract_version": 2, "authority_blocked": false, "local_available": false, "delegate_available": true, "delegate_reason": "execution-lifecycle", "delegate_detail": "Verified owner and approvals for an isolated repository edit/test loop"},
+    "expected": "delegated-agent"
+  },
+  {
+    "name": "v2 unresolved incumbent claim blocks a portable task with an available cloud executor",
+    "facts": {"contract_version": 2, "authority_blocked": true, "local_available": false, "delegate_available": true, "delegate_reason": "execution-lifecycle", "delegate_detail": "A cloud edit/test loop is available but the previous writer has not handed off"},
+    "expected": "needs-user"
+  },
+  {
     "name": "v2 local route cannot infer delegated availability",
     "facts": {"contract_version": 2, "local_available": true, "delegate_reason": "local-harness", "delegate_detail": "Needs separate agent"},
     "expected": "direct-local"
