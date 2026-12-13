@@ -10,7 +10,7 @@ replacement for runtime enforcement. The [repository root instructions](../../AG
 own reusable runtime, skills, and evals; each target repository owns its own
 instructions and state. Use the shared [execution router](../execution-router/SKILL.md)
 for cross-surface decisions and its [ChatGPT host adapter](../execution-router/references/chatgpt-host.md)
-for Chat/Work, dot, and Desktop Commander procedures. Those references define
+for Chat/Work, dot, and local-execution connector procedures. Those references define
 routing; do not recopy or override them here.
 
 ## Load the owning context

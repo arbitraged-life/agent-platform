@@ -100,8 +100,10 @@ class SkillTests(unittest.TestCase):
 
     def test_research_workflow_migrations_are_public_and_portable(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        expected = {"workflow-designer", "repo-framework-analyst", "evaluator-comparer", "tool-hunter"}
+        expected = {"workflow-designer"}
         self.assertTrue(expected.issubset(rows))
+        for name in {"repo-framework-analyst", "evaluator-comparer", "tool-hunter"}:
+            self.assertNotIn(name, rows)
         for name in expected:
             self.assertEqual(rows[name]["license"], "LICENSE")
             content = (self.root / f"skills/{name}/SKILL.md").read_text()

@@ -86,12 +86,6 @@
       "license": "LICENSE"
     },
     {
-      "name": "evaluator-comparer",
-      "description": "Normalize multiple AI tools and repos into comparable dimensions and present them as Markdown tables with clear 'choose this if…' guidance.",
-      "path": "skills/evaluator-comparer/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "execution-router",
       "description": "Use when a task requires connected-app actions, local filesystem or shell work, a handoff between execution surfaces, or a decision about which reasoning/execution brain should act. Also use when setting up execution routing for an agent or scheduled workflow.",
       "path": "skills/execution-router/SKILL.md",
@@ -152,12 +146,6 @@
       "license": "LICENSE"
     },
     {
-      "name": "repo-framework-analyst",
-      "description": "Analyze GitHub repos and AI/LLM frameworks for maturity, integration complexity, and fit with typical TypeScript/Python/DevOps stacks.",
-      "path": "skills/repo-framework-analyst/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "repo-style-miner",
       "description": "Mine accepted pull requests and reviewer feedback into a compact repository-specific style skill using observed evidence rather than generic humanization advice.",
       "path": "skills/repo-style-miner/SKILL.md",
@@ -177,7 +165,7 @@
     },
     {
       "name": "research-router",
-      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
+      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
       "path": "skills/research-router/SKILL.md",
       "license": "LICENSE"
     },
@@ -209,12 +197,6 @@
       "name": "status-report",
       "description": "Use when handing completed engineering work back to the user, opening a pull request, or switching tasks after substantive repository changes.",
       "path": "skills/status-report/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "tool-hunter",
-      "description": "Discover and shortlist applied AI tools, products, and GitHub repos that solve a given software engineering or productivity problem.",
-      "path": "skills/tool-hunter/SKILL.md",
       "license": "LICENSE"
     },
     {
