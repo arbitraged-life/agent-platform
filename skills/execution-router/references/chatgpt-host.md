@@ -9,8 +9,8 @@ tool. ChatGPT and CLI/coding agents are peer surfaces, not authority owners.
 ## Direct actions and host-required delegation
 
 In an ordinary ChatGPT session, an owning connected app is an `owner-tool`
-route for its authorized cloud actions. An authorized Desktop Commander
-connection can be `direct-local` for filesystem, shell, Git, process, build,
+route for its authorized cloud actions. An authorized local-execution
+connector can be `direct-local` for filesystem, shell, Git, process, build,
 test, lint, Docker, and runtime work **when the current host permits direct
 access to that selected device**. Discover the actual connector and its tools
 rather than assuming availability. GitHub's remote contents API cannot safely
@@ -32,10 +32,10 @@ for the separate-task model. A connected coding-agent service such as BB is
 another `delegated-agent` path only when independently permitted by the host
 and authorized for the originating task.
 
-## Desktop Commander transport
+## Local-execution connector transport
 
 Read the consuming installation's trusted transport policy if more than one
-authorized Desktop Commander connection reaches local execution. Follow its
+authorized local-execution connection reaches the device. Follow its
 configured preferred/fallback order **after** choosing `direct-local`; the
 router does not encode a vendor- or machine-specific transport order. Confirm
 the target device independently for the selected connection. Different devices

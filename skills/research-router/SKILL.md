@@ -1,6 +1,6 @@
 ---
 name: research-router
-description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
+description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
 ---
 
 # Research Router
@@ -38,8 +38,8 @@ the conclusion. Do not broaden scope to look thorough.
 | The user's own files, mail, calendar, tasks | The authorized connected app, only when the question is about that material |
 
 Products, consumer services and their plans, prices, and deals: use the
-`shopping-research` skill. Choosing among AI tools or repositories for adoption:
-use `evaluator-comparer` where available. A long
+`shopping-research` skill. Deciding whether to adopt a specific tool,
+library, or repository after research: use `evaluating-new-projects`. A long
 written report that needs parallel research workers: use the host's dedicated
 deep-research workflow only when the user asks for that depth. Use the smallest
 sufficient set and run independent queries in parallel.
@@ -62,6 +62,15 @@ Recompute totals, break-evens, and percentages under one set of assumptions;
 distinguish percentage points from relative change, and "a fee starts here" from
 "this becomes more expensive here". No hidden weights or universal winner: state
 which criteria drive the pick.
+
+**Software tools and repositories.** For discovery, turn the need into three to
+six targeted queries across official sites, source repositories, and curated
+lists; drop abandoned or toy projects. For each candidate record purpose,
+hosting model (SaaS, self-hosted, both), license, maintenance signals (release
+cadence, recent issue and PR activity, contributors) described qualitatively,
+integration surface (dependencies, infrastructure, configuration), lock-in, and
+fit with the user's stack. Mark unknown values as unclear rather than guessing.
+End with a short shortlist to prototype, not a single winner.
 
 **Claim verification.** Isolate the exact claim, find the original, look for
 independent corroboration and the strongest counterevidence, and conclude
