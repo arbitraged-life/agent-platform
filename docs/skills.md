@@ -26,6 +26,33 @@ are documentation, not live deployment configuration. Several deliberately
 illustrate incorrect code. Runtime credentials and account IDs are supplied by
 the consuming environment and are not part of a skill bundle.
 
+## Vendored upstream skills
+
+Skills replaced by a better-maintained upstream are vendored unchanged from
+their source repository at a pinned commit and recorded in
+`skills/vendor-lock.json`: one entry per source with its repository, commit,
+license, retained license files under `licenses/`, and the upstream folder of
+each skill. Every vendored file carries its upstream path and SHA-256.
+`python3 scripts/skills.py validate` rejects edited, added or removed files,
+changed licenses, a skill claimed by two sources or by the Cloudflare lock, and
+a catalog row that does not cite the source's license.
+
+Only the skill folder is vendored. Upstream hooks, installers, plugins and MCP
+servers are not; install a vendor's native plugin separately only when its hooks
+are wanted, and never alongside the vendored copy of the same skill.
+
+Refresh one or all sources with:
+
+```sh
+python3 -I scripts/skill_vendor.py [SOURCE ...]            # re-materialize the pinned commit
+python3 -I scripts/skill_vendor.py --latest [SOURCE ...]   # move to upstream HEAD
+```
+
+The script fetches Git objects into a temporary bare repository and writes
+blobs as data; it never checks out or executes upstream content and refuses
+symlinks, submodules and escaping paths. Review the resulting diff, including
+any scripts, before merging: a pinned commit is provenance, not a security review.
+
 ## Weekly Cloudflare upstream drift
 
 **Cloudflare skill upstream drift** runs Mondays at 08:17 UTC. It compares the

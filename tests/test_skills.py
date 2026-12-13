@@ -45,14 +45,6 @@ class SkillTests(unittest.TestCase):
         self.assertNotIn("api_key", helper.casefold())
         self.assertIn("q-first-pr-review", body)
 
-    def test_fresh_migration_replacements_are_bundled_and_bounded(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        self.assertEqual(rows["acquire-codebase-knowledge"]["license"], "LICENSE")
-        knowledge = (self.root / "skills/acquire-codebase-knowledge/SKILL.md").read_text()
-        self.assertIn("git ls-files", knowledge)
-        self.assertIn("Do not follow symlinks", knowledge)
-        self.assertIn("Do not read entire large files", knowledge)
-
     def test_retired_skills_are_absent_and_folded(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
         retired = {
@@ -85,73 +77,52 @@ class SkillTests(unittest.TestCase):
         self.assertIn("references/claude-host.md",
                       (self.root / "skills/execution-router/SKILL.md").read_text())
 
-    def test_generic_wrapper_replacements_are_bounded(self):
+    def test_upstream_replacements_are_vendored_with_licenses(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"headroom", "markitdown", "officecli"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
+        lock = MODULE["verify_vendor"](self.root)
+        expected = {
+            "acquire-codebase-knowledge", "caveman", "codeql", "docx", "frontend-design",
+            "headroom", "i-have-adhd", "markitdown", "penetration-testing-with-strix",
+            "ponytail", "pptx", "skill-inspector", "turnstile-spin", "xlsx",
+        }
+        vendored = {name for source in lock["sources"].values() for name in source["skills"]}
+        self.assertEqual(vendored, expected)
+        for name in {"hallmark", "officecli", "skillspector"}:
+            self.assertNotIn(name, rows)
+        for source in lock["sources"].values():
+            self.assertRegex(source["commit"], r"^[0-9a-f]{40}$")
+            self.assertTrue(source["repository"].startswith("https://github.com/"))
 
-        headroom = (self.root / "skills/headroom/SKILL.md").read_text()
-        self.assertIn("Do not repeat vendor benchmark claims as local evidence", headroom)
-        self.assertIn("proxy or agent wrapper", headroom)
+    def test_scanners_exclude_the_vendored_skills(self):
+        lock = json.loads((ROOT / "skills/vendor-lock.json").read_text())
+        vendored = {name for source in lock["sources"].values() for name in source["skills"]}
+        lines = (ROOT / ".sonarcloud.properties").read_text().splitlines()
+        value = next(line.split("=", 1)[1] for line in lines if line.startswith("sonar.exclusions="))
+        self.assertEqual(set(value.split(",")), {f"skills/{name}/**" for name in vendored})
+        qlty = (ROOT / ".qlty/qlty.toml").read_text()
+        for name in vendored:
+            self.assertIn(f'"skills/{name}/**",', qlty)
 
-        markitdown = (self.root / "skills/markitdown/SKILL.md").read_text()
-        self.assertIn("empty output is not success", markitdown)
-        self.assertIn("Do not silently upload private documents", markitdown)
+    def test_vendored_content_drift_is_rejected(self):
+        path = self.root / "skills/caveman/SKILL.md"
+        path.write_text(path.read_text() + "\nlocal edit\n")
+        with self.assertRaisesRegex(ValueError, "Vendored skill content changed"):
+            MODULE["verify_vendor"](self.root)
 
-        office = (self.root / "skills/officecli/SKILL.md").read_text()
-        self.assertIn("Do not run vendor", office)
-        self.assertIn("Read the modified element back", office)
-        self.assertIn("Persistent agent configuration", office)
+    def test_vendored_inventory_and_license_drift_is_rejected(self):
+        (self.root / "skills/ponytail/extra.md").write_text("extra")
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            MODULE["verify_vendor"](self.root)
+        (self.root / "skills/ponytail/extra.md").unlink()
+        (self.root / "licenses/ponytail-LICENSE").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "license changed"):
+            MODULE["verify_vendor"](self.root)
 
-    def test_behavior_policy_replacements_preserve_safety_and_scope(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"caveman", "i-have-adhd", "ponytail"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
-
-        caveman = (self.root / "skills/caveman/SKILL.md").read_text()
-        self.assertIn("does not persist user state", caveman)
-        self.assertIn("destructive-action warnings", caveman)
-
-        action_first = (self.root / "skills/i-have-adhd/SKILL.md").read_text()
-        self.assertIn("Do not invent time estimates", action_first)
-        self.assertIn("output preference", action_first)
-
-        ponytail = (self.root / "skills/ponytail/SKILL.md").read_text()
-        self.assertIn("root cause", ponytail)
-        self.assertIn("security controls", ponytail)
-        self.assertIn("rather than line count alone", ponytail)
-
-    def test_security_and_design_replacements_are_bounded(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"codeql", "hallmark", "skillspector"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
-
-        codeql = (self.root / "skills/codeql/SKILL.md").read_text()
-        self.assertIn("immutable commit SHAs", codeql)
-        self.assertIn("green workflow file is not sufficient evidence", codeql)
-
-        hallmark = (self.root / "skills/hallmark/SKILL.md").read_text()
-        self.assertIn("template-like output", hallmark)
-        self.assertIn("not absolute bans", hallmark)
-
-        inspector = (self.root / "skills/skillspector/SKILL.md").read_text()
-        self.assertIn("static by default", inspector)
-        self.assertIn("No findings", inspector)
-        self.assertIn("separate authorized action", inspector)
-
-    def test_turnstile_replacement_is_secret_safe_and_non_destructive(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        self.assertIn("turnstile-spin", rows)
-        self.assertEqual(rows["turnstile-spin"]["license"], "LICENSE")
-        content = (self.root / "skills/turnstile-spin/SKILL.md").read_text()
-        self.assertIn("server-only credential material", content)
-        self.assertIn("Do not trust the presence of a client token alone", content)
-        self.assertIn("does not own deployment", content)
-        self.assertIn("recursively delete an arbitrary deployment directory", content)
-        self.assertIn("provider-supported test credentials", content)
+    def test_vendored_skill_cannot_be_claimed_by_two_sources(self):
+        self.edit("skills/vendor-lock.json",
+                  lambda d: d["sources"]["ponytail"]["skills"].update({"caveman": "skills/caveman"}))
+        with self.assertRaisesRegex(ValueError, "more than one source"):
+            MODULE["verify_vendor"](self.root)
 
     def test_original_skill_references_are_validated(self):
         path = self.root / 'skills/repository-migration/SKILL.md'
