@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { runBox, runWithInferenceProxy } from '../../runtime/review-remediation/sandbox.mjs';
+import { runBox, runWithInferenceProxy, createQuotaWorkspace,
+  removeQuotaWorkspace } from '../../runtime/review-remediation/sandbox.mjs';
 
 async function withDocker(script, check) {
   const root=await mkdtemp(join(tmpdir(),'review-cleanup-'));
@@ -35,6 +36,28 @@ test('an already absent container accepts cleanup after a failed remove',async()
     process.exit(0);
   `,async root=>{
     assert.equal((await runBox('image',root,['agent'])).code,0);
+  });
+});
+
+test('quota workspace setup retains its mount and cleanup removes its volume',async()=>{
+  await withDocker(`
+    const fs=require('node:fs');
+    const path=require('node:path');
+    const args=process.argv.slice(2);
+    fs.appendFileSync(path.join(__dirname,'commands'),JSON.stringify(args)+String.fromCharCode(10));
+    if(args[0]==='volume' && args[1]==='create')console.log(args.at(-1));
+    if(args[0]==='inspect')console.log('true');
+    process.exit(0);
+  `,async root=>{
+    const workspace=await createQuotaWorkspace('image',root);
+    await removeQuotaWorkspace(workspace);
+    const commands=(await readFile(join(root,'commands'),'utf8')).trim().split('\n').map(JSON.parse);
+    const create=commands.find(args=>args[0]==='volume' && args[1]==='create');
+    assert.ok(create.some(arg=>arg.includes('size=536870912')));
+    assert.ok(create.some(arg=>arg.includes('nr_inodes=100000')));
+    assert.ok(commands.some(args=>args[0]==='run' && args.some(arg=>arg.includes(workspace.name))));
+    assert.ok(commands.some(args=>args[0]==='rm' && args.includes(workspace.holder)));
+    assert.ok(commands.some(args=>args[0]==='volume' && args[1]==='rm' && args.includes(workspace.name)));
   });
 });
 

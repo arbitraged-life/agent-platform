@@ -8,7 +8,12 @@ import tarfile
 
 def extract(archive, destination):
     root = Path(destination)
-    root.mkdir(parents=True, exist_ok=False)
+    try:
+        root.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        root_stat = root.lstat()
+        if not stat.S_ISDIR(root_stat.st_mode) or any(root.iterdir()):
+            raise ValueError("archive destination is not an empty directory")
     root_stat = root.lstat()
     directory_names = {(root_stat.st_dev, root_stat.st_ino): ""}
 
