@@ -98,27 +98,27 @@
     },
     "skills/cloudflare-email-service/SKILL.md": {
       "upstream_sha256": "a62531900a08f9f6c352061d42e8b10a35009f5e1c6f91bbf18752feedad5a79",
-      "sha256": "a39db32111960c7e4344a550edb819a5a2532edfc83972cac5740d64c71a0a5c"
+      "sha256": "bb42aba50f6ac1d48068802ab0ebeae452a73a89be16ac5446865c45de3fdbed"
     },
     "skills/cloudflare-email-service/references/cli-and-mcp.md": {
       "upstream_sha256": "906aa333331e080a275a4ba3d4c342281b655afcef25a2081d197a396a3da913",
-      "sha256": "906aa333331e080a275a4ba3d4c342281b655afcef25a2081d197a396a3da913"
+      "sha256": "67865ce294f425d5d6b3766e697f44287dc982acf3d97fb3f30ee3653b18197a"
     },
     "skills/cloudflare-email-service/references/deliverability.md": {
       "upstream_sha256": "174ff9cafe8e87c98faf2e25b30acb8889cd108caabe55b71c0db2bcb23077a7",
-      "sha256": "174ff9cafe8e87c98faf2e25b30acb8889cd108caabe55b71c0db2bcb23077a7"
+      "sha256": "46a8b5d8969d7de813d4a3200811fb5015f0bd69ad63a4c8a6c91e6e494f3b52"
     },
     "skills/cloudflare-email-service/references/rest-api.md": {
       "upstream_sha256": "edc9da52397ed70db9a0a520d5d7d075d6acd396fd8637e34c6dc1252a3303e7",
-      "sha256": "edc9da52397ed70db9a0a520d5d7d075d6acd396fd8637e34c6dc1252a3303e7"
+      "sha256": "f32ecacea9b4293381fd87270183a57d3dd95ae66cf6ca0ccffa8fc614bd4548"
     },
     "skills/cloudflare-email-service/references/routing.md": {
       "upstream_sha256": "db54ef436d72bfa1454a6da95be6a33b29b94266a1e8d1bffe86ffe0e007565c",
-      "sha256": "db54ef436d72bfa1454a6da95be6a33b29b94266a1e8d1bffe86ffe0e007565c"
+      "sha256": "de582c1027d2b81d3dcf999abeea044034778fa93cd318ed27188b377221c67f"
     },
     "skills/cloudflare-email-service/references/sending.md": {
       "upstream_sha256": "e7164e0a96c11fcccb0c684695e3c475a81e4f210891b83503bdda392232f47f",
-      "sha256": "e7164e0a96c11fcccb0c684695e3c475a81e4f210891b83503bdda392232f47f"
+      "sha256": "c9c8d5f1ef93894c120dcb3b8a837b8748399895f70004bbc026c28902b74dcc"
     },
     "skills/cloudflare/SKILL.md": {
       "upstream_sha256": "99be50a67ea1dbae086af3f2bac668c38dd57f71b25ed11f754827a7f206a89d",
@@ -1455,8 +1455,28 @@
       "sha256": "6d79e9626c2579fcfe9564ffee084534413a35623a0719126ec106a4d610ff41"
     },
     "skills/cloudflare-email-service/SKILL.md": {
-      "reason": "Use canonical Agents documentation link",
-      "sha256": "a39db32111960c7e4344a550edb819a5a2532edfc83972cac5740d64c71a0a5c"
+      "reason": "Use canonical Agents documentation link and separate code guidance from effect-specific provider authorization",
+      "sha256": "bb42aba50f6ac1d48068802ab0ebeae452a73a89be16ac5446865c45de3fdbed"
+    },
+    "skills/cloudflare-email-service/references/cli-and-mcp.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "67865ce294f425d5d6b3766e697f44287dc982acf3d97fb3f30ee3653b18197a"
+    },
+    "skills/cloudflare-email-service/references/deliverability.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "46a8b5d8969d7de813d4a3200811fb5015f0bd69ad63a4c8a6c91e6e494f3b52"
+    },
+    "skills/cloudflare-email-service/references/rest-api.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "f32ecacea9b4293381fd87270183a57d3dd95ae66cf6ca0ccffa8fc614bd4548"
+    },
+    "skills/cloudflare-email-service/references/routing.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "de582c1027d2b81d3dcf999abeea044034778fa93cd318ed27188b377221c67f"
+    },
+    "skills/cloudflare-email-service/references/sending.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "c9c8d5f1ef93894c120dcb3b8a837b8748399895f70004bbc026c28902b74dcc"
     },
     "skills/cloudflare/references/durable-objects/README.md": {
       "reason": "Repair upstream link to absent WebSockets directory using bundled API reference",
