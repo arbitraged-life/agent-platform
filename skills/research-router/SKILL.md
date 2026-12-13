@@ -37,14 +37,17 @@ the conclusion. Do not broaden scope to look thorough.
 | Law and regulation | Official or government legal sources |
 | The user's own files, mail, calendar, tasks | The authorized connected app, only when the question is about that material |
 
-Physical products, prices, and deals: use the `shopping-research` skill. A long
+Products, consumer services and their plans, prices, and deals: use the
+`shopping-research` skill. Choosing among AI tools or repositories for adoption:
+use `evaluator-comparer` where available. A long
 written report that needs parallel research workers: use the host's dedicated
 deep-research workflow only when the user asks for that depth. Use the smallest
 sufficient set and run independent queries in parallel.
 
 ## 4. Mode procedures
 
-**Deep or multi-part.** Split into three to seven subquestions. For each, name a
+**Deep or multi-part.** Split into as many subquestions as the request actually
+has; three to seven is typical for broad questions, not a minimum. For each, name a
 primary source and an independent corroborating family; add community sources
 only when lived experience matters. Trace secondary claims to originals, watch
 for circular sourcing, and search explicitly for counterevidence. Do not average
