@@ -94,8 +94,9 @@ protects `main` and `master`. Keep that list aligned with actual branch rules:
 only linked non-protected worktrees may be writable. Read-only packets cannot
 select a workspace-write profile, even when that profile also permits `read`.
 Codex profiles must specify a nonempty executable path; manual handoff-only
-profiles need not. The policy approval digest covers resolved executable,
-workspace roots, and state directory, not just literal policy JSON. Moving
+profiles need not. The policy approval digest covers the resolved executable,
+the fixed namespace launcher, Node runtime, trusted PID 1 helper, workspace
+roots, and state directory, not just literal policy JSON. Moving
 a relative policy path to a different executable invalidates prior approval.
 An optional per-profile `max_output_bytes` can lower the default 10 MiB output
 ceiling; unsupported/unknown policy settings fail closed.
@@ -249,24 +250,20 @@ Acceptance revalidates the packet digest against the approved packet before
 checking criteria, and compares the live workspace fingerprint with the one
 recorded when the child returned before recording `verified-complete`. Drift
 leaves the run `returned` for inspection; the acceptance lock is released.
-If a returned run cannot obtain its final workspace
-fingerprint, or leaves descendant processes in its owned Unix process group,
-it remains `needs-review`, not `verified-complete`. The supervisor terminates
-that process group before releasing the workspace lock; if it cannot confirm
-termination the lock remains for manual inspection. On macOS, a denied
-signal-zero probe falls back to a bounded `/bin/ps` inspection with explicit
-Unix 2003 process-group selection, independent of inherited legacy command mode.
-The inspection includes detached members without a controlling terminal and
-checks every reported process-group ID. A nonempty result for the owned group
-consisting entirely of zombies proves that no member can continue work.
-If the listing has no matches and no diagnostic, the supervisor probes the group
-once more. Only `ESRCH` on that probe confirms the group disappeared during
-inspection. Live members, mismatched groups and inconclusive results retain the lock.
-A denied termination signal is rechecked against the same evidence rather than
-ignored; unresolved permission failures still retain the lock.
-A pending cancellation poll cannot schedule another signal after the child
-closes or the run is released. Other process groups and Windows descendants
-are not confined by this mechanism. A successful child is `returned`; controller inspection with
+If a returned run cannot obtain its final workspace fingerprint, or leaves
+processes in its outer supervisor group, it remains `needs-review`, not
+`verified-complete`. Every automatic launch uses fixed `/usr/bin/unshare` flags
+to create a fresh unprivileged user and PID namespace. A hashed trusted helper
+must start as PID 1 and remains alive while it runs the approved executable.
+When that executable returns, or timeout/cancellation terminates PID 1, Linux
+terminates every process in the namespace, including descendants that called
+`setsid`, changed process group, or created nested PID namespaces. The router
+then confirms the outer supervisor group is empty before releasing the workspace
+lock; uncertainty retains the lock for inspection. The `doctor` command probes
+the complete namespace/helper path, and unavailable namespace support blocks
+automatic launch in favor of a manual handoff. A pending cancellation poll
+cannot schedule another signal after the child closes or the run is released.
+A successful child is `returned`; controller inspection with
 artifact hashes and per-criterion evidence is required for
 `verified-complete`. A stale heartbeat becomes `unknown`; do not automatically
 restart or clear its workspace lock.
@@ -303,6 +300,6 @@ unrelated uncommitted changes. Do not silently grant additional permissions,
 upgrade running agents, create duplicate queues, or attach every transcript to
 memory. Existing maintenance workflows should report drift and unresolved runs.
 
-Automatic process execution supports POSIX process groups. Windows uses manual handoffs until process-tree supervision is available. Exceptional exits retain the workspace lock and report `cleanup-uncertain` if descendant termination cannot be confirmed.
+Automatic process execution requires Linux unprivileged user/PID namespaces and the fixed `/usr/bin/unshare` launcher. Other hosts use manual handoffs. Exceptional exits retain the workspace lock and report `cleanup-uncertain` if supervisor termination cannot be confirmed.
 
 A test-only task can use a writable sandbox because tests execute repository code, but any resulting workspace change requires review unless the task also authorizes `edit`. This includes generated test artifacts; acceptance does not silently widen task actions.

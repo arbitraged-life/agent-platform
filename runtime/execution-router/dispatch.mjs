@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateTask, taskId, digest, contained, resolveProfile, workspaceFingerprint, doctorProfile, cleanEnvironment, exec, executableIdentity, VERSION } from './policy.mjs';
-import { codexAdapter } from './codex.mjs';
+import { codexAdapter, processSupervisor } from './codex.mjs';
 const now=()=>new Date().toISOString();
 const runDir=(policy,id)=>path.join(policy.state_dir,'runs',taskId(id));
 async function json(filename,value) {
@@ -109,7 +109,7 @@ export async function prepare(policy,input) {
  const task=validateTask(input);const {workspace,profile}=await resolveProfile(policy,task); task.workspace=workspace;
  const reviewSnapshotDigest=await reviewSnapshot(policy,task);
  if(contained(workspace,policy.state_dir)) await mkdir(path.dirname(policy.state_dir),{recursive:true,mode:0o700});
- const fingerprint=await workspaceFingerprint(workspace,policy.state_dir),executable=await executableIdentity(profile),id=task.task_id;
+ const fingerprint=await workspaceFingerprint(workspace,policy.state_dir),executable=await executableIdentity(profile),supervisor=await processSupervisor.identity(profile),id=task.task_id;
  if(task.review_context.kind==='pr-review' && fingerprint.head!==task.review_context.head_sha)
   throw new Error('PR review head differs from workspace HEAD; do not dispatch unreviewed code');
  await mkdir(path.join(policy.state_dir,'runs'),{recursive:true,mode:0o700});
@@ -119,8 +119,8 @@ export async function prepare(policy,input) {
  try {
   owner=await lstat(dir);
   if(!owner.isDirectory())throw new Error('Task preparation directory ownership changed');
-  const prepared={router_version:VERSION,status:'prepared',task_id:id,project:task.project,created_at:now(),expires_at:new Date(Date.now()+86400000).toISOString(),policy_digest:policy.config_digest,workspace_fingerprint:fingerprint,packet_digest:digest(task),review_snapshot_digest:reviewSnapshotDigest,executable_identity:executable,profile:task.profile,verified:false};
-  prepared.approval_digest=digest({router_version:VERSION,packet:task,policy:policy.config_digest,workspace:fingerprint,executable,review_snapshot_digest:reviewSnapshotDigest,expires_at:prepared.expires_at});
+  const prepared={router_version:VERSION,status:'prepared',task_id:id,project:task.project,created_at:now(),expires_at:new Date(Date.now()+86400000).toISOString(),policy_digest:policy.config_digest,workspace_fingerprint:fingerprint,packet_digest:digest(task),review_snapshot_digest:reviewSnapshotDigest,executable_identity:executable,process_supervisor_identity:supervisor,profile:task.profile,verified:false};
+  prepared.approval_digest=digest({router_version:VERSION,packet:task,policy:policy.config_digest,workspace:fingerprint,executable,process_supervisor:supervisor,review_snapshot_digest:reviewSnapshotDigest,expires_at:prepared.expires_at});
   await json(path.join(dir,'packet.json'),task);await json(path.join(dir,'status.json'),prepared);
   const handoff=renderHandoff(task);
   await writeFile(path.join(dir,'HANDOFF.md'),handoff,{mode:0o600});
@@ -188,7 +188,7 @@ async function stopRemainingGroup(child) {
  return {lingering:true,stopped:!await groupAlive(child)};
 }
 export async function runPrepared(policy,id,approval={}) {
- if(process.platform==='win32')throw new Error('Windows process-tree supervision is not supported; use a manual handoff');
+ if(process.platform!=='linux')throw new Error('Automatic process containment requires Linux PID namespaces; use a manual handoff');
  const dir=runDir(policy,id);const state=await readJson(path.join(dir,'status.json'));
  if(state.status!=='prepared')throw new Error('Run is not prepared; retries require a new task_id and approval');
  if(!approval.approved_digest || typeof approval.approval_ref!=='string' || approval.approval_ref.trim().length<8)throw new Error('Explicit approval digest and user approval reference required');
@@ -197,10 +197,11 @@ export async function runPrepared(policy,id,approval={}) {
  if(state.policy_digest!==policy.config_digest)throw new Error('Prepared policy changed; prepare a new handoff');
  const task=await readJson(path.join(dir,'packet.json'));
  if(digest(task)!==state.packet_digest)throw new Error('Packet digest changed; approval invalid');
- if(state.router_version!==VERSION || state.approval_digest!==digest({router_version:VERSION,packet:task,policy:state.policy_digest,workspace:state.workspace_fingerprint,executable:state.executable_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at}))throw new Error('Prepared router version or approval changed; prepare a new handoff');
+ if(state.router_version!==VERSION || state.approval_digest!==digest({router_version:VERSION,packet:task,policy:state.policy_digest,workspace:state.workspace_fingerprint,executable:state.executable_identity,process_supervisor:state.process_supervisor_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at}))throw new Error('Prepared router version or approval changed; prepare a new handoff');
  const {profile,workspace}=await resolveProfile(policy,task);
- const executable=await executableIdentity(profile);
+ const executable=await executableIdentity(profile),supervisor=await processSupervisor.identity(profile);
  if(digest(executable)!==digest(state.executable_identity))throw new Error('Prepared executable changed; prepare a new handoff');
+ if(digest(supervisor)!==digest(state.process_supervisor_identity))throw new Error('Prepared process supervisor changed; prepare a new handoff');
  const input=await readFile(path.join(dir,'HANDOFF.md'),'utf8');
  if(input!==renderHandoff(task))throw new Error('Rendered handoff changed; prepare a new handoff');
  if(profile.adapter!=='codex')throw new Error('Handoff-only profile: launch in the selected agent after approval');
@@ -228,13 +229,15 @@ export async function runPrepared(policy,id,approval={}) {
   if((await reviewSnapshot(policy,task))!==state.review_snapshot_digest)throw new Error('Q-first review changed before launch; prepare a new handoff');
   if(Date.parse(state.expires_at)<=Date.now())throw new Error('Prepared approval expired before launch');
   let childError;
-  const latestExecutable=await executableIdentity(profile);
+  const latestExecutable=await executableIdentity(profile),latestSupervisor=await processSupervisor.identity(profile);
   if(digest(latestExecutable)!==digest(state.executable_identity))throw new Error('Prepared executable changed; prepare a new handoff');
+  if(digest(latestSupervisor)!==digest(state.process_supervisor_identity))throw new Error('Prepared process supervisor changed; prepare a new handoff');
   if(pendingSignal)throw new Error('Launch cancelled before child creation');
   const running={...state,status:'running',started_at:now(),heartbeat_at:now(),approval_ref:approval.approval_ref,supervisor_pid:process.pid,verified:false};
   await json(path.join(dir,'status.json'),running);started=true;
   await event(dir,'started',{task_id:id,profile:task.profile,approval_ref:approval.approval_ref});
-  child=spawn(latestExecutable.path,args,{cwd:workspace,env:cleanEnvironment(),shell:false,detached:process.platform!=='win32',stdio:['pipe','pipe','pipe']});
+  const launch=processSupervisor.launch(latestSupervisor,latestExecutable.path,args);
+  child=spawn(launch.path,launch.args,{cwd:workspace,env:cleanEnvironment(),shell:false,detached:true,stdio:['pipe','pipe','pipe']});
   const finished=new Promise(resolve=>{child.on('error',err=>{closed=true;childError=err;resolve({code:null,signal:null});});child.on('close',(code,signal)=>{closed=true;resolve({code,signal});});});
   const terminate=reason=>{if(closed||finalized||stopReason)return;stopReason=reason;try{stopChild(child);}catch(error){ioError??=error;}hardKill=setTimeout(()=>{try{killChild(child);}catch(error){ioError??=error;}},2000);};
   terminateOwned=terminate;
