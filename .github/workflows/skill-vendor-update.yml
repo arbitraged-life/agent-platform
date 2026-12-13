@@ -74,7 +74,10 @@ jobs:
           fi
           # Repository scripts never see the write token.
           untrusted() { env -u UPDATE_TOKEN -u READ_TOKEN python3 -I "$@"; }
-          lock_field() { untrusted -c 'import json,sys; print(json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]][sys.argv[2]])' "$1" "$2"; }
+          lock_field() {
+            local source_id=$1 field=$2
+            untrusted -c 'import json,sys; print(json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]][sys.argv[2]])' "$source_id" "$field"
+          }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           base_sha=$(git rev-parse HEAD)
@@ -117,9 +120,9 @@ jobs:
             if git fetch --quiet "$remote" "refs/heads/$branch" 2>/dev/null &&
                [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
               echo "::notice::$branch already proposes $commit"
-              return 0
+            else
+              git push --quiet --force "$remote" "HEAD:refs/heads/$branch" || return 1
             fi
-            git push --quiet --force "$remote" "HEAD:refs/heads/$branch" || return 1
             body="Automated update of vendored skills from \`$source\` to [\`${commit:0:12}\`]($repo/commit/$commit).
 
           Upstream content is untrusted. Before merging, review the diff (including any scripts and changed instructions) and the license files. Compare: $repo/commits/$commit"

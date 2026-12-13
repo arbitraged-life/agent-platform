@@ -143,7 +143,7 @@ FRONTMATTER = re.compile(r'---[ \t]*\r?\n(.*?)^---[ \t]*\r?$', re.S | re.M)
 
 def frontmatter(text, name):
     import yaml  # Validation dependency (scripts/requirements-validation.txt); data only, safe_load.
-    match = FRONTMATTER.match(text)
+    match = FRONTMATTER.match(text.lstrip('\ufeff \t\r\n'))
     metadata = yaml.safe_load(match.group(1)) if match else None
     if not isinstance(metadata, dict) or metadata.get('name') != name:
         raise ValueError('Upstream SKILL.md name does not match its vendored folder: ' + name)

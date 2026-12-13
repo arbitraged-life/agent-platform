@@ -91,6 +91,7 @@ class VendorTests(unittest.TestCase):
         parse = VENDOR['frontmatter']
         self.assertEqual(parse('---\nname: demo\ndescription: run --- then deploy\n---\nbody\n', 'demo')['description'],
                          'run --- then deploy')
+        self.assertEqual(parse('\ufeff\n---\nname: demo\ndescription: d\n---\n', 'demo')['description'], 'd')
         for text in ['---\nname: demo\n---\n', '---\nname: other\ndescription: d\n---\n', 'no frontmatter']:
             with self.subTest(text=text), self.assertRaises(ValueError):
                 parse(text, 'demo')
