@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, rmdir, writeFile, readFile, chmod, symlink, unlink, link } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, rmdir, writeFile, readFile, chmod, symlink, unlink, link, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,32 @@ async function fixture(mode='success') {
  await writeFile(policyPath,JSON.stringify(data));
  return {root,workspace,policyPath,data,policy:await loadPolicy(policyPath)};
 }
+test('Claude Pro requires approval, current quota and first-party login before restricted dispatch',async()=>{
+ const f=await fixture(),bin=path.join(f.root,'claude'),quota=path.join(await realpath(f.root),'usage.json');
+ const profile={adapter:'claude',executable:bin,quota_file:quota,sandbox:'read-only',actions:['read'],max_seconds:10};
+ f.data.profiles.specialist=profile;
+ await writeFile(f.policyPath,JSON.stringify(f.data));
+ await writeFile(bin,`#!/usr/bin/env node
+ const args=process.argv.slice(2),fs=require('node:fs');
+ if(args.includes('--help'))console.log('--restricted --safe-mode --strict-mcp-config --no-session-persistence --tools --permission-mode --output-format --model --print');
+ else if(args.includes('auth'))console.log(JSON.stringify({loggedIn:true,authMethod:fs.existsSync('bad-login')?'api_key':'claude.ai',apiProvider:'firstParty',subscriptionType:'pro'}));
+ else {
+  if(!args.includes('--restricted')||!args.includes('--safe-mode')||!args.includes('--strict-mcp-config')||args[args.indexOf('--tools')+1]!=='Read,Glob,Grep'||process.env.ANTHROPIC_API_KEY)process.exit(2);
+  console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:'review complete'}));
+ }`,{mode:0o700});
+ const policy=await loadPolicy(f.policyPath),p=await prepare(policy,packet(f.workspace,{profile:'specialist'}));
+ const launch=()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'fixture approval'});
+ await assert.rejects(()=>runPrepared(policy,'router-test'),/Explicit approval/);
+ const usage=(age,used)=>writeFile(quota,JSON.stringify({provider:'claude',observed_at:new Date(Date.now()-age).toISOString(),used_percent:used}));
+ await usage(600000,10);await assert.rejects(launch,/quota/);
+ await usage(0,95);await assert.rejects(launch,/quota/);
+ await usage(0,25);
+ await writeFile(path.join(f.root,'bad-login'),'');
+ await assert.rejects(launch,/subscription/);
+ await unlink(path.join(f.root,'bad-login'));
+ assert.equal((await launch()).status,'returned');
+ assert.equal(await readFile(path.join(path.dirname(p.handoff_path),'agent-final.txt'),'utf8'),'review complete');
+});
 test('owner-native capability wins over unnecessary delegation',()=>assert.equal(routeTask({native_available:true,local_available:true}).route,'chatgpt-native'));
 test('local files use Desktop Commander directly',()=>assert.equal(routeTask({local_available:true}).route,'chatgpt-local'));
 test('complexity alone does not create a handoff',()=>assert.equal(routeTask({local_available:true,complexity:'high'}).route,'chatgpt-local'));

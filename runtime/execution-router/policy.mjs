@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { codexAdapter } from './codex.mjs';
+import { doctorClaude } from './claude.mjs';
 
 export const VERSION = '1.1.0';
 export const exec = promisify(execFile);
@@ -46,7 +47,7 @@ function nulPaths(bytes) {
  return names;
 }
 export async function executableIdentity(profile) {
- return profile.adapter==='codex'?codexAdapter.executableIdentity(profile):null;
+ return ['codex','claude'].includes(profile.adapter)?codexAdapter.executableIdentity(profile):null;
 }
 async function* trackedEntries(workspace) {
  const child=spawn('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'ls-files','--cached','--stage','-z'],{env:cleanEnvironment(),stdio:['ignore','pipe','ignore']});
@@ -146,16 +147,19 @@ export async function loadPolicy(filename) {
  const roots=await Promise.all(raw.workspace_roots.map(v=>realpath(expand(v,base))));
  const profiles=Object.create(null);
  for (const [name,p] of Object.entries(raw.profiles)) {
-  check(p.adapter==='codex' || p.adapter==='manual',`Unsupported adapter: ${name}`);
+  check(['codex','claude','manual'].includes(p.adapter),`Unsupported adapter: ${name}`);
+  if(p.adapter==='claude'){
+   check(p.sandbox==='read-only'&&typeof p.executable==='string'&&p.executable.trim()&&typeof p.quota_file==='string'&&path.isAbsolute(p.quota_file),`Claude requires read-only access, executable and absolute quota_file: ${name}`);
+  }
   check(['read-only','workspace-write'].includes(p.sandbox),`Unsupported sandbox: ${name}`);
   check(Array.isArray(p.actions) && p.actions.length>0 && p.actions.every(a=>ACTIONS.has(a)),`Invalid profile actions: ${name}`);
   check(Number.isInteger(p.max_seconds) && p.max_seconds>=1 && p.max_seconds<=1800,`Invalid max_seconds: ${name}`);
   check(p.sandbox!=='read-only' || p.actions.every(a=>a==='read'),`Read-only profile cannot edit/test: ${name}`);
   check(p.sandbox!=='workspace-write' || p.requires_isolated_worktree===true,`Write profile requires isolated worktree: ${name}`);
   if(p.max_output_bytes!==undefined)check(Number.isInteger(p.max_output_bytes)&&p.max_output_bytes>=1&&p.max_output_bytes<=10*1024*1024,`Invalid max_output_bytes: ${name}`);
-  for (const k of Object.keys(p)) check(['adapter','executable','sandbox','actions','max_seconds','max_output_bytes','requires_isolated_worktree','requires_chatgpt_login','description'].includes(k),`Unknown profile setting: ${k}`);
+  for (const k of Object.keys(p)) check(['adapter','executable','sandbox','actions','max_seconds','max_output_bytes','requires_isolated_worktree','requires_chatgpt_login','description'].includes(k)||(p.adapter==='claude'&&k==='quota_file'),`Unknown profile setting: ${k}`);
   if(p.adapter==='codex')codexAdapter.validateProfile(p,name);
-  profiles[name]={...p,...(p.executable?{executable:p.adapter==='codex'?await canonicalPath(expand(p.executable,base)):expand(p.executable,base)}:{})};
+  profiles[name]={...p,...(p.executable?{executable:p.adapter!=='manual'?await canonicalPath(expand(p.executable,base)):expand(p.executable,base)}:{})};
  }
  const review_tools=raw.review_tools?Object.fromEntries(await Promise.all(
   Object.entries(raw.review_tools).map(async ([name,executable])=>[name,await executableIdentity({adapter:'codex',executable})]))):undefined;
@@ -282,6 +286,7 @@ export async function workspaceFingerprint(workspace,stateDir) {
  return {head,digest:digest({head,ref,gitDir,tracked,untracked:hashes,emptyDirs})};
 }
 export async function doctorProfile(profile) {
+ if(profile.adapter==='claude')return doctorClaude(profile,exec,cleanEnvironment());
  check(profile.adapter==='codex','This profile is handoff-only; no validated launch adapter');
  return codexAdapter.doctor(profile,exec,cleanEnvironment);
 }
