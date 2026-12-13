@@ -87,13 +87,20 @@ class VendorTests(unittest.TestCase):
         rows = json.loads((self.root / 'skills/catalog.json').read_text())['skills']
         self.assertEqual(rows[0]['description'], 'd')
 
+    def test_frontmatter_needs_fences_name_and_description(self):
+        parse = VENDOR['frontmatter']
+        self.assertEqual(parse('---\nname: demo\ndescription: run --- then deploy\n---\nbody\n', 'demo')['description'],
+                         'run --- then deploy')
+        for text in ['---\nname: demo\n---\n', '---\nname: other\ndescription: d\n---\n', 'no frontmatter']:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                parse(text, 'demo')
+
     def test_unpinned_or_non_github_source_is_refused(self):
         lock = json.loads((self.root / 'skills/vendor-lock.json').read_text())
         for field, value in [('commit', 'main'), ('repository', 'file:///tmp/x')]:
             source = dict(lock['sources']['fixture'], **{field: value})
             with self.subTest(field=field), self.assertRaises(ValueError):
                 VENDOR['validate_source']('fixture', source)
-
 
     def test_option_like_git_arguments_and_paths_are_refused(self):
         for value in ['--upload-pack=touch /tmp/x', '-c']:

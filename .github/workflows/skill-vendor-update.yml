@@ -55,59 +55,94 @@ jobs:
         run: python3 -I -m unittest discover -s tests -p test_skill_vendor.py -v
       - name: Update each source and open or refresh its pull request
         env:
-          GH_TOKEN: ${{ secrets.SKILL_UPDATE_TOKEN || github.token }}
+          UPDATE_TOKEN: ${{ secrets.SKILL_UPDATE_TOKEN || github.token }}
+          READ_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          BASE: ${{ github.event.repository.default_branch }}
+          EVENT: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
           ONLY_SOURCE: ${{ inputs.source }}
-          # Writes only from this public repository's default branch, on the schedule
-          # or an explicit dispatch with dry_run=false.
-          WRITE: >-
-            ${{ github.repository == 'arbitraged-life/agent-platform' &&
-                github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
-                (github.event_name == 'schedule' ||
-                 (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)) }}
         run: |
           set -euo pipefail
+          # Schedule payloads carry no repository object, so look the default branch up.
+          base=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPOSITORY" --jq .default_branch)
+          # Writes only from this public repository's default branch, on the schedule
+          # or an explicit dispatch with dry_run=false.
+          write=false
+          if [ "$REPOSITORY" = arbitraged-life/agent-platform ] && [ "$GITHUB_REF" = "refs/heads/$base" ] &&
+             { [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$DRY_RUN" = false ]; }; }; then
+            write=true
+          fi
+          # Repository scripts never see the write token.
+          untrusted() { env -u UPDATE_TOKEN -u READ_TOKEN python3 -I "$@"; }
+          lock_field() { untrusted -c 'import json,sys; print(json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]][sys.argv[2]])' "$1" "$2"; }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           base_sha=$(git rev-parse HEAD)
-          if [ -n "$ONLY_SOURCE" ]; then
-            sources="$ONLY_SOURCE"
+          all=$(untrusted -c 'import json; print("\n".join(sorted(json.load(open("skills/vendor-lock.json"))["sources"])))')
+          if [ -z "$ONLY_SOURCE" ]; then
+            sources=$all
+          elif printf '%s\n' "$all" | grep -qxF -- "$ONLY_SOURCE"; then
+            sources=$ONLY_SOURCE
           else
-            sources=$(python3 -I -c 'import json; print("\n".join(sorted(json.load(open("skills/vendor-lock.json"))["sources"])))')
+            echo "::error::unknown source id" >&2
+            exit 1
           fi
-          for source in $sources; do
-            case "$source" in *[!a-z0-9-]*|'') echo "invalid source id: $source" >&2; exit 1 ;; esac
-            branch="skills/update-$source"
-            git checkout --quiet --force -B "$branch" "$base_sha"
-            python3 -I scripts/skill_vendor.py --latest --catalog "$source"
-            if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+          failed=""
+          update_source() {
+            local source=$1 branch="skills/update-$1" commit repo folders open_pr body
+            git checkout --quiet --force -B "$branch" "$base_sha" || return 1
+            git clean -ffdxq -- skills licenses || return 1
+            untrusted scripts/skill_vendor.py --latest --catalog -- "$source" || return 1
+            if git diff --quiet && [ -z "$(git ls-files --others -- skills licenses)" ]; then
               echo "::notice::$source is current"
-              continue
+              return 0
             fi
-            commit=$(python3 -I -c 'import json,sys; print(json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]]["commit"])' "$source")
-            repo=$(python3 -I -c 'import json,sys; print(json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]]["repository"])' "$source")
-            if ! python3 -I scripts/skills.py validate; then
+            commit=$(lock_field "$source" commit)
+            repo=$(lock_field "$source" repository)
+            if ! untrusted scripts/skills.py validate; then
               echo "::warning::$source at $commit fails skill validation; opening the PR anyway for review"
             fi
-            git add -A skills licenses
+            # Force-add the source's folders so ignored upstream files match the lock.
+            folders=$(untrusted -c 'import json,sys; print("\n".join("skills/" + n for n in json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]]["skills"]))' "$source")
+            # shellcheck disable=SC2086 # folders are validated skill names, one per line
+            git add -A --force -- $folders licenses skills/vendor-lock.json skills/catalog.json || return 1
             git diff --cached --stat
-            if [ "$WRITE" != "true" ]; then
+            if [ "$write" != true ]; then
               echo "::notice::dry run: $source would move to $commit"
-              git reset --quiet --hard "$base_sha"
-              continue
+              return 0
             fi
             git commit --quiet -m "chore(skills): update vendored $source to ${commit:0:12}" \
-              -m "Upstream: $repo/commit/$commit"
-            git push --quiet --force "https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git" "HEAD:refs/heads/$branch"
-            open=$(gh api "repos/$REPOSITORY/pulls?state=open&head=${REPOSITORY%%/*}:$branch" --jq 'length')
-            if [ "$open" = "0" ]; then
-              body="Automated update of vendored skills from \`$source\` to [\`${commit:0:12}\`]($repo/commit/$commit).
+              -m "Upstream: $repo/commit/$commit" || return 1
+            remote="https://x-access-token:${UPDATE_TOKEN}@github.com/${REPOSITORY}.git"
+            if git fetch --quiet "$remote" "refs/heads/$branch" 2>/dev/null &&
+               [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+              echo "::notice::$branch already proposes $commit"
+              return 0
+            fi
+            git push --quiet --force "$remote" "HEAD:refs/heads/$branch" || return 1
+            body="Automated update of vendored skills from \`$source\` to [\`${commit:0:12}\`]($repo/commit/$commit).
 
           Upstream content is untrusted. Before merging, review the diff (including any scripts and changed instructions) and the license files. Compare: $repo/commits/$commit"
-              gh api "repos/$REPOSITORY/pulls" -f title="chore(skills): update vendored $source" \
-                -f head="$branch" -f base="$BASE" -f body="$body" --jq .html_url
+            open_pr=$(GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$REPOSITORY/pulls?state=open&base=$base&head=${REPOSITORY%%/*}:$branch" --jq '.[0].number // empty')
+            if [ -z "$open_pr" ]; then
+              GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$REPOSITORY/pulls" -f title="chore(skills): update vendored $source" \
+                -f head="$branch" -f base="$base" -f body="$body" --jq .html_url
             else
-              echo "::notice::refreshed the existing PR for $branch"
+              GH_TOKEN="$UPDATE_TOKEN" gh api -X PATCH "repos/$REPOSITORY/pulls/$open_pr" -f body="$body" --jq .html_url
+            fi
+          }
+          for source in $sources; do
+            case "$source" in
+              *[!a-z0-9-]*|''|-*) echo "::error::invalid source id" >&2; exit 1 ;;
+              *) ;;
+            esac
+            if ! update_source "$source"; then
+              echo "::error::$source update failed; continuing with the remaining sources"
+              failed="$failed $source"
             fi
           done
+          git checkout --quiet --force "$base_sha"
+          if [ -n "$failed" ]; then
+            echo "::error::failed sources:$failed"
+            exit 1
+          fi

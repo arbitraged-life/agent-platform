@@ -138,20 +138,30 @@ def write_source(root, lock, source_id, git_dir):
     lock['files'] = dict(sorted(lock['files'].items()))
 
 
+FRONTMATTER = re.compile(r'---[ \t]*\r?\n(.*?)^---[ \t]*\r?$', re.S | re.M)
+
+
+def frontmatter(text, name):
+    import yaml  # Validation dependency (scripts/requirements-validation.txt); data only, safe_load.
+    match = FRONTMATTER.match(text)
+    metadata = yaml.safe_load(match.group(1)) if match else None
+    if not isinstance(metadata, dict) or metadata.get('name') != name:
+        raise ValueError('Upstream SKILL.md name does not match its vendored folder: ' + name)
+    description = metadata.get('description')
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError('Upstream SKILL.md has no description: ' + name)
+    return metadata
+
+
 def refresh_catalog(root, names):
     """Keep catalog descriptions equal to the vendored SKILL.md frontmatter."""
-    import yaml  # Validation dependency (scripts/requirements-validation.txt); data only, safe_load.
     path = root / 'skills/catalog.json'
     catalog = json.loads(path.read_text())
     rows = {row['name']: row for row in catalog['skills']}
     for name in names:
-        text = (root / 'skills' / name / 'SKILL.md').read_text()
-        metadata = yaml.safe_load(text.split('---', 2)[1])
-        if not isinstance(metadata, dict) or metadata.get('name') != name:
-            raise ValueError('Upstream SKILL.md name does not match its vendored folder: ' + name)
         if name not in rows:
             raise ValueError('Vendored skill missing from catalog: ' + name)
-        rows[name]['description'] = metadata['description']
+        rows[name]['description'] = frontmatter((root / 'skills' / name / 'SKILL.md').read_text(), name)['description']
     path.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + '\n')
 
 
@@ -175,9 +185,10 @@ def sync(root, source_ids, latest, git_dir=None, catalog=False):
             with tempfile.TemporaryDirectory(prefix='skill-vendor-') as directory:
                 write_source(root, lock, source_id, fetch(source['repository'], source['commit'], directory))
         changed.append(source_id)
+    if catalog:
+        # Before the lock moves, so a failed refresh leaves the source stale and a rerun retries it.
+        refresh_catalog(root, [name for source_id in source_ids for name in lock['sources'][source_id]['skills']])
     path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + '\n')
-    if catalog and changed:
-        refresh_catalog(root, [name for source_id in changed for name in lock['sources'][source_id]['skills']])
     return changed
 
 
