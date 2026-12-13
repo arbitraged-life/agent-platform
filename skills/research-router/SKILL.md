@@ -1,6 +1,6 @@
 ---
 name: research-router
-description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
+description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
 ---
 
 # Research Router
@@ -38,8 +38,7 @@ the conclusion. Do not broaden scope to look thorough.
 | The user's own files, mail, calendar, tasks | The authorized connected app, only when the question is about that material |
 
 Products, consumer services and their plans, prices, and deals: use the
-`shopping-research` skill. Deciding whether to adopt a specific tool,
-library, or repository after research: use `evaluating-new-projects`. A long
+`shopping-research` skill. A long
 written report that needs parallel research workers: use the host's dedicated
 deep-research workflow only when the user asks for that depth. Use the smallest
 sufficient set and run independent queries in parallel.
@@ -70,11 +69,19 @@ hosting model (SaaS, self-hosted, both), license, maintenance signals (release
 cadence, recent issue and PR activity, contributors) described qualitatively,
 integration surface (dependencies, infrastructure, configuration), lock-in, and
 fit with the user's stack. Mark unknown values as unclear rather than guessing.
-Default to a short shortlist to prototype. If the user is deciding whether to
-adopt a candidate, hand off to `evaluating-new-projects`. For research-only
-comparisons, give a single recommendation when requested and supported by the
-evidence and stated criteria; explain the trade-offs and any uncertainty that
-could change the choice.
+Default to a short shortlist to prototype. Give a single recommendation when
+requested and supported by the evidence and stated criteria; explain the
+trade-offs and any uncertainty that could change the choice. Adopting a
+candidate is a separate, reviewed change: test it in isolation against the
+current tool on the same inputs before installing anything persistently.
+
+**Applying an article or paper to a decision.** Name the decision first. Extract
+the source's claims, evidence, assumptions, and stated limits; keep them apart
+from your own synthesis. Map a claim to the user's system only where the source
+actually applies, and name transfer risks. If a guardrail is warranted, prefer
+the lightest one that would catch the demonstrated failure (an existing lint
+rule, configuration, focused test, or CI assertion) and show a failing and a
+passing example; a new tool or gate needs a stated cost and false-positive risk.
 
 **Claim verification.** Isolate the exact claim, find the original, look for
 independent corroboration and the strongest counterevidence, and conclude

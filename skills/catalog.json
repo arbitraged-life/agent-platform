@@ -14,33 +14,9 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "aggressive-repository-cleanup",
-      "description": "Remove verified obsolete repository state after authorized migration and independent acceptance.",
-      "path": "skills/aggressive-repository-cleanup/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "autonomous-pr-integration",
-      "description": "Safely integrate one or more reviewed branches into a pull request using explicit branch scope, incremental integration, deterministic verification, and current-head merge gates.",
-      "path": "skills/autonomous-pr-integration/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "caveman",
       "description": "Opt-in terse-response mode that compresses wording while preserving technical meaning, uncertainty, required warnings, and task structure.",
       "path": "skills/caveman/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "chatgpt-harness",
-      "description": "Use when a ChatGPT task should follow repository harness conventions, load portable agent-platform skills, operate across connected tools, or approximate OMP/Codex behavior inside ChatGPT.",
-      "path": "skills/chatgpt-harness/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "cleanup-verification-qa",
-      "description": "Independently verify a cleanup diff against its audited decisions before merge or final removal.",
-      "path": "skills/cleanup-verification-qa/SKILL.md",
       "license": "LICENSE"
     },
     {
@@ -62,28 +38,10 @@
       "license": "LICENSE"
     },
     {
-      "name": "cross-language-purity",
-      "description": "Verify repository-level invariants across languages and configuration using fail-closed, repository-root-aware checks with explicit evidence and no private-environment assumptions.",
-      "path": "skills/cross-language-purity/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "diagram-design",
-      "description": "Create clear architecture, flow, sequence, state, data-model, and other technical diagrams from explicit semantics, with readable layout, stable labels, and verifiable source-to-visual fidelity.",
-      "path": "skills/diagram-design/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "durable-objects",
       "description": "Create and review Cloudflare Durable Objects. Use when building stateful coordination (chat rooms, multiplayer games, booking systems), implementing RPC methods, SQLite storage, alarms, WebSockets, or reviewing DO code for best practices. Covers Workers integration, wrangler config, and testing with Vitest. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
       "path": "skills/durable-objects/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
-    },
-    {
-      "name": "evaluating-new-projects",
-      "description": "Evaluate a candidate repository, library, service, or developer tool with comparable evidence, isolated execution, explicit adoption criteria, and no host-side installation by default.",
-      "path": "skills/evaluating-new-projects/SKILL.md",
-      "license": "LICENSE"
     },
     {
       "name": "execution-router",
@@ -110,12 +68,6 @@
       "license": "LICENSE"
     },
     {
-      "name": "javascript-typescript-jest",
-      "description": "Write and review focused JavaScript or TypeScript Jest tests with explicit mock lifecycle, deterministic async behavior, and repository-consistent structure.",
-      "path": "skills/javascript-typescript-jest/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "markitdown",
       "description": "Convert documents to Markdown for downstream analysis using format-aware, version-pinned tooling with explicit OCR, privacy, and verification boundaries.",
       "path": "skills/markitdown/SKILL.md",
@@ -134,38 +86,20 @@
       "license": "LICENSE"
     },
     {
-      "name": "prompt-refiner",
-      "description": "Turn ambiguous or multi-system requests into explicit execution directives with bounded assumptions, acceptance criteria, and optional adapters, without persisting raw prompts by default.",
-      "path": "skills/prompt-refiner/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "q-first-pr-review",
       "description": "Triage Amazon Q Developer GitHub review findings before spending coding-agent inference. Use after opening a PR, when Q comments appear, or before a PR remediation/finalization pass.",
       "path": "skills/q-first-pr-review/SKILL.md",
       "license": "LICENSE"
     },
     {
-      "name": "repo-style-miner",
-      "description": "Mine accepted pull requests and reviewer feedback into a compact repository-specific style skill using observed evidence rather than generic humanization advice.",
-      "path": "skills/repo-style-miner/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "repository-safe-cleanup",
-      "description": "Apply authorized repository migrations while preserving dirty work, explicit ownership and rollback.",
-      "path": "skills/repository-safe-cleanup/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "repository-systematic-audit",
-      "description": "Audit repository ownership, dependencies, duplicates and migration risks before changing structure.",
-      "path": "skills/repository-systematic-audit/SKILL.md",
+      "name": "repository-migration",
+      "description": "Use when restructuring, consolidating, migrating, or cleaning up repositories, including removing obsolete files, duplicate implementations, or a retired source repository. Audits first, then migrates, verifies, and removes only listed paths.",
+      "path": "skills/repository-migration/SKILL.md",
       "license": "LICENSE"
     },
     {
       "name": "research-router",
-      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
+      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
       "path": "skills/research-router/SKILL.md",
       "license": "LICENSE"
     },
@@ -174,12 +108,6 @@
       "description": "Build sandboxed applications for secure code execution. Load when building AI code execution, code interpreters, CI/CD systems, interactive dev environments, or executing untrusted code. Covers Sandbox SDK lifecycle, commands, files, code interpreter, and preview URLs. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
       "path": "skills/sandbox-sdk/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
-    },
-    {
-      "name": "session-close-out",
-      "description": "Determine whether an engineering session is safe to close by checking only the repositories and obligations actually observed, with explicit coverage and no hidden cleanup.",
-      "path": "skills/session-close-out/SKILL.md",
-      "license": "LICENSE"
     },
     {
       "name": "shopping-research",
@@ -195,7 +123,7 @@
     },
     {
       "name": "status-report",
-      "description": "Use when handing completed engineering work back to the user, opening a pull request, or switching tasks after substantive repository changes.",
+      "description": "Use when handing completed engineering work back to the user, opening or merging a pull request, checking whether a session is safe to close, or switching tasks after substantive repository changes.",
       "path": "skills/status-report/SKILL.md",
       "license": "LICENSE"
     },
@@ -206,34 +134,16 @@
       "license": "LICENSE"
     },
     {
-      "name": "ultragrokking-articles",
-      "description": "Analyze long-form technical material against a concrete engineering problem, separate source claims from inference, and derive proportionate verification or guardrail options.",
-      "path": "skills/ultragrokking-articles/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "web-perf",
       "description": "Analyzes web performance using Chrome DevTools MCP. Measures Core Web Vitals (LCP, INP, CLS) and supplementary metrics (FCP, TBT, Speed Index), identifies render-blocking resources, network dependency chains, layout shifts, caching issues, and accessibility gaps. Use when asked to audit, profile, debug, or optimize page load performance, Lighthouse scores, or site speed. Biases towards retrieval from current documentation over pre-trained knowledge.",
       "path": "skills/web-perf/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "website-change-monitoring",
-      "description": "Use when asked to watch a webpage for price, promotion, policy, availability, or other changes and alert when a condition becomes true. Prefer an existing provider-hosted monitoring integration (such as Visualping MCP) over a custom Worker or scheduled agent; verify quota, current offers, baseline captures, and alerts.",
-      "path": "skills/website-change-monitoring/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "workers-best-practices",
       "description": "Reviews and authors Cloudflare Workers code against production best practices. Load when writing new Workers, reviewing Worker code, configuring wrangler.jsonc, or checking for common Workers anti-patterns (streaming, floating promises, global state, secrets, bindings, observability). Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
       "path": "skills/workers-best-practices/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
-    },
-    {
-      "name": "workflow-designer",
-      "description": "Design concrete AI-enhanced workflows and stack slices (e.g., LangGraph + Promptfoo + Helicone + Grafana) and map them to software engineering and productivity use cases.",
-      "path": "skills/workflow-designer/SKILL.md",
-      "license": "LICENSE"
     },
     {
       "name": "wrangler",
