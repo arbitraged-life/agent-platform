@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateTask, taskId, digest, contained, resolveProfile, workspaceFingerprint, doctorProfile, cleanEnvironment, exec, executableIdentity, VERSION } from './policy.mjs';
+// exec from policy.mjs wraps execFile and passes argv without a shell.
 import { codexAdapter } from './codex.mjs';
 import { claudeArgs, claudeEnvironment, requireClaudeQuota, saveClaudeResult } from './claude.mjs';
 const now=()=>new Date().toISOString();
@@ -253,7 +254,7 @@ export async function runPrepared(policy,id,approval={}) {
   outputPoll=setInterval(checkFinalOutput,100);
   const outcome=await finished;clearInterval(heartbeat);clearInterval(cancelPoll);clearInterval(outputPoll);clearTimeout(limit);clearTimeout(hardKill);await logChain;
   if(claude&&!stopReason&&outcome.code===0){
-   try{await saveClaudeResult(dir,finalPath);}catch{stopReason='failed';}
+   try{await saveClaudeResult(dir,finalPath);}catch(error){ioError??=error;stopReason='failed';}
   }
   let finalBytes=0;try{finalBytes=(await stat(finalPath)).size;}catch(error){ioError??=error;if(!stopReason)stopReason='failed';}
   if(buffered+finalBytes>outputLimit&&!stopReason)stopReason='output-limit';

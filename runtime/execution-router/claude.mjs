@@ -9,11 +9,13 @@ export function claudeEnvironment(clean) {
  return {...clean,USER:process.env.USER,LOGNAME:process.env.LOGNAME};
 }
 
+// exec is the caller's promisified execFile; argv is passed without a shell.
 export async function doctorClaude(profile,exec,clean) {
  const options={env:claudeEnvironment(clean),cwd:path.dirname(profile.executable),timeout:15000,maxBuffer:1024*1024};
  try {
   const {stdout:help}=await exec(profile.executable,['--help'],options);
-  if(claudeArgs.some(arg=>arg.startsWith('--')&&!help.includes(arg)))throw new Error();
+  const flags=new Set(help.match(/--[a-z][a-z0-9-]*/g)??[]);
+  if(claudeArgs.some(arg=>arg.startsWith('--')&&!flags.has(arg)))throw new Error();
   const {stdout}=await exec(profile.executable,[...restricted,'auth','status','--json'],options);
   const auth=JSON.parse(stdout);
   if(auth.loggedIn!==true||auth.authMethod!=='claude.ai'||auth.apiProvider!=='firstParty'||auth.subscriptionType!=='pro'||auth.apiKeySource!=null)throw new Error();
@@ -25,19 +27,27 @@ export async function requireClaudeQuota(filename,workspace) {
  let snapshot,file;
  try {
   const resolved=await realpath(filename);
-  if(resolved!==filename||resolved.startsWith(workspace+path.sep))throw new Error();
-  file=await open(filename,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  const relative=path.relative(await realpath(workspace),resolved);
+  if(relative===''||(!path.isAbsolute(relative)&&relative!=='..'&&!relative.startsWith('..'+path.sep)))throw new Error();
+  file=await open(resolved,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   const info=await file.stat();
   if(!info.isFile()||info.size>4096||info.uid!==process.getuid()||(info.mode&0o022))throw new Error();
   snapshot=JSON.parse(await file.readFile('utf8'));
  }catch {throw new Error('Claude quota unavailable');}
  finally {await file?.close();}
- const age=Date.now()-Date.parse(snapshot?.observed_at),used=snapshot?.used_percent;
+ const observed=snapshot?.observed_at;
+ const iso=/^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+ if(typeof observed!=='string'||!iso.test(observed))throw new Error('Claude quota timestamp must be ISO date-time with timezone');
+ const calendarDate=new Date(observed.slice(0,10)+'T00:00:00Z');
+ if(!Number.isFinite(calendarDate.getTime())||calendarDate.toISOString().slice(0,10)!==observed.slice(0,10))throw new Error('Claude quota timestamp has invalid calendar date');
+ const age=Date.now()-Date.parse(observed),used=snapshot?.used_percent;
  if(snapshot?.provider!=='claude'||typeof snapshot.observed_at!=='string'||!(age>=0&&age<300000)||!Number.isFinite(used)||used<0||used>=95)throw new Error('Claude quota stale, invalid or exhausted');
 }
 
 export async function saveClaudeResult(dir,finalPath) {
- const response=JSON.parse(await readFile(path.join(dir,'stdout.jsonl'),'utf8'));
- if(response.type!=='result'||response.subtype!=='success'||response.is_error!==false||typeof response.result!=='string'||!response.result.trim())throw new Error('Claude did not return a successful result');
+ const output=await readFile(path.join(dir,'stdout.jsonl'),'utf8');
+ let response;
+ try{response=JSON.parse(output);}catch{throw new Error('Claude output is not valid JSON');}
+ if(response?.type!=='result'||response.subtype!=='success'||response.is_error!==false||typeof response.result!=='string'||!response.result.trim())throw new Error('Claude did not return a successful result');
  await writeFile(finalPath,response.result,{flag:'wx',mode:0o600});
 }
