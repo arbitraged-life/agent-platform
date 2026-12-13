@@ -46,7 +46,8 @@ use its supported delegated task workflow if available and authorized. A direct
 connector exposing the operation does **not** override this rule. If the
 selected executor is unavailable, report the blocker; do not silently substitute
 a direct path or a different device. Host-specific procedures are adapters:
-[ChatGPT Chat/Work, dot, and local-execution connectors](references/chatgpt-host.md).
+[ChatGPT Chat/Work, dot, and local-execution connectors](references/chatgpt-host.md)
+and [Claude chat, Claude Code, Remote Control, and scheduled tasks](references/claude-host.md).
 
 For a small scoped repository change, prefer one authorized surface that can
 edit and verify; batch compatible operations where supported, without trading

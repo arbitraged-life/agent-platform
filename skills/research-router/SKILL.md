@@ -1,6 +1,6 @@
 ---
 name: research-router
-description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
+description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, evaluating adoption, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
 ---
 
 # Research Router
@@ -38,8 +38,7 @@ the conclusion. Do not broaden scope to look thorough.
 | The user's own files, mail, calendar, tasks | The authorized connected app, only when the question is about that material |
 
 Products, consumer services and their plans, prices, and deals: use the
-`shopping-research` skill. Deciding whether to adopt a specific tool,
-library, or repository after research: use `evaluating-new-projects`. A long
+`shopping-research` skill. A long
 written report that needs parallel research workers: use the host's dedicated
 deep-research workflow only when the user asks for that depth. Use the smallest
 sufficient set and run independent queries in parallel.
@@ -70,11 +69,34 @@ hosting model (SaaS, self-hosted, both), license, maintenance signals (release
 cadence, recent issue and PR activity, contributors) described qualitatively,
 integration surface (dependencies, infrastructure, configuration), lock-in, and
 fit with the user's stack. Mark unknown values as unclear rather than guessing.
-Default to a short shortlist to prototype. If the user is deciding whether to
-adopt a candidate, hand off to `evaluating-new-projects`. For research-only
-comparisons, give a single recommendation when requested and supported by the
-evidence and stated criteria; explain the trade-offs and any uncertainty that
-could change the choice.
+Default to a short shortlist to prototype. Give a single recommendation when
+requested and supported by the evidence and stated criteria; explain the
+trade-offs and any uncertainty that could change the choice.
+
+**Evaluating adoption.** Define the decision and acceptance criteria before
+measuring. Record the authoritative source, license, pinned version, execution
+environment, external services, and data or credential requirements. With
+authorization to evaluate, test it in isolation on a bounded representative
+sample using the same inputs and measurement method as the incumbent. If no
+incumbent exists, use documented task-specific expected outcomes as the baseline.
+Do not install a candidate globally merely to evaluate it, or weaken boundaries
+to obtain production credentials, private data, or destructive access. Defer
+checks that cannot be performed safely. For a non-executable reference, validate
+its content directly instead of inventing performance measurements.
+
+Report observed results, failures, limitations, and an adopt, replace, extend,
+reject, or defer recommendation limited to the tested scope. Keep the incumbent
+for untested modes. Adoption remains a separate authorized, reviewed change with
+pinned dependency identity and rollback; successful evaluation does not authorize
+persistent installation, production changes, publication, or incumbent removal.
+
+**Applying an article or paper to a decision.** Name the decision first. Extract
+the source's claims, evidence, assumptions, and stated limits; keep them apart
+from your own synthesis. Map a claim to the user's system only where the source
+actually applies, and name transfer risks. If a guardrail is warranted, prefer
+the lightest one that would catch the demonstrated failure (an existing lint
+rule, configuration, focused test, or CI assertion) and show a failing and a
+passing example; a new tool or gate needs a stated cost and false-positive risk.
 
 **Claim verification.** Isolate the exact claim, find the original, look for
 independent corroboration and the strongest counterevidence, and conclude

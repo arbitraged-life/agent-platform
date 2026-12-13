@@ -86,10 +86,10 @@ Where installed, `mise ls --current --json`, `mise ls --installed --json` and `m
 
 The migration bundle also includes independently authored generic wrappers for context compression (`headroom`), document-to-Markdown conversion (`markitdown`), and native Office document editing (`officecli`). These skills require pinned tooling, bounded data/installation scope, and explicit verification rather than inheriting historical benchmark claims.
 
-Additional migration skills cover fail-closed cross-language structural verification, permission-bounded prompt refinement, and evidence-linked long-form technical analysis. These are generic policies; repository-specific overlays remain private.
+Evidence-linked long-form technical analysis is included in `research-router`, including applying an article or paper to an engineering decision. Repository-specific overlays remain private.
 
 Opt-in behavior policies are also available for terse wording (`caveman`), action-first presentation (`i-have-adhd`), and minimal-change engineering (`ponytail`). They affect presentation or implementation preference only and do not weaken verification or safety requirements.
 
-The public catalog also includes independently authored CodeQL operations guidance, semantic diagram design, product-specific UI quality auditing, and static pre-install skill security inspection, plus host-neutral research routing (`research-router`) and product/price research (`shopping-research`). External references remain untrusted inputs rather than executable policy.
+The public catalog also includes independently authored CodeQL operations guidance, product-specific UI quality auditing, and static pre-install skill security inspection, plus host-neutral research routing (`research-router`) and product/price research (`shopping-research`). External references remain untrusted inputs rather than executable policy.
 
 `turnstile-spin` provides a secret-safe Turnstile integration contract with explicit server validation and a separate deployment boundary; it does not vendor or execute the quarantined legacy deployment helpers.

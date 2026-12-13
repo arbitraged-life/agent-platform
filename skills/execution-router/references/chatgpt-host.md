@@ -57,3 +57,21 @@ no ChatGPT conversation or connected-tool call is automatically a production
 trace. Never upload raw prompts, logs, credentials or unrelated personal data
 by default. Keep source publication, plugin installation and native ChatGPT
 Project instructions as separate rollout states.
+
+## Repository work in a ChatGPT session
+
+For repository work, identify the owning repository and current revision and
+read its root and narrower instructions before planning or writing. Load the
+smallest installed, source-pinned set of skills whose descriptions match the
+task; a plugin snapshot does not replace the owning repository's current
+source, and a published skill is not proof that it is deployed. Discover the
+apps and tools actually available in the session rather than assuming them.
+
+Prompt text does not reproduce pre-tool interception, filesystem sandboxing,
+worktree locks, lifecycle hooks, custom compaction, or tool-output reducers.
+When safe or deterministic enforcement needs a runtime hook, use the owning
+runtime and do not claim written guidance supplies that guarantee. Other
+agents do not inherit ChatGPT's connectors or private context. Do not imply
+that a finished conversation will supervise a background task, and do not
+create memory, tasks, telemetry, or background work unless the request or
+owning policy authorizes it.
