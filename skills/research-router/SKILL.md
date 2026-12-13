@@ -70,7 +70,9 @@ hosting model (SaaS, self-hosted, both), license, maintenance signals (release
 cadence, recent issue and PR activity, contributors) described qualitatively,
 integration surface (dependencies, infrastructure, configuration), lock-in, and
 fit with the user's stack. Mark unknown values as unclear rather than guessing.
-End with a short shortlist to prototype, not a single winner.
+Default to a short shortlist to prototype. When the user asks for one choice,
+give a single recommendation if the evidence and stated criteria justify it;
+explain the trade-offs and any uncertainty that could change the choice.
 
 **Claim verification.** Isolate the exact claim, find the original, look for
 independent corroboration and the strongest counterevidence, and conclude
