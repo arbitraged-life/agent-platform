@@ -5,10 +5,12 @@ description: Use when restructuring, consolidating, migrating, or cleaning up re
 
 # Repository Migration
 
-Run four phases in order: audit, migrate, verify, remove. Existing task
-authorization covers them; it never extends to unrelated data. Ask only when a
-consequential choice exceeds that authorization, and keep auditing independent
-parts while a decision is pending.
+Use the phases below only within the existing task authorization. An audit-only
+request authorizes the audit, not migration or removal. A request that already
+covers migration and cleanup needs no repeated approval for those phases;
+this skill cannot expand its scope. Ask only about missing authorization or a
+consequential choice outside that scope, and continue independent authorized
+audit work while a decision is pending.
 
 ## 1. Audit
 
@@ -60,6 +62,11 @@ when that exact parent was also approved. Never erase history, encrypted data,
 or independently owned knowledge because the engineering checkout no longer
 uses it. Archive a source repository only after confirming no active automation
 still writes to it.
+
+After removal, repeat phase 3 against the final diff, including every deletion,
+and rerun affected consumer checks and repository validation. A pre-removal
+pass does not verify the final state; report any unavailable or failed check
+before claiming completion.
 
 Record intentionally retained legacy paths and why. Report verified removals,
 pending cleanup, and blockers with [status-report](../status-report/SKILL.md).

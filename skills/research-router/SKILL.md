@@ -1,6 +1,6 @@
 ---
 name: research-router
-description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
+description: Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, evaluating adoption, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.
 ---
 
 # Research Router
@@ -71,9 +71,24 @@ integration surface (dependencies, infrastructure, configuration), lock-in, and
 fit with the user's stack. Mark unknown values as unclear rather than guessing.
 Default to a short shortlist to prototype. Give a single recommendation when
 requested and supported by the evidence and stated criteria; explain the
-trade-offs and any uncertainty that could change the choice. Adopting a
-candidate is a separate, reviewed change: test it in isolation against the
-current tool on the same inputs before installing anything persistently.
+trade-offs and any uncertainty that could change the choice.
+
+**Evaluating adoption.** Define the decision and acceptance criteria before
+measuring. Record the authoritative source, license, pinned version, execution
+environment, external services, and data or credential requirements. With
+authorization to evaluate, test it in isolation on a bounded representative
+sample using the same inputs and measurement method as the incumbent. If no
+incumbent exists, use documented task-specific expected outcomes as the baseline.
+Do not install a candidate globally merely to evaluate it, or weaken boundaries
+to obtain production credentials, private data, or destructive access. Defer
+checks that cannot be performed safely. For a non-executable reference, validate
+its content directly instead of inventing performance measurements.
+
+Report observed results, failures, limitations, and an adopt, replace, extend,
+reject, or defer recommendation limited to the tested scope. Keep the incumbent
+for untested modes. Adoption remains a separate authorized, reviewed change with
+pinned dependency identity and rollback; successful evaluation does not authorize
+persistent installation, production changes, publication, or incumbent removal.
 
 **Applying an article or paper to a decision.** Name the decision first. Extract
 the source's claims, evidence, assumptions, and stated limits; keep them apart

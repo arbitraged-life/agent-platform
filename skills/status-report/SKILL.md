@@ -31,7 +31,8 @@ Use exact evidence and paths where helpful. Do not claim checks, reviews, deploy
 When asked whether work is wrapped up, check only repositories actually worked
 on in this session or named by the user, and list that set; never claim
 coverage of a repository you did not inspect. For each one, check uncommitted
-and untracked files, whether expected commits are pushed, and open PR or CI
+and untracked files, plus relevant ignored work within the task's scope
+(without exposing secrets), whether expected commits are pushed, and open PR or CI
 state when it is part of the task. If a task system is connected and relevant,
 check open items tied to this work; if it is unavailable, report the gap rather
 than treating it as empty. Never clean, reset, stash, commit, or push to make
@@ -40,9 +41,10 @@ and no obligation needs immediate continuation; otherwise list the blockers.
 
 ## Merge gate
 
-Merge only when every repository-required condition holds for the exact head
-being merged: head identity, required checks, blocking reviews and
-conversations, mergeability, and the expected base branch. A successful check
+The owning workflow retains merge authorization and execution; this section
+only reports readiness and grants no permission to merge. Report readiness only
+when every repository-required condition holds for the exact head being assessed:
+head identity, required checks, blocking reviews and conversations, mergeability, and the expected base branch. A successful check
 or approval from an older head does not cover a new head. A missing or
 unreadable required gate is unknown, not success. Use an expected-head guard
 when the platform offers one.

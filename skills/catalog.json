@@ -99,7 +99,7 @@
     },
     {
       "name": "research-router",
-      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
+      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, evaluating adoption, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
       "path": "skills/research-router/SKILL.md",
       "license": "LICENSE"
     },
