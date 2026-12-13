@@ -79,6 +79,14 @@ class VendorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid upstream path'):
             VENDOR['sync'](self.root, ['fixture'], False, self.upstream / '.git')
 
+    def test_catalog_descriptions_follow_upstream_frontmatter(self):
+        (self.root / 'skills/catalog.json').write_text(json.dumps({'schema_version': 1, 'skills': [
+            {'name': 'demo', 'description': 'stale', 'path': 'skills/demo/SKILL.md',
+             'license': 'licenses/fixture-LICENSE'}]}))
+        VENDOR['sync'](self.root, ['fixture'], False, self.upstream / '.git', catalog=True)
+        rows = json.loads((self.root / 'skills/catalog.json').read_text())['skills']
+        self.assertEqual(rows[0]['description'], 'd')
+
     def test_unpinned_or_non_github_source_is_refused(self):
         lock = json.loads((self.root / 'skills/vendor-lock.json').read_text())
         for field, value in [('commit', 'main'), ('repository', 'file:///tmp/x')]:

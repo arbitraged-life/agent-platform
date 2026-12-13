@@ -138,7 +138,24 @@ def write_source(root, lock, source_id, git_dir):
     lock['files'] = dict(sorted(lock['files'].items()))
 
 
-def sync(root, source_ids, latest, git_dir=None):
+def refresh_catalog(root, names):
+    """Keep catalog descriptions equal to the vendored SKILL.md frontmatter."""
+    import yaml  # Validation dependency (scripts/requirements-validation.txt); data only, safe_load.
+    path = root / 'skills/catalog.json'
+    catalog = json.loads(path.read_text())
+    rows = {row['name']: row for row in catalog['skills']}
+    for name in names:
+        text = (root / 'skills' / name / 'SKILL.md').read_text()
+        metadata = yaml.safe_load(text.split('---', 2)[1])
+        if not isinstance(metadata, dict) or metadata.get('name') != name:
+            raise ValueError('Upstream SKILL.md name does not match its vendored folder: ' + name)
+        if name not in rows:
+            raise ValueError('Vendored skill missing from catalog: ' + name)
+        rows[name]['description'] = metadata['description']
+    path.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + '\n')
+
+
+def sync(root, source_ids, latest, git_dir=None, catalog=False):
     path = root / LOCK
     lock = json.loads(path.read_text())
     if lock.get('schema_version') != 1:
@@ -159,6 +176,8 @@ def sync(root, source_ids, latest, git_dir=None):
                 write_source(root, lock, source_id, fetch(source['repository'], source['commit'], directory))
         changed.append(source_id)
     path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + '\n')
+    if catalog and changed:
+        refresh_catalog(root, [name for source_id in changed for name in lock['sources'][source_id]['skills']])
     return changed
 
 
@@ -167,12 +186,13 @@ def main():
     parser.add_argument('sources', nargs='*', help='Source ids to sync (default: all)')
     parser.add_argument('--latest', action='store_true', help='Move each source to its upstream HEAD first')
     parser.add_argument('--git-dir', type=Path, help='Existing Git objects for a single source; never fetch')
+    parser.add_argument('--catalog', action='store_true', help='Refresh catalog descriptions from SKILL.md frontmatter')
     args = parser.parse_args()
     lock = json.loads((ROOT / LOCK).read_text())
     source_ids = args.sources or sorted(lock['sources'])
     if args.git_dir and (len(source_ids) != 1 or args.latest):
         parser.error('--git-dir needs exactly one source and no --latest')
-    changed = sync(ROOT, source_ids, args.latest, args.git_dir)
+    changed = sync(ROOT, source_ids, args.latest, args.git_dir, args.catalog)
     print(json.dumps({'changed': changed}))
 
 
