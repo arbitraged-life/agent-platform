@@ -547,6 +547,38 @@ class ReleaseTests(unittest.TestCase):
             finally:
                 ancestor.chmod(0o700)
 
+    def test_foreign_owned_private_destination_and_ancestor_require_explicit_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ancestor = root / 'foreign-ancestor'
+            destination = ancestor / 'installed'
+            destination.mkdir(parents=True)
+            foreign_owner = (os.geteuid() + 10000, os.getegid() + 10000)
+            original_fstat = release.os.fstat
+
+            def metadata_with_foreign_owner(metadata):
+                values = list(metadata)
+                values[4], values[5] = foreign_owner
+                return os.stat_result(values)
+
+            for foreign_path in (ancestor, destination):
+                identity = foreign_path.stat()
+
+                def foreign_fstat(fd):
+                    metadata = original_fstat(fd)
+                    if ((metadata.st_dev, metadata.st_ino) ==
+                            (identity.st_dev, identity.st_ino)):
+                        return metadata_with_foreign_owner(metadata)
+                    return metadata
+
+                with self.subTest(foreign_path=foreign_path.name), patch.object(
+                        release.os, 'fstat', side_effect=foreign_fstat):
+                    with self.assertRaisesRegex(ValueError, 'Untrusted owner'):
+                        release._open_install_destination(destination, create=False)
+                    fd = release._open_install_destination(
+                        destination, create=False, expected_owner=foreign_owner)
+                    os.close(fd)
+
     def test_public_directory_permissions_and_private_staging(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -725,9 +757,12 @@ class ReleaseTests(unittest.TestCase):
             original_read = release._read_installed_file
             swapped = False
 
-            def replace_after_hash(directory_fd, component, expected_mode, expected_size):
+            def replace_after_hash(directory_fd, component, expected_mode, expected_size,
+                                   trusted_owners):
                 nonlocal swapped
-                digest = original_read(directory_fd, component, expected_mode, expected_size)
+                digest = original_read(
+                    directory_fd, component, expected_mode, expected_size,
+                    trusted_owners)
                 if component == 'main.mjs' and not swapped:
                     swapped = True
                     candidate.rename(root / 'old-main.mjs')
@@ -738,6 +773,29 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'directory changed during readback'):
                     release.verify_installation(bundle, lock, root / 'installed')
             self.assertTrue(swapped)
+
+    def test_release_readback_rejects_foreign_owned_installed_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bundle, lock = self.bundle(root)
+            target = release.install(bundle, lock, root / 'installed')
+            candidate = target / 'runtime/main.mjs'
+            identity = candidate.stat()
+            original_fstat = release.os.fstat
+            foreign_owner = (os.geteuid() + 10000, os.getegid() + 10000)
+
+            def foreign_file_owner(fd):
+                metadata = original_fstat(fd)
+                if ((metadata.st_dev, metadata.st_ino) ==
+                        (identity.st_dev, identity.st_ino)):
+                    values = list(metadata)
+                    values[4], values[5] = foreign_owner
+                    return os.stat_result(values)
+                return metadata
+
+            with patch.object(release.os, 'fstat', side_effect=foreign_file_owner):
+                with self.assertRaisesRegex(ValueError, 'Untrusted owner'):
+                    release.verify_installation(bundle, lock, root / 'installed')
 
     def test_readback_rejects_nested_directory_replacement_after_open(self):
         with tempfile.TemporaryDirectory() as tmp:

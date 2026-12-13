@@ -30,6 +30,12 @@ python3 scripts/platform-release.py install --bundle /tmp/agent-platform.tar --l
 If a release is intentionally consumed by another OS account, append
 --directory-mode 0750 (for an appropriately shared group) or
 --directory-mode 0755 (world-readable). Omit the option for the safer 0700 default.
+If a pre-existing installation root or ancestor is intentionally owned by that
+account, also pass both `--expected-owner-uid UID` and `--expected-owner-gid GID`.
+Use the same owner options for later verification. Omitting them authorizes only
+the command's effective UID/GID and the system root identity; supplying them
+explicitly adds the configured consumer identity without inferring trust from a
+pathname. The options authorize ownership but do not change filesystem owners.
 
 Installation checks the bundle digest, paths, entry types, sizes, source commit,
 and every file hash before atomically installing a versioned directory. On Linux
@@ -41,8 +47,12 @@ verified version explicitly and retain the previous version for rollback.
 Install and verify use pinned directory descriptors and rewalk every destination
 ancestor without following symlinks before acceptance. CLI callers retain the
 descriptor captured during destination validation, rather than reopening a
-potentially replaced path. Installation roots must not be group/world writable;
-new install roots use a caller-selected mode: 0700 by default, or 0750 or
+potentially replaced path. Every pre-existing path component must have an
+authorized UID and GID; a foreign-owned private directory is rejected even when
+a privileged installer can traverse it. Group/other-writable ancestors are
+accepted only with sticky-directory semantics, as with system `/tmp`, and the
+installation root itself must not be group/world writable.
+New install roots use a caller-selected mode: 0700 by default, or 0750 or
 0755 for cross-account consumers, under a restrictive umask; temporary staging
 remains private (0700) through validation, then adopts the selected consumer
 mode immediately before atomic publication. The release path depth
@@ -54,9 +64,9 @@ intentionally deferred for manual inspection: a pathname-only inode snapshot
 cannot make recursive deletion safe against replacement races.
 
 These checks detect many concurrent renames and changes; they do not provide
-an immutable filesystem snapshot or protect against an attacker who can rename
-trusted ancestors using the same privileges as the installer. Consumers must
-control their install roots and filesystem writers independently.
+an immutable filesystem snapshot or protect against a configured owner or an
+attacker with the same privileges as an authorized owner. Consumers must still
+control extended filesystem grants and equivalent-privilege writers.
 
 Installation and independent permission readback require POSIX filesystem
 mode semantics (Linux/macOS). Windows installation and verification explicitly
@@ -110,10 +120,11 @@ python3 scripts/platform-release.py verify --bundle /tmp/agent-platform.tar --lo
 This read-only command validates the lock and artifact digest, archive manifest,
 installed file inventory and hashes, and reports a source commit, release digest
 and `installed-bytes-verified` state. Verification checks exact installed file
-sizes, all permission bits, and bounded SHA-256 reads before issuing that
-receipt. It rejects group or other write bits in the POSIX mode of the version
-directory and its descendants. Consumers must independently control extended
-ACLs and other filesystem-specific access grants. The Python API verifies byte
+sizes, all permission bits, authorized UID/GID ownership, and bounded SHA-256
+reads before issuing that receipt. It rejects group or other write bits in the
+POSIX mode of the version directory and its descendants. Consumers must
+independently control extended ACLs and other filesystem-specific access grants.
+The Python API verifies byte
 consistency against a **caller-supplied** lock; it cannot independently
 authenticate that lock's origin. The receipt's
 `lock_origin_authenticated` is explicitly unknown. CLI users must independently
