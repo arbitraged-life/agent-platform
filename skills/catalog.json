@@ -176,6 +176,12 @@
       "license": "LICENSE"
     },
     {
+      "name": "research-router",
+      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
+      "path": "skills/research-router/SKILL.md",
+      "license": "LICENSE"
+    },
+    {
       "name": "sandbox-sdk",
       "description": "Build sandboxed applications for secure code execution. Load when building AI code execution, code interpreters, CI/CD systems, interactive dev environments, or executing untrusted code. Covers Sandbox SDK lifecycle, commands, files, code interpreter, and preview URLs. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
       "path": "skills/sandbox-sdk/SKILL.md",
@@ -185,6 +191,12 @@
       "name": "session-close-out",
       "description": "Determine whether an engineering session is safe to close by checking only the repositories and obligations actually observed, with explicit coverage and no hidden cleanup.",
       "path": "skills/session-close-out/SKILL.md",
+      "license": "LICENSE"
+    },
+    {
+      "name": "shopping-research",
+      "description": "Use when the user asks what to buy, whether a price or deal is good, or to compare physical products or consumer services by current price, specs, warranty, or reliability.",
+      "path": "skills/shopping-research/SKILL.md",
       "license": "LICENSE"
     },
     {
