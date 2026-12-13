@@ -3,6 +3,8 @@ name: agents-sdk
 description: Build AI agents on Cloudflare Workers using the Agents SDK. Load when creating stateful agents, durable workflows, real-time WebSocket apps, scheduled tasks, MCP servers, chat applications, voice agents, or browser automation. Covers Agent class, state management, callable RPC, Workflows, durable execution, queues, retries, observability, and React hooks. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.
 ---
 
+<!-- Modified by Agent Platform. Upstream revision and changes: ../upstream-lock.json -->
+
 # Cloudflare Agents SDK
 
 Your knowledge of the Agents SDK may be outdated. **Prefer retrieval over pre-training** for any Agents SDK task.
@@ -70,21 +72,15 @@ The Agents SDK provides:
 - **Browser tools** (experimental) — CDP-powered browsing via `agents/browser`
 - **Think** (experimental) — Higher-level chat agent via `@cloudflare/think`
 
-## FIRST: Verify Installation
+## FIRST: Discover installed packages and lock evidence
 
-```bash
-npm ls agents  # Should show agents package
-```
+Before running or installing an Agents SDK package:
 
-If not installed:
-```bash
-npm install agents
-```
+1. Inspect `package.json`, the project lock, and package-manager receipts for the selected packages without executing package entrypoints.
+2. Inspect the host's available skills without installing another skill.
+3. Continue only when every required package has an exact version and expected integrity from an existing user-reviewed lock or independently trusted release receipt.
 
-For chat agents:
-```bash
-npm install agents @cloudflare/ai-chat ai @ai-sdk/react
-```
+If a package is absent, stop and ask the user to approve those immutable selections before changing dependencies. Do not install omitted versions or resolve a floating tag. Once the reviewed lock has been installed, `npm ls agents --depth=0` may be used to confirm the base package; chat agents additionally require lock entries for `@cloudflare/ai-chat`, `ai`, and `@ai-sdk/react`.
 
 ## Wrangler Configuration
 

@@ -31,7 +31,37 @@ class SkillTests(unittest.TestCase):
                          {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
         self.assertEqual(len(lock['files']), 358)
-        self.assertEqual(len(lock['overlays']), 10)
+        self.assertEqual(len(lock['overlays']), 16)
+
+    def test_cloudflare_executable_guidance_requires_immutable_inputs(self):
+        entrypoints = {
+            name: (self.root / f'skills/{name}/SKILL.md').read_text()
+            for name in ('agents-sdk', 'sandbox-sdk', 'web-perf', 'wrangler')
+        }
+        combined = '\n'.join(entrypoints.values())
+        for unsafe in ('@latest', 'npm install agents',
+                       'npm install @cloudflare/sandbox',
+                       '"npx", "-y"'):
+            self.assertNotIn(unsafe, combined)
+        for content in entrypoints.values():
+            self.assertIn('available skills', content)
+            self.assertIn('exact', content)
+            self.assertIn('integrity', content)
+        self.assertIn('wrangler --version', entrypoints['wrangler'])
+        self.assertIn('npm ls agents --depth=0', entrypoints['agents-sdk'])
+        self.assertIn('docker info', entrypoints['sandbox-sdk'])
+        self.assertIn('node_modules/.bin/chrome-devtools-mcp', entrypoints['web-perf'])
+
+        tunnel = '\n'.join(
+            (self.root / path).read_text()
+            for path in ('skills/cloudflare/references/tunnel/api.md',
+                         'skills/cloudflare/references/tunnel/patterns.md')
+        )
+        self.assertNotIn('cloudflare/cloudflared:latest', tunnel)
+        self.assertEqual(tunnel.count('cloudflare/cloudflared@sha256:'), 4)
+        self.assertIn('--token ${TUNNEL_TOKEN}', tunnel)
+        self.assertIn('credentials.json:/etc/cloudflared/credentials.json:ro', tunnel)
+        self.assertIn('secretKeyRef:', tunnel)
 
     def test_website_monitoring_is_discoverable_and_bounded(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}

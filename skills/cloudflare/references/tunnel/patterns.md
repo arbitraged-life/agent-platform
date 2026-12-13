@@ -1,4 +1,8 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../../upstream-lock.json -->
+
 # Tunnel Patterns
+
+Resolve an exact cloudflared release and review its 64-hex manifest digest before deployment. Docker Compose reads that digest from `CLOUDFLARED_IMAGE_DIGEST`; never substitute a mutable tag. Replace the Kubernetes placeholder with the same reviewed digest before applying the manifest—the placeholder intentionally fails closed.
 
 ## Docker Deployment
 
@@ -6,7 +10,7 @@
 ```yaml
 services:
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared@sha256:${CLOUDFLARED_IMAGE_DIGEST:?Set a reviewed 64-hex manifest digest}
     command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
     restart: unless-stopped
 ```
@@ -15,7 +19,7 @@ services:
 ```yaml
 services:
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared@sha256:${CLOUDFLARED_IMAGE_DIGEST:?Set a reviewed 64-hex manifest digest}
     volumes:
       - ./config.yml:/etc/cloudflared/config.yml:ro
       - ./credentials.json:/etc/cloudflared/credentials.json:ro
@@ -41,7 +45,7 @@ spec:
     spec:
       containers:
       - name: cloudflared
-        image: cloudflare/cloudflared:latest
+        image: cloudflare/cloudflared@sha256:<REVIEWED_64_HEX_MANIFEST_DIGEST>
         args:
         - tunnel
         - --no-autoupdate
