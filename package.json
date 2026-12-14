@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "engines": { "node": ">=24" },
   "scripts": {
-    "test": "node --test tests/unit/*.test.mjs",
+    "test": "node --test tests/unit/*.test.mjs runtime/*/*.test.mjs",
     "eval": "node evals/routing.mjs",
     "validate": "python3 scripts/validate",
     "lint:knip": "knip --config knip.json",

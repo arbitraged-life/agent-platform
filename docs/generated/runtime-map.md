@@ -10,6 +10,7 @@ domain-level view.
 
 ```mermaid
 flowchart LR
+    n9ef738889d5f["bb-plugin-dagu · 2 modules"]
     n3b3bd3ff01d6["execution-router · 3 modules"]
     n6691ff7ae175["observability · 11 modules"]
     n6b46c59d409d["purity · 1 module"]
@@ -33,6 +34,8 @@ flowchart LR
 
 ```mermaid
 flowchart LR
+    n46fb55978916["bb-plugin-dagu/connection.mjs"]
+    na627cfc9811b["bb-plugin-dagu/connection.test.mjs"]
     n79914d47db7a["execution-router/codex.mjs"]
     nc6119b3e11ec["execution-router/dispatch.mjs"]
     n7d83f63c67ca["execution-router/policy.mjs"]
@@ -61,6 +64,7 @@ flowchart LR
     nbda559628a9a["review/github.py"]
     nf4725de15231["review/policy.py"]
     n70562998125a["review/transport.py"]
+    na627cfc9811b --> n46fb55978916
     nc6119b3e11ec --> n79914d47db7a
     nc6119b3e11ec --> n7d83f63c67ca
     n7d83f63c67ca --> n79914d47db7a

@@ -20,6 +20,16 @@
         "tests/**/*.mjs"
       ]
     },
+    "runtime/bb-plugin-dagu": {
+      "entry": [
+        "app.tsx",
+        "server.ts",
+        "connection.test.mjs"
+      ],
+      "project": [
+        "**/*.{mjs,ts,tsx}"
+      ]
+    },
     "skills/turnstile-spin/templates/worker": {
       "entry": [
         "test/*.test.ts"

@@ -42,27 +42,22 @@ class AdvisoryTests(unittest.TestCase):
                                 {package: {"severity": "moderate"}} if moderate else {}),
         })
 
-    def test_both_root_and_nested_dev_lockfiles_are_audited_without_install(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            self.fixture(root)
-            calls = []
-            def runner(command, **kwargs):
-                calls.append((command, kwargs))
-                return subprocess.CompletedProcess(command, 0, self.report(moderate=1))
-            reports = module.audit_dependencies(root, runner=runner)
-            self.assertEqual(len(reports), 2)
-            self.assertEqual([str(x[1]['cwd'].relative_to(root)) for x in calls],
-                             ['.', 'skills/turnstile-spin/templates/worker'])
-            for command, arguments in calls:
-                self.assertEqual(command[:2], ['npm', 'audit'])
-                self.assertIn('--package-lock-only', command)
-                self.assertIn('--ignore-scripts', command)
-                self.assertIn('--no-update-notifier', command)
-                # Explicit CLI include defeats NODE_ENV=production/npm omit=dev defaults.
-                self.assertIn('--include=dev', command)
-                self.assertNotIn('--omit=dev', command)
-                self.assertEqual(arguments['timeout'], 120)
+
+    def test_advisories_in_each_owned_lockfile_block_validation(self):
+        for package_root in ('.', 'skills/turnstile-spin/templates/worker',
+                             'runtime/bb-plugin-dagu'):
+            with self.subTest(package_root=package_root), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                self.fixture(root)
+
+                def runner(command, *, target=root / package_root, **kwargs):
+                    affected = kwargs['cwd'] == target
+                    return subprocess.CompletedProcess(
+                        command, 1 if affected else 0,
+                        self.report(high=1 if affected else 0, package='affected-dev-tool'))
+
+                with self.assertRaisesRegex(RuntimeError, 'affected-dev-tool'):
+                    module.audit_dependencies(root, runner=runner)
 
     def test_git_inventory_rejects_new_or_untracked_declared_locks_before_npm(self):
         with tempfile.TemporaryDirectory() as tmp:
