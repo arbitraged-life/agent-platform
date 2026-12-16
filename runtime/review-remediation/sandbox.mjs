@@ -1,8 +1,20 @@
 import { spawn } from 'node:child_process';
-import { readdir, lstat, readFile, readlink } from 'node:fs/promises';
+import { readdir, lstat, readFile, readlink, statfs } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { isUtf8 } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+export const WORKSPACE_QUOTA_BYTES=512*1024*1024;
+export const WORKSPACE_QUOTA_INODES=100000;
+const WORKSPACE_GUARD_BYTES=8n*1024n*1024n;
+const WORKSPACE_GUARD_INODES=1024n;
+const WORKSPACE_NAME=/^review-workspace-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const WORKSPACE_HOLDER_NAME=/^review-workspace-holder-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function workspaceQuotaReached(state) {
+  return state.bavail*state.bsize<=WORKSPACE_GUARD_BYTES || state.ffree<=WORKSPACE_GUARD_INODES;
+}
 
 export async function snapshot(root, {includeContent=true, baseline}={}) {
   const files = new Map();
@@ -79,23 +91,72 @@ function mountPath(value) {
   return path;
 }
 
-export function boxArgs(image,root,command,{name,readonly=false,network,verifierDir,env={}}={}) {
+function quotaWorkspace(root) {
+  if(!root || root.type!=='quota-volume' || !WORKSPACE_NAME.test(root.name) ||
+      !WORKSPACE_HOLDER_NAME.test(root.holder) || typeof root.controllerDir!=='string')
+    throw new Error('Invalid quota workspace');
+  return {...root,controllerDir:mountPath(root.controllerDir)};
+}
+
+function workspaceMount(root,readonly=false) {
+  if(typeof root==='string')return `type=bind,src=${mountPath(root)},dst=/workspace${readonly?',readonly':''}`;
+  const workspace=quotaWorkspace(root);
+  return `type=volume,src=${workspace.name},dst=/workspace,volume-nocopy${readonly?',readonly':''}`;
+}
+
+export function workspaceVolumeCreateArgs(name,{uid=process.getuid?.()??1000,gid=process.getgid?.()??1000}={}) {
+  if(!WORKSPACE_NAME.test(name) || !Number.isSafeInteger(uid) || uid<0 || !Number.isSafeInteger(gid) || gid<0)
+    throw new Error('Invalid quota workspace identity');
+  const options=`nodev,nosuid,size=${WORKSPACE_QUOTA_BYTES},nr_inodes=${WORKSPACE_QUOTA_INODES},uid=${uid},gid=${gid},mode=0700`;
+  return ['volume','create','--driver','local','--opt','type=tmpfs','--opt','device=tmpfs','--opt',`o=${options}`,name];
+}
+
+export function boxArgs(image,root,command,{name,readonly=false,network,verifierDir,controllerDir,baselineDir,archivePath,env={}}={}) {
+  const workspace=typeof root==='string'?null:quotaWorkspace(root);
   const args=['run','--rm','--init','-i','--name',name,'--read-only','--cap-drop=ALL',
     '--security-opt=no-new-privileges','--pids-limit=256','--memory=2g','--cpus=2',
     '--user',`${process.getuid?.()??1000}:${process.getgid?.()??1000}`,
     '--tmpfs','/tmp:rw,nosuid,nodev,size=512m','-e','HOME=/tmp/home',
-    '--mount',`type=bind,src=${mountPath(root)},dst=/workspace${readonly?',readonly':''}`];
+    '--mount',workspaceMount(root,readonly)];
   if(network)args.push(`--network=${network}`);
+  const trustedController=workspace&&!readonly?workspace.controllerDir:controllerDir&&mountPath(controllerDir);
+  if(trustedController)args.push('--mount',`type=bind,src=${trustedController},dst=/controller,readonly`);
+  if(baselineDir)args.push('--mount',`type=bind,src=${mountPath(baselineDir)},dst=/baseline,readonly`);
+  if(archivePath)args.push('--mount',`type=bind,src=${mountPath(archivePath)},dst=/input/source.tar.gz,readonly`);
   if(verifierDir)args.push('--mount',`type=bind,src=${mountPath(verifierDir)},dst=/verifier,readonly`);
   for(const key of Object.keys(env)) {
     if(!/^[A-Z][A-Z0-9_]*$/.test(key))throw new Error('invalid environment name');
     args.push('-e',key);
   }
-  return [...args,image,...command];
+  const guarded=workspace&&!readonly?['node','/controller/sandbox.mjs','quota-run',...command]:command;
+  return [...args,image,...guarded];
+}
+
+export async function createQuotaWorkspace(image,controllerDir) {
+  const id=randomUUID(),name=`review-workspace-${id}`,holder=`review-workspace-holder-${id}`;
+  const workspace={type:'quota-volume',name,holder,controllerDir:mountPath(controllerDir)};
+  const created=await runCommand('docker',workspaceVolumeCreateArgs(name),{timeoutMs:30000});
+  if(created.code!==0)throw new Error('Quota-backed workspace volume is unavailable');
+  try {
+    if(created.stdout.trim()!==name)throw new Error('Quota-backed workspace volume was not confirmed');
+    const held=await runCommand('docker',['run','--rm','-d','--init','--name',holder,'--read-only',
+      '--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=16','--memory=64m','--cpus=.25',
+      '--network=none','--user',`${process.getuid?.()??1000}:${process.getgid?.()??1000}`,
+      '--tmpfs','/tmp:rw,nosuid,nodev,size=16m','--mount',workspaceMount(workspace),image,
+      'node','-e','setInterval(()=>{},2147483647)'],{timeoutMs:30000});
+    if(held.code!==0)throw new Error('Quota-backed workspace could not be mounted');
+    const inspected=await runCommand('docker',['inspect','--format','{{.State.Running}}',holder],{timeoutMs:15000});
+    if(inspected.code!==0 || inspected.stdout.trim()!=='true')throw new Error('Quota workspace holder is not running');
+    return workspace;
+  } catch(error) {
+    try {await removeQuotaWorkspace(workspace);}
+    catch(cleanupError) {throw new AggregateError([error,cleanupError],'Quota workspace setup and cleanup failed');}
+    throw error;
+  }
 }
 
 async function removeDockerResource(kind,name) {
-  const args=kind==='container'?['rm','--force',name]:['network','rm',name];
+  const args=kind==='container'?['rm','--force',name]:kind==='network'?['network','rm',name]:['volume','rm','--force',name];
   const removed=await runCommand('docker',args,{timeoutMs:15000});
   if(removed.code===0)return;
   // --rm may have removed it already. A daemon error is not proof of absence.
@@ -105,6 +166,14 @@ async function removeDockerResource(kind,name) {
     throw new Error(`Docker cleanup could not confirm removal of ${kind} ${name}`);
 }
 
+export async function removeQuotaWorkspace(root) {
+  const workspace=quotaWorkspace(root),failures=[];
+  for(const [kind,name] of [['container',workspace.holder],['volume',workspace.name]]) {
+    try {await removeDockerResource(kind,name);} catch(error) {failures.push(error);}
+  }
+  if(failures.length)throw new AggregateError(failures,'Quota workspace cleanup failed');
+}
+
 export async function runBox(image,root,command,options={}) {
   const name=`review-remediation-${randomUUID()}`;
   try {
@@ -112,6 +181,20 @@ export async function runBox(image,root,command,options={}) {
   } finally {
     await removeDockerResource('container',name);
   }
+}
+
+export async function changedQuotaFiles(image,root,baselineDir) {
+  const workspace=quotaWorkspace(root);
+  const result=await runBox(image,workspace,['node','/controller/sandbox.mjs','diff'],{
+    readonly:true,network:'none',controllerDir:workspace.controllerDir,baselineDir,
+    timeoutMs:30000,maxOutput:8*1024*1024,
+  });
+  if(result.code!==0)throw new Error('Workspace snapshot failed');
+  let changes;
+  try {changes=JSON.parse(result.stdout);}
+  catch {throw new Error('Invalid workspace snapshot');}
+  if(!Array.isArray(changes))throw new Error('Invalid workspace snapshot');
+  return changes;
 }
 
 /** The agent joins an internal-only network; only a trusted proxy has egress. */
@@ -142,4 +225,50 @@ export async function runWithInferenceProxy(image,root,command,{proxyEnvironment
     }
     if(failures.length)throw new AggregateError(failures,'Inference resource cleanup failed');
   }
+}
+
+async function runQuotaGuard(command) {
+  if(!command.length)return 126;
+  const child=spawn(command[0],command.slice(1),{detached:true,stdio:'inherit',env:process.env});
+  let finished=false,spawnFailed=false;
+  child.on('error',()=>{spawnFailed=true;});
+  const completion=new Promise(resolveResult=>child.on('close',(code,signal)=>{
+    finished=true;resolveResult({code,signal});
+  }));
+  const killGroup=()=>{
+    if(!child.pid)return;
+    try {process.kill(-child.pid,'SIGKILL');}
+    catch(error) {if(error.code!=='ESRCH')process.exit(126);}
+  };
+  const monitor=(async()=>{
+    while(!finished) {
+      try {
+        const state=await statfs('/workspace',{bigint:true});
+        if(workspaceQuotaReached(state)) {
+          killGroup();process.exit(125);
+        }
+      } catch {killGroup();process.exit(126);}
+      await new Promise(resolveDelay=>setTimeout(resolveDelay,25));
+    }
+  })();
+  const [{code}]=await Promise.all([completion,monitor]);
+  if(spawnFailed)return 127;
+  return code??1;
+}
+
+async function internalMain() {
+  if(process.argv[2]==='quota-run')return runQuotaGuard(process.argv.slice(3));
+  if(process.argv[2]==='diff') {
+    const before=await snapshot('/baseline',{includeContent:false});
+    const after=await snapshot('/workspace',{baseline:before});
+    const output=JSON.stringify(changedFiles(before,after));
+    await new Promise((resolveWrite,rejectWrite)=>process.stdout.write(output,error=>error?rejectWrite(error):resolveWrite()));
+    return 0;
+  }
+  return 126;
+}
+
+if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
+  try {process.exitCode=await internalMain();}
+  catch {process.exitCode=126;}
 }
