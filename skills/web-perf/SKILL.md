@@ -3,6 +3,8 @@ name: web-perf
 description: Analyzes web performance using Chrome DevTools MCP. Measures Core Web Vitals (LCP, INP, CLS) and supplementary metrics (FCP, TBT, Speed Index), identifies render-blocking resources, network dependency chains, layout shifts, caching issues, and accessibility gaps. Use when asked to audit, profile, debug, or optimize page load performance, Lighthouse scores, or site speed. Biases towards retrieval from current documentation over pre-trained knowledge.
 ---
 
+<!-- Modified by Agent Platform. Upstream revision and changes: ../upstream-lock.json -->
+
 # Web Performance Audit
 
 Your knowledge of web performance metrics, thresholds, and tooling APIs may be outdated. **Prefer retrieval over pre-training** when citing specific numbers or recommendations.
@@ -19,12 +21,14 @@ Your knowledge of web performance metrics, thresholds, and tooling APIs may be o
 
 **Run this before starting.** Try calling `navigate_page` or `performance_start_trace`. If unavailable, STOP—the chrome-devtools MCP server isn't configured.
 
-Ask the user to add this to their MCP config:
+Before proposing installation, inspect the current MCP executable resolution, project manifests and lock, and the host's available skills. If the package is absent, keep dependency adoption and persistent MCP configuration as separate user-approved actions: require an exact `chrome-devtools-mcp` version and expected integrity from an existing reviewed lock or independently trusted release receipt, then install only through that reviewed lock.
+
+After that immutable installation exists, ask the user separately whether to add its local executable to persistent MCP configuration. Use an absolute path to the reviewed project binary so startup cannot resolve new network content:
 
 ```json
 "chrome-devtools": {
   "type": "local",
-  "command": ["npx", "-y", "chrome-devtools-mcp@latest"]
+  "command": ["/absolute/path/to/reviewed/project/node_modules/.bin/chrome-devtools-mcp"]
 }
 ```
 

@@ -3,16 +3,21 @@ name: sandbox-sdk
 description: Build sandboxed applications for secure code execution. Load when building AI code execution, code interpreters, CI/CD systems, interactive dev environments, or executing untrusted code. Covers Sandbox SDK lifecycle, commands, files, code interpreter, and preview URLs. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.
 ---
 
+<!-- Modified by Agent Platform. Upstream revision and changes: ../upstream-lock.json -->
+
 # Cloudflare Sandbox SDK
 
 Build secure, isolated code execution environments on Cloudflare Workers.
 
-## FIRST: Verify Installation
+## FIRST: Discover dependencies and lock evidence
 
-```bash
-npm install @cloudflare/sandbox
-docker info  # Must succeed - Docker required for local dev
-```
+Before running or installing the Sandbox SDK:
+
+1. Inspect `package.json`, the project lock, and independently trusted release receipts for an exact `@cloudflare/sandbox` version and expected integrity.
+2. Inspect Docker resolution with `command -v docker` and `type -a docker`, and inspect the host's available skills without installing anything.
+3. Continue only when the selected package and executable match user-reviewed receipts.
+
+If either dependency is absent, stop and ask the user to approve the exact package version, integrity source, and Docker installation path before changing the environment. Do not install an omitted or floating version. After the reviewed lock is installed, use `npm ls @cloudflare/sandbox --depth=0` and `docker info` to verify the legitimate local-development prerequisites.
 
 ## Retrieval Sources
 
@@ -113,21 +118,22 @@ const files = await sandbox.listFiles('/workspace/project');
 
 ## Extending the Dockerfile
 
-Base image (`docker.io/cloudflare/sandbox:0.7.0`) includes Python 3.11, Node.js 20, and common tools.
+The reviewed Sandbox base image includes Python 3.11, Node.js 20, and common tools. Resolve its exact manifest digest before editing the example; do not replace the digest placeholder with a tag.
 
-Add dependencies by extending the Dockerfile:
+Add dependencies through reviewed lock files when extending the Dockerfile:
 
 ```dockerfile
-FROM docker.io/cloudflare/sandbox:0.7.0
+FROM docker.io/cloudflare/sandbox@sha256:<REVIEWED_64_HEX_MANIFEST_DIGEST>
 
-# Python packages
-RUN pip install requests beautifulsoup4
+# Python packages: requirements.lock contains exact versions and hashes
+COPY requirements.lock /tmp/requirements.lock
+RUN pip install --require-hashes -r /tmp/requirements.lock
 
-# Node packages (global)
-RUN npm install -g typescript
+# Node packages: package-lock.json contains exact versions and integrity
+COPY package.json package-lock.json /tmp/tooling/
+RUN cd /tmp/tooling && npm ci --ignore-scripts
 
-# System packages
-RUN apt-get update && apt-get install -y ffmpeg && rm -rf /var/lib/apt/lists/*
+# Add system packages only from a reviewed snapshot or image digest.
 
 EXPOSE 8080  # Required for local dev port exposure
 ```
