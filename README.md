@@ -58,6 +58,7 @@ merge gates are unchanged. Bolt is limited to five scans per repository per day.
   CODEOWNERS readiness, deterministic PR structure, measurable code-generation
   budgets, and evidence-based repository style mining.
 - [Release contract](docs/release-contract.md): immutable, digest-checked installs.
+- [Project hooks](docs/project-hooks.md) covers the Codex and Claude Code lifecycle canary and native verification.
 - [Security remediation lifecycle](docs/security-remediation.md): advisory checks, Renovate security PRs and gated consumer acceptance.
 - [Skills](docs/skills.md): catalog, provenance, licensing and consumer overlays.
 - [Migration provenance](docs/MIGRATION_PROVENANCE.md): source revisions and transformations.
