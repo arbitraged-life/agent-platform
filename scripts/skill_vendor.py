@@ -138,7 +138,34 @@ def write_source(root, lock, source_id, git_dir):
     lock['files'] = dict(sorted(lock['files'].items()))
 
 
-def sync(root, source_ids, latest, git_dir=None):
+FRONTMATTER = re.compile(r'---[ \t]*\r?\n(.*?)^---[ \t]*\r?$', re.S | re.M)
+
+
+def frontmatter(text, name):
+    import yaml  # Validation dependency (scripts/requirements-validation.txt); data only, safe_load.
+    match = FRONTMATTER.match(text.lstrip('\ufeff \t\r\n'))
+    metadata = yaml.safe_load(match.group(1)) if match else None
+    if not isinstance(metadata, dict) or metadata.get('name') != name:
+        raise ValueError('Upstream SKILL.md name does not match its vendored folder: ' + name)
+    description = metadata.get('description')
+    if not isinstance(description, str) or not description.strip():
+        raise ValueError('Upstream SKILL.md has no description: ' + name)
+    return metadata
+
+
+def refresh_catalog(root, names):
+    """Keep catalog descriptions equal to the vendored SKILL.md frontmatter."""
+    path = root / 'skills/catalog.json'
+    catalog = json.loads(path.read_text())
+    rows = {row['name']: row for row in catalog['skills']}
+    for name in names:
+        if name not in rows:
+            raise ValueError('Vendored skill missing from catalog: ' + name)
+        rows[name]['description'] = frontmatter((root / 'skills' / name / 'SKILL.md').read_text(), name)['description']
+    path.write_text(json.dumps(catalog, indent=2, ensure_ascii=False) + '\n')
+
+
+def sync(root, source_ids, latest, git_dir=None, catalog=False):
     path = root / LOCK
     lock = json.loads(path.read_text())
     if lock.get('schema_version') != 1:
@@ -158,6 +185,9 @@ def sync(root, source_ids, latest, git_dir=None):
             with tempfile.TemporaryDirectory(prefix='skill-vendor-') as directory:
                 write_source(root, lock, source_id, fetch(source['repository'], source['commit'], directory))
         changed.append(source_id)
+    if catalog:
+        # Before the lock moves, so a failed refresh leaves the source stale and a rerun retries it.
+        refresh_catalog(root, [name for source_id in source_ids for name in lock['sources'][source_id]['skills']])
     path.write_text(json.dumps(lock, indent=2, ensure_ascii=False) + '\n')
     return changed
 
@@ -167,12 +197,13 @@ def main():
     parser.add_argument('sources', nargs='*', help='Source ids to sync (default: all)')
     parser.add_argument('--latest', action='store_true', help='Move each source to its upstream HEAD first')
     parser.add_argument('--git-dir', type=Path, help='Existing Git objects for a single source; never fetch')
+    parser.add_argument('--catalog', action='store_true', help='Refresh catalog descriptions from SKILL.md frontmatter')
     args = parser.parse_args()
     lock = json.loads((ROOT / LOCK).read_text())
     source_ids = args.sources or sorted(lock['sources'])
     if args.git_dir and (len(source_ids) != 1 or args.latest):
         parser.error('--git-dir needs exactly one source and no --latest')
-    changed = sync(ROOT, source_ids, args.latest, args.git_dir)
+    changed = sync(ROOT, source_ids, args.latest, args.git_dir, args.catalog)
     print(json.dumps({'changed': changed}))
 
 

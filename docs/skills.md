@@ -48,6 +48,16 @@ python3 -I scripts/skill_vendor.py [SOURCE ...]            # re-materialize the 
 python3 -I scripts/skill_vendor.py --latest [SOURCE ...]   # move to upstream HEAD
 ```
 
+**Vendored skill updates** (`.github/workflows/skill-vendor-update.yml`) runs
+Mondays at 08:37 UTC. For each source it runs `--latest --catalog` and, when
+anything changed, force-updates the bot branch `skills/update-<source>` and opens
+one pull request per source (or refreshes the open one). Manual runs default to
+`dry_run: true`; only the schedule or an explicit `dry_run: false` dispatch on the
+default branch pushes. Merging is a reviewed, human decision. PRs opened with
+the default `GITHUB_TOKEN` do not start CI: set the `SKILL_UPDATE_TOKEN` secret
+(fine-grained, this repository only, contents and pull-requests write) so they do.
+The Cloudflare group keeps its overlays and stays on the drift issue below.
+
 The script fetches Git objects into a temporary bare repository and writes
 blobs as data; it never checks out or executes upstream content and refuses
 symlinks, submodules and escaping paths. Review the resulting diff, including
