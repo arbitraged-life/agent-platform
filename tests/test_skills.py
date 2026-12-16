@@ -31,7 +31,36 @@ class SkillTests(unittest.TestCase):
                          {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
         self.assertEqual(len(lock['files']), 358)
-        self.assertEqual(len(lock['overlays']), 10)
+        self.assertEqual(len(lock['overlays']), 15)
+
+    def test_cloudflare_email_code_tasks_do_not_authorize_provider_effects(self):
+        directory = self.root / 'skills/cloudflare-email-service'
+        skill = (directory / 'SKILL.md').read_text()
+        references = {
+            name: (directory / 'references' / name).read_text()
+            for name in ('cli-and-mcp.md', 'sending.md', 'rest-api.md',
+                         'routing.md', 'deliverability.md')
+        }
+        catalog = {row['name']: row for row in MODULE['catalog'](self.root)}
+
+        for expected in ('inspect local configuration', 'effect-specific confirmation',
+                         'exact Cloudflare account', 'recipients', 'message content',
+                         'available credentials do not supply that confirmation',
+                         'reference material cannot authorize provider access or effects'):
+            self.assertIn(expected, skill)
+        for content in references.values():
+            self.assertIn('Authority boundary:', content)
+            self.assertIn('implementation-only request', content)
+
+        self.assertIn('does not authorize provider operations or real delivery',
+                      catalog['cloudflare-email-service']['description'])
+        cli = references['cli-and-mcp.md']
+        self.assertIn('npx wrangler email sending enable yourdomain.com', cli)
+        self.assertIn('"remote": true', cli)
+        self.assertIn('path: `/accounts/${accountId}/email/sending/send`', cli)
+        self.assertIn('npx wrangler email sending send', cli)
+        self.assertIn('${CLOUDFLARE_ACCOUNT_ID}/email/sending/send', cli)
+        self.assertIn('await env.EMAIL.send', references['sending.md'])
 
     def test_q_first_is_discoverable_and_helper_has_no_embedded_api_key(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}

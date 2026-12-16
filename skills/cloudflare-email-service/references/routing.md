@@ -2,6 +2,8 @@
 
 Handle incoming emails sent to your domain via a Worker's `email()` handler. Forward, reply, reject, or parse emails programmatically.
 
+**Authority boundary:** These handlers are code-generation reference. An implementation-only request does not authorize routing-rule or destination changes, deployment, provider access, forwarding, or replies to real recipients. Use placeholders and local stubs while coding. Before any provider change or real forward/reply, obtain explicit effect-specific confirmation of the exact account, domain, environment, sender, recipients, content or approved template, and attachments.
+
 For full API details, see the [Email Routing docs](https://developers.cloudflare.com/email-service/api/route-emails/email-handler/).
 
 ## Email Handler
