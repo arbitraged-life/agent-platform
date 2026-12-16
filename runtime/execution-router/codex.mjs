@@ -2,8 +2,6 @@ import { access, realpath, stat } from 'node:fs/promises';
 import { constants, createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 
-// Only the explicitly validated Codex profile has a launcher. Manual profiles
-// remain handoff-only and never acquire an implicit executable.
 export const codexAdapter = Object.freeze({
  validateProfile(profile, name) {
   if(profile.requires_chatgpt_login!==true)throw new Error(`Codex requires subscription login: ${name}`);
@@ -11,7 +9,7 @@ export const codexAdapter = Object.freeze({
  },
  async executableIdentity(profile) {
   const filename=await realpath(profile.executable),info=await stat(filename);
-  if(!info.isFile())throw new Error('Codex executable is not a regular file');
+  if(!info.isFile())throw new Error('Executor is not a regular file');
   await access(filename,constants.X_OK);
   const hash=createHash('sha256');
   for await(const chunk of createReadStream(filename))hash.update(chunk);
