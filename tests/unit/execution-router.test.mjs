@@ -8,6 +8,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { routeTask, validateTask, loadPolicy, resolveProfile, cleanEnvironment, digest, executableIdentity, VERSION } from '../../runtime/execution-router/policy.mjs';
 import { prepare, runPrepared, inspect, requestCancel, acceptResult } from '../../runtime/execution-router/dispatch.mjs';
+import { processSupervisor } from '../../runtime/execution-router/codex.mjs';
 const exec = promisify(execFile);
 const fixtureRoots=new Set();
 after(async()=>Promise.all([...fixtureRoots].map(root=>rm(root,{recursive:true,force:true}))));
@@ -19,7 +20,7 @@ async function fixture(mode='success') {
  await exec('git',['init','-q',workspace]);
  await exec('git',['-C',workspace,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','fixture']);
  const bin=path.join(root,'codex');
- await writeFile(bin,`#!/usr/bin/env node\nconst args=process.argv.slice(2);\nif(args.includes('--help')) { ${mode==='slow-doctor'?'setTimeout(()=>{console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);},1200);':'console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);'} }\nif(args.includes('status')) { console.log('Logged in using ChatGPT'); process.exit(0); }\nlet prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',async()=>{\nconst fs=await import('node:fs/promises');\nconst i=args.indexOf('--output-last-message');\nif(i>=0) await fs.writeFile(args[i+1],${mode==='final-loud'?"'x'.repeat(500)":"JSON.stringify({summary:'fixture return',prompt_received:prompt.includes('router-test')})"});\nconsole.log(JSON.stringify({type:'fixture',shell:false,args}));\n${mode==='slow'?'setTimeout(()=>process.exit(0),60000);':mode==='poll-race'?'setTimeout(()=>process.exit(0),450);':mode==='fail'?'process.exit(7);':mode==='loud'?'console.log("x".repeat(1000));process.exit(0);':['orphan','stubborn-orphan'].includes(mode)?`const {spawn}=await import('node:child_process');const descendant=spawn(process.execPath,['-e',${JSON.stringify(`${mode==='stubborn-orphan'?"process.on('SIGTERM',()=>{});process.send('ready');":''}setTimeout(()=>require('node:fs/promises').writeFile(${JSON.stringify(path.join(root,'orphan-marker'))},'escaped'),${mode==='stubborn-orphan'?3000:800})`)}],{stdio:${mode==='stubborn-orphan'?"['ignore','ignore','ignore','ipc']":"'ignore'"}});${mode==='stubborn-orphan'?"descendant.once('message',()=>process.exit(0));":"process.exit(0);"}`:'process.exit(0);'}\n});\n`); await chmod(bin,0o700);
+ await writeFile(bin,`#!/usr/bin/env node\nconst args=process.argv.slice(2);\nif(args.includes('--help')) { ${mode==='slow-doctor'?'setTimeout(()=>{console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);},1200);':'console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);'} }\nif(args.includes('status')) { console.log('Logged in using ChatGPT'); process.exit(0); }\nlet prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',async()=>{\nconst fs=await import('node:fs/promises');\nconst i=args.indexOf('--output-last-message');\nif(i>=0) await fs.writeFile(args[i+1],${mode==='final-loud'?"'x'.repeat(500)":"JSON.stringify({summary:'fixture return',prompt_received:prompt.includes('router-test')})"});\nconsole.log(JSON.stringify({type:'fixture',shell:false,args}));\n${mode==='slow'?'setTimeout(()=>process.exit(0),60000);':mode==='poll-race'?'setTimeout(()=>process.exit(0),450);':mode==='fail'?'process.exit(7);':mode==='loud'?'console.log("x".repeat(1000));process.exit(0);':['orphan','stubborn-orphan'].includes(mode)?`const {spawn}=await import('node:child_process');const descendant=spawn(process.execPath,['-e',${JSON.stringify(`${mode==='stubborn-orphan'?"process.on('SIGTERM',()=>{});process.send('ready');":''}setTimeout(()=>require('node:fs/promises').writeFile(${JSON.stringify(path.join(workspace,'orphan-marker'))},'escaped'),${mode==='stubborn-orphan'?3000:800})`)}],{detached:true,stdio:${mode==='stubborn-orphan'?"['ignore','ignore','ignore','ipc']":"'ignore'"}});${mode==='stubborn-orphan'?"descendant.once('message',()=>process.exit(0));":"process.exit(0);"}`:'process.exit(0);'}\n});\n`); await chmod(bin,0o700);
  const policyPath=path.join(root,'policy.json');
  const data={schema_version:1,policy_version:'1.0.0',state_dir:path.join(root,'state'),workspace_roots:[workspace],profiles:{'codex-readonly':{adapter:'codex',executable:bin,sandbox:'read-only',actions:['read'],max_seconds:mode==='slow'?1:10,requires_isolated_worktree:false,requires_chatgpt_login:true}}};
  await writeFile(policyPath,JSON.stringify(data));
@@ -508,7 +509,7 @@ test('doctor-time handoff edits cannot alter launched instructions',async()=>{
  const statePath=path.join(f.policy.state_dir,'runs','router-test','status.json'),packetPath=path.join(f.policy.state_dir,'runs','router-test','packet.json');
  const state=JSON.parse(await readFile(statePath,'utf8')),savedPacket=JSON.parse(await readFile(packetPath,'utf8'));
  state.executable_identity=await executableIdentity(f.policy.profiles['codex-readonly']);
- state.approval_digest=digest({router_version:VERSION,packet:savedPacket,policy:state.policy_digest,workspace:state.workspace_fingerprint,executable:state.executable_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at});
+ state.approval_digest=digest({router_version:VERSION,packet:savedPacket,policy:state.policy_digest,workspace:state.workspace_fingerprint,executable:state.executable_identity,process_supervisor:state.process_supervisor_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at});
  await writeFile(statePath,JSON.stringify(state));
  const result=await runPrepared(f.policy,'router-test',{approved_digest:state.approval_digest,approval_ref:'user approved fixture'});
  assert.equal(result.status,'returned');assert.equal(await readFile(handOff,'utf8'),'MUTATED AFTER APPROVAL');
@@ -558,7 +559,7 @@ process.exit(0);
  await assert.rejects(()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/non-protected feature branch/);
 });
 test('source test actions require write authority because tests execute code',()=>assert.throws(()=>validateTask(packet('/tmp/repo',{actions:['test']})),/write authorization/));
-test('detached process-group descendants cannot outlive release of a workspace',async()=>{const f=await fixture('orphan');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'needs-review');await new Promise(resolve=>setTimeout(resolve,1200));await assert.rejects(()=>readFile(path.join(f.root,'orphan-marker')),{code:'ENOENT'});});
+test('new-session descendants cannot outlive release of a workspace',async()=>{const f=await fixture('orphan');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'returned');await new Promise(resolve=>setTimeout(resolve,1200));await assert.rejects(()=>readFile(path.join(f.workspace,'orphan-marker')),{code:'ENOENT'});});
 test('manual profiles produce handoff but do not launch an unvalidated adapter',async()=>{const f=await fixture();f.data.profiles.manual={adapter:'manual',sandbox:'read-only',actions:['read'],max_seconds:60};await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace,{profile:'manual'}));assert.equal(p.handoff_only,true);await assert.rejects(()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/Handoff-only/);});
 test('CLI help is available without machine policy',async()=>{const r=await exec(process.execPath,[fileURLToPath(new URL('../../scripts/execution/router.mjs',import.meta.url)),'--help']);assert.match(r.stdout,/prepare/);assert.match(r.stdout,/approved-digest/);});
 test('CLI refuses unrecognized flags',async()=>{await assert.rejects(()=>exec(process.execPath,[fileURLToPath(new URL('../../scripts/execution/router.mjs',import.meta.url)),'route','--unsafe','yes']),/Unknown option/);});
@@ -607,6 +608,14 @@ test('prepared approval binds executable bytes at the configured path',async()=>
  await chmod(f.data.profiles['codex-readonly'].executable,0o700);
  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/executable changed/i);
 });
+test('prepared approval binds the PID namespace supervisor bytes',async()=>{
+ const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
+ const statePath=path.join(f.policy.state_dir,'runs','router-test','status.json'),state=JSON.parse(await readFile(statePath,'utf8'));
+ state.process_supervisor_identity.init.sha256='0'.repeat(64);
+ state.approval_digest=digest({router_version:VERSION,packet:packet(f.workspace),policy:state.policy_digest,workspace:state.workspace_fingerprint,executable:state.executable_identity,process_supervisor:state.process_supervisor_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at});
+ await writeFile(statePath,JSON.stringify(state));
+ await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:state.approval_digest,approval_ref:'user approved fixture'}),/process supervisor changed/i);
+});
 test('final-message bytes count against the profile output limit',async()=>{
  const f=await fixture('final-loud'),limit=800;f.data.profiles['codex-readonly'].max_output_bytes=limit;
  await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath),p=await prepare(policy,packet(f.workspace));
@@ -633,7 +642,7 @@ test('approval expiry is rechecked after slow doctor work and before launch',asy
  const f=await fixture('slow-doctor'),p=await prepare(f.policy,packet(f.workspace));
  const statePath=path.join(f.policy.state_dir,'runs','router-test','status.json'),packetPath=path.join(f.policy.state_dir,'runs','router-test','packet.json'),state=JSON.parse(await readFile(path.join(f.policy.state_dir,'runs','router-test','status.json'),'utf8'));
  state.expires_at=new Date(Date.now()+700).toISOString();
- state.approval_digest=digest({router_version:VERSION,packet:JSON.parse(await readFile(packetPath,'utf8')),policy:f.policy.config_digest,workspace:p.workspace_fingerprint,executable:p.executable_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at});
+ state.approval_digest=digest({router_version:VERSION,packet:JSON.parse(await readFile(packetPath,'utf8')),policy:f.policy.config_digest,workspace:p.workspace_fingerprint,executable:p.executable_identity,process_supervisor:p.process_supervisor_identity,review_snapshot_digest:state.review_snapshot_digest,expires_at:state.expires_at});
  await writeFile(statePath,JSON.stringify(state));
  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:state.approval_digest,approval_ref:'user approved fixture'}),/approval expired before launch/i);
 });
@@ -675,108 +684,16 @@ test('unsupported process-tree supervision fails before launch state is touched'
  const descriptor=Object.getOwnPropertyDescriptor(process,'platform');
  try {
   Object.defineProperty(process,'platform',{...descriptor,value:'win32'});
-  await assert.rejects(()=>runPrepared({},'unused'),/Windows.*supervision/i);
+  await assert.rejects(()=>runPrepared({},'unused'),/Linux PID namespaces/i);
  } finally {Object.defineProperty(process,'platform',descriptor);}
 });
 
-test('exceptional supervision still kills a SIGTERM-ignoring descendant',async()=>{
- const f=await fixture('stubborn-orphan'),p=await prepare(f.policy,packet(f.workspace));
- const originalKill=process.kill;let injected=false,killed=false,ownedGroup;
- process.kill=(pid,signal)=>{
-  if(pid<0)ownedGroup=pid;
-  if(pid<0&&signal===0&&!injected){injected=true;throw new Error('injected supervisor failure');}
-  if(pid<0&&signal==='SIGKILL')killed=true;
-  return originalKill(pid,signal);
- };
- try {
-  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/injected supervisor failure/);
-  assert.equal(killed,true);
-  await new Promise(resolve=>setTimeout(resolve,3200));
-  await assert.rejects(()=>readFile(path.join(f.root,'orphan-marker')),{code:'ENOENT'});
- } finally {
-  process.kill=originalKill;
-  if(ownedGroup){try{originalKill(ownedGroup,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}}
- }
-});
-
-test('Darwin denied group probes require evidence of a zombie-only or reaped group',async(t)=>{
- for(const scenario of [
-  {name:'zombie-only detached group',states:'Z\nZ+\n',status:'returned'},
-  {name:'live member',states:'Z\nS\n'},
-  {name:'unrelated zombie',states:'Z\n',otherGroup:true},
-  {name:'empty inspection with persistent denial',states:'',confirmation:'EPERM'},
-  {name:'group reaped before empty listing',states:'',confirmation:'ESRCH',status:'returned'},
-  {name:'group reaped while polling after SIGTERM',states:'',psExit:1,confirmation:'ESRCH',transition:'poll',status:'needs-review'},
-  {name:'no-match listing with accessible group',states:'',psExit:1,confirmation:'alive'},
-  {name:'no-match listing with unexpected probe error',states:'',psExit:1,confirmation:'EINVAL'},
-  {name:'inspection error with diagnostic',states:'',psExit:1,diagnostic:'ps failed'},
-  {name:'malformed member',states:'? ?'},
-  {name:'unreadable inspection',states:'unreadable'},
-  {name:'zombie transition while polling',states:'Z\n',transition:'poll',status:'needs-review'},
-  {name:'zombie transition before SIGTERM',states:'Z\n',transition:'SIGTERM',status:'needs-review'},
-  {name:'zombie transition before SIGKILL',states:'Z\n',transition:'SIGKILL',status:'needs-review'},
-  {name:'denied SIGTERM with a live member',states:'Z\nS\n',transition:'SIGTERM'},
-  {name:'denied SIGKILL with unreadable inspection',states:'unreadable',transition:'SIGKILL'},
- ])await t.test(scenario.name,async()=>{
-  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
-  const script=`import assert from 'node:assert/strict';import cp from 'node:child_process';import {promisify} from 'node:util';import {syncBuiltinESMExports} from 'node:module';
-const realExec=promisify(cp.execFile),realKill=process.kill,{states,status,transition,otherGroup,psExit,diagnostic,confirmation}=${JSON.stringify(scenario)};
-let groupPid,inspectionCount=0,deniedProbes=0,pendingConfirmation=false,confirmedGone=false,confirmations=0;
-cp.execFile=Object.assign((...args)=>realExec(...args),{[promisify.custom]:async(file,args,...rest)=>{
- if(file!=='/bin/ps')return realExec(file,args,...rest);
- assert.deepEqual(args,['-x','-g',String(groupPid),'-o','pgid=,state=']);
- inspectionCount++;
- pendingConfirmation=Boolean(confirmation);
- if(psExit)throw Object.assign(new Error('ps exited'),{code:psExit,stdout:'',stderr:diagnostic??'',signal:null,killed:false});
- if(states==='unreadable')throw new Error('process inspection unavailable');
- return {stdout:states.trim().split('\\n').filter(Boolean).map(state=>\`\${groupPid+(otherGroup?1:0)} \${state}\`).join('\\n'),stderr:''};
-}});
-syncBuiltinESMExports();Object.defineProperty(process,'platform',{value:'darwin'});
-let dead=!transition;
-process.kill=(pid,signal)=>{
- if(pid>=0)return realKill(pid,signal);
- if(pendingConfirmation)assert.equal(-pid,groupPid,'confirmation must probe the originally inspected group');
- else groupPid=-pid;
- if(signal===0){
-  if(pendingConfirmation){
-   pendingConfirmation=false;confirmations++;
-   if(confirmation==='alive')return true;
-   confirmedGone=confirmation==='ESRCH';
-   throw Object.assign(new Error('confirmation probe'),{code:confirmation});
-  }
-  if(confirmedGone)throw Object.assign(new Error('group gone'),{code:'ESRCH'});
-  if(!dead)return true;
-  deniedProbes++;
-  throw Object.assign(new Error('group probe denied'),{code:'EPERM'});
- }
- if(transition){
-  if(signal===(transition==='poll'?'SIGTERM':transition)){
-   dead=true;
-   if(transition!=='poll')throw Object.assign(new Error('group signal denied'),{code:'EPERM'});
-  }
-  return true;
- }
- return realKill(pid,signal);
-};
-const {loadPolicy}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
-const {runPrepared,prepare,inspect}=await import(${JSON.stringify(new URL('../../runtime/execution-router/dispatch.mjs',import.meta.url).href)});
-const policy=await loadPolicy(${JSON.stringify(f.policyPath)}),approval={approved_digest:${JSON.stringify(p.approval_digest)},approval_ref:'user approved fixture'};
-if(status){const result=await runPrepared(policy,'router-test',approval);assert.equal(result.status,status);assert.equal(result.verified,false);}
-else{await assert.rejects(()=>runPrepared(policy,'router-test',approval),{code:'EPERM'});const state=await inspect(policy,'router-test');assert.equal(state.status,'cleanup-uncertain');assert.equal(state.lock_retained,true);}
-assert.ok(inspectionCount>0,'denied probes must inspect the detached group');
-const next=await prepare(policy,${JSON.stringify(packet(f.workspace,{task_id:'next-task'}))}),nextApproval={...approval,approved_digest:next.approval_digest};
-dead=!transition;confirmedGone=false;
-if(status)assert.equal((await runPrepared(policy,'next-task',nextApproval)).status,status);
-else await assert.rejects(()=>runPrepared(policy,'next-task',nextApproval),/Workspace already has a run/);
-assert.equal(deniedProbes,inspectionCount,'each initial denial must be inspected');
-assert.equal(confirmations,confirmation?inspectionCount:0,'only empty no-match inspections get one confirmation');
-console.log(JSON.stringify({inspectionCount,runStatus:(await inspect(policy,'router-test')).status,lockRetained:(await inspect(policy,'router-test')).lock_retained??false}));`;
-  const {stdout}=await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
-  const observed=JSON.parse(stdout.trim());
-  assert.ok(observed.inspectionCount>0);
-  assert.equal(observed.runStatus,scenario.status??'cleanup-uncertain');
-  assert.equal(observed.lockRetained,!scenario.status);
- });
+test('automatic launch keeps a trusted PID 1 ahead of the approved executable',()=>{
+ const identity={kind:'linux-user-pid-namespace',launcher:{path:'/usr/bin/unshare'},runtime:{path:'/usr/bin/node'},init:{path:'/runtime/codex.mjs'}};
+ const launch=processSupervisor.launch(identity,'/approved/codex',['exec','--json']);
+ assert.equal(launch.path,identity.launcher.path);
+ assert.deepEqual(launch.args.slice(0,6),['--user','--map-current-user','--pid','--fork','--kill-child=SIGKILL','--mount-proc']);
+ assert.deepEqual(launch.args.slice(6),['--',identity.runtime.path,identity.init.path,'/approved/codex','exec','--json']);
 });
 
 test('isolated read-only profiles allow omitted protected branches',async()=>{

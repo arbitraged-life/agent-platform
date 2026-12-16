@@ -4,9 +4,9 @@ import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { codexAdapter } from './codex.mjs';
+import { codexAdapter, processSupervisor } from './codex.mjs';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 export const exec = promisify(execFile);
 const REASONS = new Set(['missing-capability','execution-lifecycle','local-harness','explicit-user-choice']);
 const ACTIONS = new Set(['read','edit','test']);
@@ -283,5 +283,6 @@ export async function workspaceFingerprint(workspace,stateDir) {
 }
 export async function doctorProfile(profile) {
  check(profile.adapter==='codex','This profile is handoff-only; no validated launch adapter');
- return codexAdapter.doctor(profile,exec,cleanEnvironment);
+ const adapter=await codexAdapter.doctor(profile,exec,cleanEnvironment);
+ return {...adapter,...await processSupervisor.doctor(profile,exec,cleanEnvironment)};
 }
