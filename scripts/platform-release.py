@@ -261,7 +261,38 @@ def _require_directory_mode(directory_mode):
         raise ValueError('Unsupported release directory mode')
 
 
-def _open_install_destination(destination, *, create=True, directory_mode=0o700):
+def _trusted_install_owners(expected_owner=None):
+    """Freeze the installer, system, and explicitly authorized owner pairs."""
+    installer = (os.geteuid(), os.getegid())
+    if expected_owner is None:
+        expected_owner = installer
+    if (not isinstance(expected_owner, tuple) or len(expected_owner) != 2 or
+            any(type(identifier) is not int or identifier < 0
+                for identifier in expected_owner)):
+        raise ValueError('Expected release owner must be a non-negative UID/GID pair')
+    # A setgid parent can combine an authorized UID with another authorized
+    # GID, so validate both dimensions while rejecting every unrelated owner.
+    trusted_uids = {0, installer[0], expected_owner[0]}
+    trusted_gids = {0, installer[1], expected_owner[1]}
+    return frozenset((uid, gid) for uid in trusted_uids for gid in trusted_gids)
+
+
+def _require_trusted_install_owner(metadata, trusted_owners, entry):
+    if (metadata.st_uid, metadata.st_gid) not in trusted_owners:
+        raise ValueError(f'Untrusted owner for release {entry}')
+
+
+def _validate_install_directory(metadata, trusted_owners, *, destination_root):
+    _require_trusted_install_owner(metadata, trusted_owners, 'installation path')
+    writable = metadata.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    if destination_root and writable:
+        raise ValueError('Unsafe writable release installation directory')
+    if not destination_root and writable and not metadata.st_mode & stat.S_ISVTX:
+        raise ValueError('Unsafe writable release installation ancestor')
+
+
+def _open_install_destination(destination, *, create=True, directory_mode=0o700,
+                              expected_owner=None):
     """Open every path component without following links, creating missing dirs.
 
     The CLI passes a separately validated canonical absolute destination;
@@ -273,6 +304,7 @@ def _open_install_destination(destination, *, create=True, directory_mode=0o700)
     path = Path(destination).absolute()
     if '..' in path.parts:
         raise ValueError('Unsafe release installation directory')
+    trusted_owners = _trusted_install_owners(expected_owner)
     # Linux O_PATH allows safe traversal through search-only ancestors.
     # Other POSIX systems use O_SEARCH where exposed, otherwise O_RDONLY.
     access_flag = getattr(os, 'O_PATH', None)
@@ -284,26 +316,32 @@ def _open_install_destination(destination, *, create=True, directory_mode=0o700)
     flags = access_flag | os.O_DIRECTORY | os.O_NOFOLLOW
     directory_fd = os.open(os.path.sep, flags)
     try:
-        for component in path.parts[1:]:
+        components = path.parts[1:]
+        _validate_install_directory(
+            os.fstat(directory_fd), trusted_owners, destination_root=not components)
+        for index, component in enumerate(components):
             if create:
                 _create_install_component(directory_fd, component, directory_mode)
             next_fd = os.open(component, flags, dir_fd=directory_fd)
             os.close(directory_fd)
             directory_fd = next_fd
-        # Release roots must not admit unrelated local writers. POSIX sticky
-        # ancestors (e.g. /tmp) are allowed; the selected root itself is not.
-        mode = os.fstat(directory_fd).st_mode
-        if mode & (stat.S_IWGRP | stat.S_IWOTH):
-            raise ValueError('Unsafe writable release installation directory')
+            # Every namespace owner must be explicit. Sticky system ancestors
+            # such as /tmp remain usable, but the destination itself cannot
+            # admit group or other writers.
+            _validate_install_directory(
+                os.fstat(directory_fd), trusted_owners,
+                destination_root=index == len(components) - 1)
         return directory_fd
     except BaseException:
         os.close(directory_fd)
         raise
 
 
-def _assert_destination_unchanged(destination, expected_fd, *, phase='installation'):
+def _assert_destination_unchanged(destination, expected_fd, *, phase='installation',
+                                  expected_owner=None):
     """Rewalk every ancestor without following links; compare the actual inode."""
-    current_fd = _open_install_destination(destination, create=False)
+    current_fd = _open_install_destination(
+        destination, create=False, expected_owner=expected_owner)
     try:
         expected, current = os.fstat(expected_fd), os.fstat(current_fd)
         if (expected.st_dev, expected.st_ino) != (current.st_dev, current.st_ino):
@@ -395,7 +433,8 @@ def cli_bundle_and_lock(bundle_arg, lock_arg, expected_lock_sha256):
     return expected, lock
 
 
-def cli_release_destination(destination_arg, pinned_bundle, *, pin_for_install=False, directory_mode=0o700, create=True):
+def cli_release_destination(destination_arg, pinned_bundle, *, pin_for_install=False,
+                            directory_mode=0o700, create=True, expected_owner=None):
     """Constrain agent-supplied destination paths to a pinned release directory.
 
     The artifact and lock have already passed independent digest validation.
@@ -413,11 +452,14 @@ def cli_release_destination(destination_arg, pinned_bundle, *, pin_for_install=F
         return destination
     # Capture the validated inode *before* handing control to install().
     # Never re-open by pathname after an asynchronous agent or hook runs.
-    fd = _open_install_destination(destination, create=create, directory_mode=directory_mode)
+    fd = _open_install_destination(
+        destination, create=create, directory_mode=directory_mode,
+        expected_owner=expected_owner)
     try:
         if os.path.realpath(destination_arg) != candidate:
             raise ValueError('Release destination changed during validation')
-        _assert_destination_unchanged(destination, fd)
+        _assert_destination_unchanged(
+            destination, fd, expected_owner=expected_owner)
         return destination, fd
     except BaseException:
         os.close(fd)
@@ -444,35 +486,41 @@ def _read_pinned_bundle(bundle, lock, *, follow_symlinks):
     return data
 
 
-def _check_staged_release(data, lock, temporary_fd):
+def _check_staged_release(data, lock, temporary_fd, trusted_owners):
     names, modes, sizes, manifest_bytes, declared = _expected_release_inventory(data, lock)
     expected_dirs = {str(parent) for name in names for parent in PurePosixPath(name).parents
                      if str(parent) != '.'}
-    installed = _scan_installed_release(temporary_fd, expected_dirs, modes, sizes)
+    installed = _scan_installed_release(
+        temporary_fd, expected_dirs, modes, sizes, trusted_owners)
     if set(installed) != names or installed[MANIFEST_NAME] != sha(manifest_bytes):
         raise ValueError('Release manifest mismatch')
     if any(installed[name] != digest for name, digest in declared.items()):
         raise ValueError('Release manifest mismatch')
 
 
-def _publish_staged_release(destination, directory_fd, temporary_fd, temporary_name, commit, directory_mode):
+def _publish_staged_release(destination, directory_fd, temporary_fd, temporary_name,
+                            commit, directory_mode, expected_owner, trusted_owners):
     staged = os.fstat(temporary_fd)
     named_stage = os.stat(temporary_name, dir_fd=directory_fd, follow_symlinks=False)
     if (not stat.S_ISDIR(named_stage.st_mode) or
             (staged.st_dev, staged.st_ino) !=
             (named_stage.st_dev, named_stage.st_ino)):
         raise ValueError('Release staging directory changed during installation')
-    _assert_destination_unchanged(destination, directory_fd)
+    _assert_destination_unchanged(
+        destination, directory_fd, expected_owner=expected_owner)
     # Keep staging private through archive validation; apply the explicit
     # consumer directory mode only immediately before atomic publication.
     os.fchmod(temporary_fd, directory_mode)
     _rename_no_replace(temporary_name, commit, directory_fd)
     named_target = os.stat(commit, dir_fd=directory_fd, follow_symlinks=False)
+    _require_trusted_install_owner(
+        named_target, trusted_owners, 'installed release directory')
     if (not stat.S_ISDIR(named_target.st_mode) or
             (staged.st_dev, staged.st_ino) !=
             (named_target.st_dev, named_target.st_ino)):
         raise ValueError('Release staging directory changed during installation')
-    _assert_destination_unchanged(destination, directory_fd)
+    _assert_destination_unchanged(
+        destination, directory_fd, expected_owner=expected_owner)
 
 
 def _cleanup_owned_stage(temporary_fd, temporary_name, directory_fd, staged_identity=None):
@@ -498,7 +546,7 @@ def _cleanup_owned_stage(temporary_fd, temporary_name, directory_fd, staged_iden
 
 
 def install(bundle, lock, destination, *, destination_is_canonical=False, destination_fd=None,
-            directory_mode=0o700, follow_bundle_symlinks=True):
+            directory_mode=0o700, follow_bundle_symlinks=True, expected_owner=None):
     """Install through trusted directory fds with atomic no-replace publication.
 
     CLI callers supply a prevalidated and pinned destination descriptor.
@@ -506,15 +554,19 @@ def install(bundle, lock, destination, *, destination_is_canonical=False, destin
     """
     require_posix_installation()
     _require_directory_mode(directory_mode)
+    trusted_owners = _trusted_install_owners(expected_owner)
     data = _read_pinned_bundle(bundle, lock, follow_symlinks=follow_bundle_symlinks)
     # Python callers may use macOS system aliases, e.g. /tmp -> /private/tmp.
     destination = Path(destination) if destination_is_canonical else Path(os.path.realpath(destination))
     directory_fd = (os.dup(destination_fd) if destination_fd is not None
-                    else _open_install_destination(destination, directory_mode=directory_mode))
+                    else _open_install_destination(
+                        destination, directory_mode=directory_mode,
+                        expected_owner=expected_owner))
     temporary_name = '.install-' + secrets.token_hex(12)
     temporary_fd, staged_identity = None, None
     try:
-        _assert_destination_unchanged(destination, directory_fd)
+        _assert_destination_unchanged(
+            destination, directory_fd, expected_owner=expected_owner)
         try:
             os.stat(lock['commit'], dir_fd=directory_fd, follow_symlinks=False)
         except FileNotFoundError:
@@ -531,9 +583,10 @@ def install(bundle, lock, destination, *, destination_is_canonical=False, destin
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         temporary_fd = os.open(temporary_name, flags, dir_fd=directory_fd)
         _extract_bundle(data, temporary_fd)
-        _check_staged_release(data, lock, temporary_fd)
+        _check_staged_release(data, lock, temporary_fd, trusted_owners)
         _publish_staged_release(destination, directory_fd, temporary_fd,
-                                temporary_name, lock['commit'], directory_mode)
+                                temporary_name, lock['commit'], directory_mode,
+                                expected_owner, trusted_owners)
     finally:
         original_error = sys.exception()
         try:
@@ -554,14 +607,18 @@ def install(bundle, lock, destination, *, destination_is_canonical=False, destin
 
 
 
-def _inventory_installed_release(destination, commit, expected_dirs, expected_modes, expected_sizes, *, destination_fd=None):
+def _inventory_installed_release(destination, commit, expected_dirs, expected_modes,
+                                 expected_sizes, trusted_owners, *, destination_fd=None,
+                                 expected_owner=None):
     """Inventory through pinned directory inodes and reject path replacement."""
     if not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY'):
         raise RuntimeError('Release verification requires no-follow POSIX directory APIs')
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     try:
         destination_fd = (os.dup(destination_fd) if destination_fd is not None
-                          else _open_install_destination(destination, create=False))
+                          else _open_install_destination(
+                              destination, create=False,
+                              expected_owner=expected_owner))
     except OSError as exc:
         raise ValueError('Verified installation directory is unavailable or unsafe') from exc
     try:
@@ -571,13 +628,17 @@ def _inventory_installed_release(destination, commit, expected_dirs, expected_mo
             raise ValueError('Verified installation directory is unavailable or unsafe') from exc
         try:
             release_identity = os.fstat(release_fd)
-            installed = _scan_installed_release(release_fd, expected_dirs, expected_modes, expected_sizes)
+            installed = _scan_installed_release(
+                release_fd, expected_dirs, expected_modes, expected_sizes,
+                trusted_owners)
             current_release = os.stat(commit, dir_fd=destination_fd, follow_symlinks=False)
             if (not stat.S_ISDIR(current_release.st_mode) or
                     (current_release.st_dev, current_release.st_ino) !=
                     (release_identity.st_dev, release_identity.st_ino)):
                 raise ValueError(READBACK_DIRECTORY_CHANGED)
-            _assert_destination_unchanged(destination, destination_fd, phase='readback')
+            _assert_destination_unchanged(
+                destination, destination_fd, phase='readback',
+                expected_owner=expected_owner)
             return installed
         except OSError as exc:
             raise ValueError('Installed release has an unsafe or changed path') from exc
@@ -590,15 +651,19 @@ def _inventory_installed_release(destination, commit, expected_dirs, expected_mo
 def _unchanged_inode(before, after):
     # Directory-entry and content mutations also change ctime.
     return all(getattr(before, key) == getattr(after, key) for key in (
-        'st_dev', 'st_ino', 'st_mode', 'st_size', 'st_mtime_ns', 'st_ctime_ns'))
+        'st_dev', 'st_ino', 'st_mode', 'st_uid', 'st_gid', 'st_size',
+        'st_mtime_ns', 'st_ctime_ns'))
 
 
-def _read_installed_file(directory_fd, component, expected_mode, expected_size):
+def _read_installed_file(directory_fd, component, expected_mode, expected_size,
+                         trusted_owners):
     """Hash at most the trusted size; verify the inode remains installed."""
     flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
     file_fd = os.open(component, flags, dir_fd=directory_fd)
     with os.fdopen(file_fd, 'rb') as stream:
         before = os.fstat(stream.fileno())
+        _require_trusted_install_owner(
+            before, trusted_owners, 'installed release file')
         if not stat.S_ISREG(before.st_mode):
             raise ValueError('Installed release has a special file')
         if before.st_size != expected_size:
@@ -622,9 +687,12 @@ def _read_installed_file(directory_fd, component, expected_mode, expected_size):
         return digest.hexdigest()
 
 
-def _read_installed_entry(directory_fd, component, relative, expected_dirs, modes, sizes):
+def _read_installed_entry(directory_fd, component, relative, expected_dirs, modes,
+                          sizes, trusted_owners):
     """Return either a safely opened directory fd or a checked file digest."""
     current = os.stat(component, dir_fd=directory_fd, follow_symlinks=False)
+    _require_trusted_install_owner(
+        current, trusted_owners, 'installed release entry')
     if stat.S_ISLNK(current.st_mode):
         raise ValueError('Installed release has a symbolic link')
     if stat.S_ISDIR(current.st_mode):
@@ -637,11 +705,14 @@ def _read_installed_entry(directory_fd, component, relative, expected_dirs, mode
     if relative not in modes:
         raise ValueError('Installed release file inventory mismatch')
     return None, _read_installed_file(directory_fd, component,
-                                      modes[relative], sizes[relative])
+                                      modes[relative], sizes[relative],
+                                      trusted_owners)
 
 
-def _finish_installed_directory(frame):
+def _finish_installed_directory(frame, trusted_owners):
     _, directory_fd, parent_fd, name, initial, entries = frame
+    _require_trusted_install_owner(
+        initial, trusted_owners, 'installed release directory')
     if not _unchanged_inode(initial, os.fstat(directory_fd)):
         raise ValueError(READBACK_DIRECTORY_CHANGED)
     if initial.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
@@ -654,7 +725,8 @@ def _finish_installed_directory(frame):
     os.close(directory_fd)
 
 
-def _scan_installed_release(root_fd, expected_dirs, expected_modes, expected_sizes):
+def _scan_installed_release(root_fd, expected_dirs, expected_modes, expected_sizes,
+                            trusted_owners):
     """Hold parent dirfds until descendants and their directory entries are rechecked.
 
     This detects swaps during readback but is not an immutable filesystem
@@ -674,7 +746,7 @@ def _scan_installed_release(root_fd, expected_dirs, expected_modes, expected_siz
             try:
                 component = next(entries).name
             except StopIteration:
-                _finish_installed_directory(stack[-1])
+                _finish_installed_directory(stack[-1], trusted_owners)
                 stack.pop()
                 continue
             seen += 1
@@ -684,7 +756,7 @@ def _scan_installed_release(root_fd, expected_dirs, expected_modes, expected_siz
             relative = prefix + component
             child_fd, digest_value = _read_installed_entry(
                 directory_fd, component, relative,
-                expected_dirs, expected_modes, expected_sizes)
+                expected_dirs, expected_modes, expected_sizes, trusted_owners)
             if child_fd is not None:
                 try:
                     stack.append((relative + '/', child_fd, directory_fd,
@@ -745,7 +817,8 @@ def _expected_release_inventory(data, lock):
     return names, modes, file_sizes, manifest_bytes, declared
 
 
-def verify_installation(bundle, lock, destination, *, destination_fd=None, follow_bundle_symlinks=True):
+def verify_installation(bundle, lock, destination, *, destination_fd=None,
+                        follow_bundle_symlinks=True, expected_owner=None):
     """Check installed bytes against the caller-supplied lock and artifact.
 
     This cannot authenticate a Python caller's choice of lock: the caller must
@@ -753,6 +826,7 @@ def verify_installation(bundle, lock, destination, *, destination_fd=None, follo
     or runtime acceptance or that contents remain immutable after readback.
     """
     require_posix_installation()
+    trusted_owners = _trusted_install_owners(expected_owner)
     data = _read_pinned_bundle(bundle, lock, follow_symlinks=follow_bundle_symlinks)
     destination = (Path(destination) if destination_fd is not None
                    else Path(os.path.realpath(destination)))
@@ -763,7 +837,8 @@ def verify_installation(bundle, lock, destination, *, destination_fd=None, follo
                      if str(parent) != '.'}
     installed = _inventory_installed_release(
         destination, lock['commit'], expected_dirs, expected_modes, expected_sizes,
-        destination_fd=destination_fd)
+        trusted_owners, destination_fd=destination_fd,
+        expected_owner=expected_owner)
     if set(installed) != names or installed[MANIFEST_NAME] != sha(manifest_bytes):
         raise ValueError('Installed release file inventory/manifest mismatch')
     if any(installed[name] != expected for name, expected in declared.items()):
@@ -799,24 +874,36 @@ def main():
     verifier.add_argument('--lock', type=Path, required=True)
     verifier.add_argument('--expected-lock-sha256', required=True)
     verifier.add_argument('--destination', type=Path, required=True)
+    for command in (installer, verifier):
+        command.add_argument('--expected-owner-uid', type=int,
+                             help='UID explicitly authorized to own install paths')
+        command.add_argument('--expected-owner-gid', type=int,
+                             help='GID paired with --expected-owner-uid')
     args = parser.parse_args()
     if args.command == 'build':
         print(json.dumps(build(args.root, args.output), indent=2))
     elif args.command in {'install', 'verify'}:
         pinned_bundle, pinned_lock = cli_bundle_and_lock(args.bundle, args.lock, args.expected_lock_sha256)
         directory_mode = args.directory_mode if args.command == 'install' else 0o700
+        expected_owner = (None if args.expected_owner_uid is None and
+                          args.expected_owner_gid is None else
+                          (args.expected_owner_uid, args.expected_owner_gid))
         destination, fd = cli_release_destination(
             args.destination, pinned_bundle, pin_for_install=True,
-            directory_mode=directory_mode, create=args.command == 'install')
+            directory_mode=directory_mode, create=args.command == 'install',
+            expected_owner=expected_owner)
         try:
             if args.command == 'install':
                 print(install(pinned_bundle, pinned_lock, destination,
                               destination_is_canonical=True, destination_fd=fd,
-                              directory_mode=directory_mode, follow_bundle_symlinks=False))
+                              directory_mode=directory_mode,
+                              follow_bundle_symlinks=False,
+                              expected_owner=expected_owner))
             else:
                 print(json.dumps(verify_installation(
                     pinned_bundle, pinned_lock, destination, destination_fd=fd,
-                    follow_bundle_symlinks=False), indent=2))
+                    follow_bundle_symlinks=False,
+                    expected_owner=expected_owner), indent=2))
         finally:
             os.close(fd)
 
