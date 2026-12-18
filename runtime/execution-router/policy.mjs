@@ -281,7 +281,7 @@ export async function workspaceFingerprint(workspace,stateDir) {
  const head=output[0].toString('ascii').trim(),ref=output[3].toString('base64'),gitDir=output[4].toString('base64');
  return {head,digest:digest({head,ref,gitDir,tracked,untracked:hashes,emptyDirs})};
 }
-export async function doctorProfile(profile) {
+export async function doctorProfile(profile, expectedIdentity) {
  check(profile.adapter==='codex','This profile is handoff-only; no validated launch adapter');
- return codexAdapter.doctor(profile,exec,cleanEnvironment);
+ return codexAdapter.doctor(profile,exec,cleanEnvironment,expectedIdentity);
 }
