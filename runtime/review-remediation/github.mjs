@@ -161,6 +161,11 @@ export class GitHubClient {
     if (!data.resolveReviewThread.thread.isResolved) throw new Error('Thread resolution not confirmed');
   }
 
+  async unresolve(threadId) {
+    const data = await this.graphql(`mutation($id:ID!){unresolveReviewThread(input:{threadId:$id}){thread{id isResolved}}}`, {id:threadId});
+    if (data.unresolveReviewThread.thread.isResolved) throw new Error('Thread unresolution not confirmed');
+  }
+
   async archive(repository, sha) {
     const response = await this.request(`/repos/${repository}/tarball/${sha}`);
     if (!['api.github.com','codeload.github.com'].includes(new URL(response.url).hostname)) throw new Error('Unexpected archive origin');
