@@ -224,6 +224,19 @@ test('tracked in-worktree directory symlink permits a fully fingerprinted nested
  await writeFile(path.join(dir,'nested','check'),'modified');
  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'fixture-only'}),/workspace changed/);
 });
+test('repeated directory aliases share canonical validation while preserving target-byte approval binding',async()=>{
+ const f=await fixture(),dir=path.join(f.workspace,'hooks');
+ await mkdir(path.join(dir,'nested'),{recursive:true});
+ await writeFile(path.join(dir,'run'),'first');
+ await writeFile(path.join(dir,'nested','check'),'check');
+ const aliases=Array.from({length:64},(_,index)=>`hook-alias-${index}`);
+ await Promise.all(aliases.map(alias=>symlink('hooks',path.join(f.workspace,alias),'dir')));
+ await exec('git',['-C',f.workspace,'add','hooks',...aliases]);
+ const p=await prepare(f.policy,packet(f.workspace));
+ assert.equal(p.status,'prepared');
+ await writeFile(path.join(dir,'nested','check'),'modified');
+ await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'fixture-only'}),/workspace changed/);
+});
 test('directory symlink approval detects newly created untracked and ignored descendant files',async()=>{
  for(const ignored of [false,true]){
   const f=await fixture(),dir=path.join(f.workspace,'hooks');await mkdir(dir);
