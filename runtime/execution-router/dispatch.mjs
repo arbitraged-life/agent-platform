@@ -208,7 +208,7 @@ export async function runPrepared(policy,id,approval={}) {
  if(task.review_context.kind==='pr-review' && state.workspace_fingerprint.head!==task.review_context.head_sha)
   throw new Error('PR review head differs from workspace HEAD; prepare a new handoff');
  if((await reviewSnapshot(policy,task))!==state.review_snapshot_digest)throw new Error('Q-first review changed before dispatch; prepare a new handoff');
- await doctorProfile(profile);
+ await doctorProfile(profile,state.executable_identity);
  await mkdir(path.join(policy.state_dir,'locks'),{recursive:true,mode:0o700});
  const lock=path.join(policy.state_dir,'locks',digest(workspace));
  try{await mkdir(lock,{mode:0o700});}catch(e){if(e.code==='EEXIST')throw new Error('Workspace already has a run or stale lock; inspect before recovery');throw e;}
