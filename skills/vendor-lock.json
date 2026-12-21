@@ -107,7 +107,7 @@
       }
     },
     "scientific-agent-skills": {
-      "commit": "06ce43d059369d7e1d7c3dad9f9df57c120f9368",
+      "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
       "repository": "https://github.com/K-Dense-AI/scientific-agent-skills",
       "license": "MIT",
       "license_files": {
