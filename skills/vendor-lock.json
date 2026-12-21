@@ -121,7 +121,7 @@
       }
     },
     "skillspector": {
-      "commit": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+      "commit": "c41a67a6e4a1832d0af964e4880f3f930863f602",
       "repository": "https://github.com/NVIDIA/SkillSpector",
       "license": "Apache-2.0",
       "license_files": {
