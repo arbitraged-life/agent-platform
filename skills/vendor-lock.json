@@ -135,7 +135,7 @@
       }
     },
     "strix": {
-      "commit": "0ac7e0ee646a00a29edbd771ef265141e39dc207",
+      "commit": "cbcf12186d9051d53c7d5526dcf4c97c3f2e3e01",
       "repository": "https://github.com/usestrix/strix",
       "license": "Apache-2.0",
       "license_files": {
