@@ -61,7 +61,7 @@
       }
     },
     "headroom": {
-      "commit": "5bb695a68a4775f595914b26ad1a0971eb2939d6",
+      "commit": "3a9f05c40b597b9e1769a499b3edd3f863aa6041",
       "repository": "https://github.com/headroomlabs-ai/headroom",
       "license": "Apache-2.0",
       "license_files": {
