@@ -47,7 +47,7 @@
       }
     },
     "turnstile": {
-      "commit": "a1a43d22585ad23bc4e51dc45dd70be030315939",
+      "commit": "632f781b4a1f889050af7dbf70e83375135ba1ad",
       "repository": "https://github.com/cloudflare/skills",
       "license": "Apache-2.0",
       "license_files": {
