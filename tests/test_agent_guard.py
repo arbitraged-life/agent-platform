@@ -35,6 +35,8 @@ class CheckCommandTest(unittest.TestCase):
 
     def test_allows_ordinary_work(self):
         for command in (
+            "git push --atomic origin feature/x",
+            "bash -c 'git status'",
             "git status --short",
             "git commit -m 'fix: no verify mentioned -n in message'",
             "git commit -am 'msg'",
@@ -77,6 +79,10 @@ class CheckCommandTest(unittest.TestCase):
             "git branch -M main && git push origin HEAD",
             "git commit --allow-empty -m ';' --no-verify",
             "git rebase -m --no-verify main",
+            "git push --mir origin",
+            "git push --al origin",
+            "bash -c 'git push origin main'",
+            'sh -c "cd x && git commit --no-verify -m y"',
             "FOO=1 git push origin main",
             "git fetch && git push origin main",
             "sudo -u root git push origin main",
@@ -116,6 +122,7 @@ class CheckCommandTest(unittest.TestCase):
         self.branch.return_value = "main"
         self.assertTrue(self.blocked("git push"))
         self.assertTrue(self.blocked("git push origin 2>&1"))
+        self.assertTrue(self.blocked("git push origin @"))
         self.branch.return_value = "feature/x"
         self.assertFalse(self.blocked("git push"))
 
@@ -201,7 +208,9 @@ class StdinBoundTest(unittest.TestCase):
         self.assertIsNone(guard.hook_command(io.StringIO("[" * 60000)))
 
     def test_bound_counts_bytes(self):
-        payload = json.dumps({"tool_input": {"command": "é" * 40000}})
+        payload = json.dumps(
+            {"tool_input": {"command": "é" * 40000}}, ensure_ascii=False
+        )
         stream = io.TextIOWrapper(io.BytesIO(payload.encode()), encoding="utf-8")
         self.assertIsNone(guard.hook_command(stream))
 

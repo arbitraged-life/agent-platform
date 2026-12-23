@@ -102,6 +102,7 @@ OPTION_SPECS = {
     ),
     "default": ("mFsX", "S", frozenset({"--message", "--file", "--strategy"})),
 }
+SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 EVERY_REF_REASON = (
     "Pushing every branch can update a protected branch; push one feature branch."
 )
@@ -258,12 +259,19 @@ def configured_push_refspecs(
     return result.stdout.split()
 
 
+def pushes_every_ref(flag: str) -> bool:
+    """True for --all, --mirror, --branches and git's unique abbreviations."""
+    if not flag.startswith("--") or len(flag) < 4:
+        return False
+    return any(name.startswith(flag) for name in ("--all", "--mirror", "--branches"))
+
+
 def push_targets(
     args: list[str], location: list[str], cwd: str | None, branch_known: bool
 ) -> tuple[list[str], str | None]:
     """Destination branches of a push, or a reason to block it outright."""
     flags, positional, _ = split_options(args, OPTION_SPECS["push"])
-    if {"--all", "--mirror", "--branches"} & set(flags):
+    if any(pushes_every_ref(flag) for flag in flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
     if not refspecs:
@@ -274,6 +282,8 @@ def push_targets(
         destination = refspec.lstrip("+").rsplit(":", 1)[-1]
         if refspec in {":", "+:"} or "*" in destination:
             return [], EVERY_REF_REASON  # matching or wildcard refspecs reach main
+        if destination == "@":
+            destination = "HEAD"  # git's shorthand for HEAD
         if destination == "HEAD":
             if not branch_known:
                 return [], (
@@ -341,6 +351,13 @@ def check_command(command: str) -> str | None:
     for tokens in parsed:
         if tokens[0] == "cd" and len(tokens) > 1:
             cwd = os.path.join(cwd or os.getcwd(), os.path.expanduser(tokens[1]))
+            continue
+        start = command_start(tokens)
+        shell = os.path.basename(tokens[start]) if start < len(tokens) else ""
+        if shell in SHELLS and "-c" in tokens[start:-1]:
+            reason = check_command(tokens[tokens.index("-c", start) + 1])
+            if reason:
+                return reason
             continue
         call = git_call(tokens)
         if call is None:
