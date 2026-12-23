@@ -97,6 +97,9 @@ class CheckCommandTest(unittest.TestCase):
             "git checkout main; git push",
             "git config core.hooksPath /dev/null",
             "git config --unset core.hooksPath",
+            "git config --unset core.hooksPath .githooks",
+            "git config --replace-all core.hooksPath /dev/null .githooks",
+            "git config --global core.hooksPath .githooks",
         ):
             with self.subTest(command=command):
                 self.assertTrue(self.blocked(command))
@@ -107,10 +110,23 @@ class CheckCommandTest(unittest.TestCase):
         self.configured.return_value = ["refs/heads/feature/x"]
         self.assertFalse(self.blocked("git push origin"))
 
+    def test_push_remote_selection_reaches_configured_refspecs(self):
+        self.configured.return_value = ["HEAD:refs/heads/main"]
+        for command, remote in (
+            ("git push", None),
+            ("git push --repo=upstream", "upstream"),
+            ("git push --repo upstream", "upstream"),
+            ("git push fork", "fork"),
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.blocked(command))
+                self.assertEqual(self.configured.call_args.args[2], remote)
+
     def test_reading_hooks_path_is_allowed(self):
         self.assertFalse(self.blocked("git config --get core.hooksPath"))
         for path in guard.REPO_HOOKS_PATHS:
             self.assertFalse(self.blocked(f"git config core.hooksPath {path}"))
+            self.assertFalse(self.blocked(f"git config --local core.hooksPath {path}"))
 
     def test_branch_lookup_follows_location_options_and_cd(self):
         guard.check_command("cd sub && git -Cnested --git-dir=g push")

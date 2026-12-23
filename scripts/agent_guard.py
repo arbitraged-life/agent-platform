@@ -242,12 +242,20 @@ def split_options(
 
 
 def configured_push_refspecs(
-    location: list[str], cwd: str | None, remote: str
+    location: list[str], cwd: str | None, remote: str | None
 ) -> list[str]:
-    """Refspecs that remote.<name>.push supplies when a push names none."""
+    """Refspecs that remote.<name>.push supplies when a push names none.
+
+    With no remote named, git picks one from pushRemote, pushDefault or the
+    branch's upstream, so every remote's push refspecs are checked.
+    """
+    if remote is None:
+        query = ["--get-regexp", r"^remote\..*\.push$"]
+    else:
+        query = ["--get-all", f"remote.{remote}.push"]
     try:
         result = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell
-            ["git", *location, "config", "--get-all", f"remote.{remote}.push"],
+            ["git", *location, "config", *query],
             cwd=cwd,
             capture_output=True,
             text=True,
@@ -256,7 +264,10 @@ def configured_push_refspecs(
         )
     except (OSError, subprocess.SubprocessError):
         return []
-    return result.stdout.split()
+    lines = result.stdout.splitlines()
+    if remote is None:
+        lines = [line.partition(" ")[2] for line in lines]
+    return [line.strip() for line in lines if line.strip()]
 
 
 def pushes_every_ref(flag: str) -> bool:
@@ -270,12 +281,15 @@ def push_targets(
     args: list[str], location: list[str], cwd: str | None, branch_known: bool
 ) -> tuple[list[str], str | None]:
     """Destination branches of a push, or a reason to block it outright."""
-    flags, positional, _ = split_options(args, OPTION_SPECS["push"])
+    flags, positional, values = split_options(args, OPTION_SPECS["push"])
     if any(pushes_every_ref(flag) for flag in flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
     if not refspecs:
-        remote = positional[0] if positional and "--repo" not in flags else "origin"
+        if "--repo" in flags:
+            remote = values.get("--repo") or None
+        else:
+            remote = positional[0] if positional else None
         refspecs = configured_push_refspecs(location, cwd, remote) or ["HEAD"]
     targets = []
     for refspec in refspecs:
@@ -331,13 +345,19 @@ def check_git(
 
 
 def changes_hooks_path(args: list[str]) -> bool:
+    """True unless a config call only reads core.hooksPath or sets it to the
+    repository's own hooks directory with a plain assignment."""
     lowered = [arg.lower() for arg in args]
     if not any(any(key in arg for key in HOOK_BYPASS_KEYS) for arg in lowered):
         return False
     if any(arg in CONFIG_READ_FLAGS for arg in lowered):
         return False
-    positional = [arg for arg in args if not arg.startswith("-")]
-    return positional[-1:] != [] and positional[-1] not in REPO_HOOKS_PATHS
+    rest = [arg for arg in args if arg not in {"--local", "set"}]
+    return not (
+        len(rest) == 2
+        and rest[0].lower() in HOOK_BYPASS_KEYS
+        and rest[1] in REPO_HOOKS_PATHS
+    )
 
 
 def check_command(command: str) -> str | None:
