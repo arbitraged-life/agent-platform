@@ -43,7 +43,7 @@ class AdvisoryTests(unittest.TestCase):
         })
 
     def test_both_root_and_nested_dev_lockfiles_are_audited_without_install(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, 'LOCKFILES', ('package-lock.json', 'fixtures/nested/package-lock.json')):
             root = Path(tmp)
             self.fixture(root)
             calls = []
@@ -53,7 +53,7 @@ class AdvisoryTests(unittest.TestCase):
             reports = module.audit_dependencies(root, runner=runner)
             self.assertEqual(len(reports), 2)
             self.assertEqual([str(x[1]['cwd'].relative_to(root)) for x in calls],
-                             ['.', 'skills/turnstile-spin/templates/worker'])
+                             ['.', 'fixtures/nested'])
             for command, arguments in calls:
                 self.assertEqual(command[:2], ['npm', 'audit'])
                 self.assertIn('--package-lock-only', command)
@@ -389,7 +389,7 @@ class AdvisoryTests(unittest.TestCase):
                                               subprocess.CompletedProcess(command, 0, json.dumps(payload)))
 
     def test_missing_nested_lockfile_is_not_silently_skipped(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, patch.object(module, 'LOCKFILES', ('package-lock.json', 'fixtures/nested/package-lock.json')):
             root = Path(tmp)
             self.fixture(root)
             (root / module.LOCKFILES[1]).unlink()

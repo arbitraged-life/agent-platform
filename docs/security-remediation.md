@@ -56,16 +56,6 @@ consumer owns deployment, credentials, approvals and merging policy.
    `automerge: false` or dependency-dashboard approval requirement. A security
    label alone never approves an otherwise ineligible change.
 
-## Nested Worker advisory exception (October 2026)
-
-`skills/turnstile-spin/templates/worker` pins an `undici` override to
-`7.30.1` because the transitive Miniflare release required vulnerable
-`7.29.1`. This blocks CVE-2026-109869 / GHSA-xjj6-f33q-929c; the nested
-lockfile was re-resolved, `npm audit` found zero advisories, Worker unit tests
-passed, and its TypeScript typecheck passed. Review and remove the temporary
-override when Miniflare's normal dependency graph uses a patched version.
-The audit explicitly includes devDependencies under `NODE_ENV=production`;
-malformed registry responses and absent evidence fail closed.
 
 ## Worker WebSocket advisory override (December 2026)
 
