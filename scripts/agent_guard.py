@@ -95,6 +95,11 @@ OPTION_SPECS = {
         "",
         frozenset({"--repo", "--push-option", "--receive-pack", "--exec"}),
     ),
+    "rebase": (
+        "sxX",
+        "",
+        frozenset({"--strategy", "--strategy-option", "--exec", "--onto"}),
+    ),
     "default": ("mFsX", "S", frozenset({"--message", "--file", "--strategy"})),
 }
 EVERY_REF_REASON = (
@@ -105,8 +110,9 @@ BRANCH_CHANGING_COMMANDS = frozenset({"checkout", "switch", "rebase", "bisect"})
 
 def segments(command: str) -> list[list[str]]:
     """Split a shell command into simple commands on control operators."""
+    # posix=False keeps quotes, so a quoted ";" stays an argument, not a separator.
     lexer = shlex.shlex(
-        command.replace("\n", " ; "), posix=True, punctuation_chars=True
+        command.replace("\n", " ; "), posix=False, punctuation_chars=True
     )
     lexer.whitespace_split = True
     parts: list[list[str]] = [[]]
@@ -121,7 +127,7 @@ def segments(command: str) -> list[list[str]]:
         elif token in SEPARATORS or set(token) <= set(";&|()"):
             parts.append([])
         else:
-            parts[-1].append(token)
+            parts[-1].append((shlex.split(token) or [""])[0])
     return [part for part in parts if part]
 
 
@@ -234,6 +240,24 @@ def split_options(
     return flags, positional, values
 
 
+def configured_push_refspecs(
+    location: list[str], cwd: str | None, remote: str
+) -> list[str]:
+    """Refspecs that remote.<name>.push supplies when a push names none."""
+    try:
+        result = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell
+            ["git", *location, "config", "--get-all", f"remote.{remote}.push"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return result.stdout.split()
+
+
 def push_targets(
     args: list[str], location: list[str], cwd: str | None, branch_known: bool
 ) -> tuple[list[str], str | None]:
@@ -242,8 +266,11 @@ def push_targets(
     if {"--all", "--mirror", "--branches"} & set(flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
+    if not refspecs:
+        remote = positional[0] if positional and "--repo" not in flags else "origin"
+        refspecs = configured_push_refspecs(location, cwd, remote) or ["HEAD"]
     targets = []
-    for refspec in refspecs or ["HEAD"]:
+    for refspec in refspecs:
         destination = refspec.lstrip("+").rsplit(":", 1)[-1]
         if refspec in {":", "+:"} or "*" in destination:
             return [], EVERY_REF_REASON  # matching or wildcard refspecs reach main

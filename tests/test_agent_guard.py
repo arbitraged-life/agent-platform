@@ -24,6 +24,11 @@ class CheckCommandTest(unittest.TestCase):
         patcher = mock.patch.object(guard, "current_branch", return_value="feature/x")
         self.addCleanup(patcher.stop)
         self.branch = patcher.start()
+        configured = mock.patch.object(
+            guard, "configured_push_refspecs", return_value=[]
+        )
+        self.addCleanup(configured.stop)
+        self.configured = configured.start()
 
     def blocked(self, command):
         return guard.check_command(command) is not None
@@ -34,6 +39,8 @@ class CheckCommandTest(unittest.TestCase):
             "git commit -m 'fix: no verify mentioned -n in message'",
             "git commit -am 'msg'",
             "git commit -m '- new guard tests'",
+            'git commit -m "x && git push origin main"',
+            "git commit --message='a; b'",
             "git commit -m '--no-verify is blocked now'",
             "git commit --message=-n",
             "git merge -m '--no-verify' feature/x",
@@ -68,6 +75,8 @@ class CheckCommandTest(unittest.TestCase):
             "git push origin main 2>&1",
             "git push origin main >/tmp/out 2>&1 | tail -3",
             "git branch -M main && git push origin HEAD",
+            "git commit --allow-empty -m ';' --no-verify",
+            "git rebase -m --no-verify main",
             "FOO=1 git push origin main",
             "git fetch && git push origin main",
             "sudo -u root git push origin main",
@@ -85,6 +94,12 @@ class CheckCommandTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertTrue(self.blocked(command))
+
+    def test_bare_push_uses_configured_push_refspec(self):
+        self.configured.return_value = ["HEAD:refs/heads/main"]
+        self.assertTrue(self.blocked("git push origin"))
+        self.configured.return_value = ["refs/heads/feature/x"]
+        self.assertFalse(self.blocked("git push origin"))
 
     def test_reading_hooks_path_is_allowed(self):
         self.assertFalse(self.blocked("git config --get core.hooksPath"))
