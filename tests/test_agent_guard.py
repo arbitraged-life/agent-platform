@@ -1,0 +1,141 @@
+"""Offline tests for scripts/agent_guard.py with synthetic commands."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+SCRIPT = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "agent_guard.py"
+SPEC = importlib.util.spec_from_file_location("agent_guard", SCRIPT)
+guard = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(guard)
+
+
+class CheckCommandTest(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(guard, "current_branch", return_value="feature/x")
+        self.addCleanup(patcher.stop)
+        self.branch = patcher.start()
+
+    def blocked(self, command):
+        return guard.check_command(command) is not None
+
+    def test_allows_ordinary_work(self):
+        for command in (
+            "git status --short",
+            "git commit -m 'fix: no verify mentioned -n in message'",
+            "git commit -am 'msg'",
+            "git push -u origin feature/x",
+            "git push --force-with-lease origin feature/x",
+            "npm test --prefix config && git diff",
+            "echo git push origin main",
+            "",
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(self.blocked(command))
+
+    def test_blocks_hook_bypass(self):
+        for command in (
+            "git commit --no-verify -m x",
+            "git commit -nm x",
+            "git push --no-verify origin feature/x",
+            "git -c core.hooksPath=/dev/null commit -m x",
+            "cd sub && git -C . -c core.hookspath= commit -m x",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.blocked(command))
+
+    def test_blocks_protected_push(self):
+        for command in (
+            "git push origin main",
+            "git push origin HEAD:main",
+            "git push origin +feature/x:refs/heads/master",
+            "git push --all origin",
+            "FOO=1 git push origin main",
+            "git fetch && git push origin main",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.blocked(command))
+
+    def test_bare_push_uses_current_branch(self):
+        self.branch.return_value = "main"
+        self.assertTrue(self.blocked("git push"))
+        self.branch.return_value = "feature/x"
+        self.assertFalse(self.blocked("git push"))
+
+    def test_stage_all_follows_repository_policy(self):
+        for command in ("git add -A", "git add --all", "git add ."):
+            with self.subTest(command=command):
+                self.assertEqual(self.blocked(command), guard.FORBID_STAGE_ALL)
+        self.assertFalse(self.blocked("git add scripts/agent_guard.py"))
+
+    def test_unparseable_command_is_left_to_normal_flow(self):
+        self.assertIsNone(guard.check_command("git push origin 'main"))
+
+
+class HookModeTest(unittest.TestCase):
+    def run_script(self, *args, stdin="", env=None):
+        return subprocess.run(
+            [sys.executable, "-I", str(SCRIPT), *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            env=env,
+            cwd=tempfile.gettempdir(),
+        )
+
+    def test_hook_blocks_with_exit_two(self):
+        payload = json.dumps(
+            {"tool_name": "Bash", "tool_input": {"command": "git push origin main"}}
+        )
+        result = self.run_script("hook", stdin=payload)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Blocked by agent_guard", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_hook_ignores_malformed_and_oversized_input(self):
+        self.assertEqual(self.run_script("hook", stdin="not json").returncode, 0)
+        big = json.dumps(
+            {"tool_input": {"command": "git push origin main" + " " * 70000}}
+        )
+        self.assertEqual(self.run_script("hook", stdin=big).returncode, 0)
+
+    def test_check_mode(self):
+        self.assertEqual(
+            self.run_script("check", "git", "commit", "--no-verify").returncode, 2
+        )
+        self.assertEqual(self.run_script("check", "git", "status").returncode, 0)
+
+    def test_session_start_is_silent_locally(self):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_REMOTE"}
+        result = self.run_script("session-start", env=env)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+
+    def test_session_start_reports_in_cloud(self):
+        env = dict(os.environ, CLAUDE_CODE_REMOTE="true")
+        result = self.run_script("session-start", env=env)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("Cloud session", result.stdout)
+
+    def test_unknown_mode_is_usage_error(self):
+        self.assertEqual(self.run_script().returncode, 64)
+
+
+class StdinBoundTest(unittest.TestCase):
+    def test_reads_at_most_limit_plus_one(self):
+        stream = io.StringIO("x" * (guard.MAX_STDIN + 10))
+        self.assertIsNone(guard.hook_command(stream))
+
+
+if __name__ == "__main__":
+    unittest.main()

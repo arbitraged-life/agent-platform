@@ -1,4 +1,14 @@
 {
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ],
+    "ask": [
+      "Bash(npm publish*)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {
@@ -7,8 +17,28 @@
           {
             "type": "command",
             "command": "python3",
-            "args": ["-I", "${CLAUDE_PROJECT_DIR}/scripts/hook_canary.py", "claude", "SessionStart"],
+            "args": [
+              "-I",
+              "${CLAUDE_PROJECT_DIR}/scripts/hook_canary.py",
+              "claude",
+              "SessionStart"
+            ],
             "timeout": 3
+          }
+        ]
+      },
+      {
+        "matcher": "^(startup|resume)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "-I",
+              "${CLAUDE_PROJECT_DIR}/scripts/agent_guard.py",
+              "session-start"
+            ],
+            "timeout": 5
           }
         ]
       }
@@ -19,8 +49,30 @@
           {
             "type": "command",
             "command": "python3",
-            "args": ["-I", "${CLAUDE_PROJECT_DIR}/scripts/hook_canary.py", "claude", "Stop"],
+            "args": [
+              "-I",
+              "${CLAUDE_PROJECT_DIR}/scripts/hook_canary.py",
+              "claude",
+              "Stop"
+            ],
             "timeout": 3
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": [
+              "-I",
+              "${CLAUDE_PROJECT_DIR}/scripts/agent_guard.py",
+              "hook"
+            ],
+            "timeout": 5
           }
         ]
       }
