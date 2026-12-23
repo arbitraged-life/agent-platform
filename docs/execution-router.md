@@ -204,7 +204,8 @@ profiles require state outside their writable worktree.
 For nested in-workspace state, preparation creates its parent directories
 before fingerprinting so the first launch does not invalidate its own approval.
 Git metadata transport, directory traversal, alias validation, and streamed
-file hashing share one 30-second fingerprint deadline. Fingerprinting rejects
+file hashing share one 30-second fingerprint deadline; Git metadata processes
+still running at the deadline are killed with `SIGKILL`. Fingerprinting rejects
 more than 32 MiB of Git metadata, 1 GiB of aggregate file contents, or 300,000
 aggregate work entries; the existing 100,000-entry physical directory-scan
 limit also remains. Each successfully validated canonical directory target is

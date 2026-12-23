@@ -64,6 +64,8 @@ function fingerprintBudget() {
   fileBytes(amount){fileBytes=add(fileBytes,amount,FINGERPRINT_LIMITS.fileBytes,'Workspace fingerprint exceeds aggregate file byte limit; use a smaller worktree');},
   metadataBytes(amount){metadataBytes=add(metadataBytes,amount,FINGERPRINT_LIMITS.metadataBytes,'Workspace fingerprint exceeds aggregate Git metadata limit; use a smaller worktree');},
   async wait(promise) {
+   // Observe late rejections even when the deadline wins or has already passed.
+   promise=Promise.resolve(promise);promise.catch(()=>{});
    checkDeadline();let abort;
    const deadline=new Promise((_,reject)=>{abort=()=>reject(deadlineError);controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();});
    try{const result=await Promise.race([promise,deadline]);checkDeadline();return result;}
@@ -74,7 +76,10 @@ function fingerprintBudget() {
  };
 }
 async function* fingerprintDirectory(directory,budget) {
- const handle=await budget.wait(opendir(directory,{encoding:'buffer'}));
+ const opening=opendir(directory,{encoding:'buffer'});let handle;
+ // A handle that opens after the deadline is closed instead of leaking.
+ try{handle=await budget.wait(opening);}
+ catch(error){void opening.then(late=>late.close(),()=>{}).catch(()=>{});throw error;}
  try {
   for(;;) {
    const entry=await budget.wait(handle.read());
@@ -98,7 +103,7 @@ async function hashFile(filename,budget) {
 }
 async function* trackedEntries(workspace,budget) {
  budget.check();
- const child=spawn('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'ls-files','--cached','--stage','-z'],{env:cleanEnvironment(),stdio:['ignore','pipe','ignore'],signal:budget.signal});
+ const child=spawn('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'ls-files','--cached','--stage','-z'],{env:cleanEnvironment(),stdio:['ignore','pipe','ignore'],signal:budget.signal,killSignal:'SIGKILL'});
  let error,remaining=[],remainingBytes=0;
  child.on('error',e=>{error=e;});
  const completion=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal})));
@@ -119,7 +124,7 @@ async function* trackedEntries(workspace,budget) {
   const exit=await completion;
   budget.check();check(!error && exit.code===0 && remainingBytes===0,'Failed to stream tracked Git metadata');
  } finally {
-  if(child.exitCode===null && child.signalCode===null)child.kill();
+  if(child.exitCode===null && child.signalCode===null)child.kill('SIGKILL');
  }
 }
 export function routeTask(facts={}) {
@@ -238,7 +243,7 @@ export async function resolveProfile(policy, task, {historicalReturned=false}={}
 export async function workspaceFingerprint(workspace,stateDir) {
  const budget=fingerprintBudget();
  try {
-  const options={maxBuffer:4*1024*1024,env:cleanEnvironment(),encoding:'buffer',signal:budget.signal};
+  const options={maxBuffer:4*1024*1024,env:cleanEnvironment(),encoding:'buffer',signal:budget.signal,killSignal:'SIGKILL'};
   const commands=[['rev-parse','HEAD'],['ls-files','--others','--exclude-standard','-z'],['ls-files','--others','--ignored','--exclude-standard','-z'],['rev-parse','--symbolic-full-name','HEAD'],['rev-parse','--absolute-git-dir']];
   const output=await budget.wait(Promise.all(commands.map(a=>exec('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,...a],options).then(r=>r.stdout))));
   budget.metadataBytes(output.reduce((total,item)=>total+item.length,0));
