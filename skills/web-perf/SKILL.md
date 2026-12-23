@@ -21,7 +21,7 @@ Your knowledge of web performance metrics, thresholds, and tooling APIs may be o
 
 **Run this before starting.** Try calling `navigate_page` or `performance_start_trace`. If unavailable, STOP—the chrome-devtools MCP server isn't configured.
 
-Before proposing installation, inspect the current MCP executable resolution, project manifests and lock, and the host's available skills. If the package is absent, keep dependency adoption and persistent MCP configuration as separate user-approved actions: require an exact `chrome-devtools-mcp` version and expected integrity from an existing reviewed lock or independently trusted release receipt, then install only through that reviewed lock.
+Before proposing installation, inspect the current MCP executable resolution, project manifests and lock, and the host's available skills. Continue with an existing installation only when it resolves to a user-reviewed install with an exact `chrome-devtools-mcp` version and expected integrity from an existing reviewed lock or independently trusted release receipt. If the package is absent or unverified, keep dependency adoption and persistent MCP configuration as separate user-approved actions, then install only through that reviewed lock.
 
 After that immutable installation exists, ask the user separately whether to add its local executable to persistent MCP configuration. Use an absolute path to the reviewed project binary so startup cannot resolve new network content:
 

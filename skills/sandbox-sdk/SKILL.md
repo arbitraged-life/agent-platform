@@ -132,6 +132,9 @@ RUN pip install --require-hashes -r /tmp/requirements.lock
 # Node packages: package-lock.json contains exact versions and integrity
 COPY package.json package-lock.json /tmp/tooling/
 RUN cd /tmp/tooling && npm ci --ignore-scripts
+ENV PATH="/tmp/tooling/node_modules/.bin:${PATH}"
+# If a locked package needs an install script, review it and run only that
+# package's script explicitly, e.g. `npm rebuild <package>` in /tmp/tooling.
 
 # Add system packages only from a reviewed snapshot or image digest.
 

@@ -18,7 +18,7 @@
   "files": {
     "skills/agents-sdk/SKILL.md": {
       "upstream_sha256": "a05244d3cfb23330daff956ec28a990241f5dbbe489cd7fd6489c8f76bb60877",
-      "sha256": "754d8f2e9bbb6665a6637202aceae46ae13bff77853f59aa2ea3f88f0ee273f8"
+      "sha256": "8a0351f4aad65031007c7996035ee542b36d7a3cdac7043b14509957ef73776a"
     },
     "skills/agents-sdk/references/browse-the-web.md": {
       "upstream_sha256": "e35b6627eee0bcd0f86e264ad0973aa5c364a5bd3ec14838ad36217faf47c841",
@@ -1418,7 +1418,7 @@
     },
     "skills/sandbox-sdk/SKILL.md": {
       "upstream_sha256": "0f3501e6510921401be3f54bcb24d2a432a1b5c63af8f719eded3a087ad88ea9",
-      "sha256": "fdf96fbaa19eb1221ca2e7821eb588733d4ed881913227f32294b3093bc41825"
+      "sha256": "fe7fef2598eb5271c2c9c1d5a19513c77c00c50f171acd9146f0925d66359b41"
     },
     "skills/sandbox-sdk/references/api-quick-ref.md": {
       "upstream_sha256": "a4e33b6a4543aff84a4cee75fb6b3b26bf96340c7026266a5fc4df3aa699f08c",
@@ -1430,7 +1430,7 @@
     },
     "skills/web-perf/SKILL.md": {
       "upstream_sha256": "94c5cb37766676a8321a82861d2ac1072d3dd0ef612f0c946792014ad48fb0c2",
-      "sha256": "5d1d8dfc607cf532148f27708a21da118e5cb2acc05a73ad88bca0a98ae41b96"
+      "sha256": "71f6736abf86bff8df1dcc4c8550631afeabc4ee231e6de5fba896ba61d0d4f2"
     },
     "skills/workers-best-practices/SKILL.md": {
       "upstream_sha256": "099432ff265ff6080327ef0b392c118b835d2a5bda98a7de07e1afd115ed6458",
@@ -1446,13 +1446,13 @@
     },
     "skills/wrangler/SKILL.md": {
       "upstream_sha256": "42abe11ba6c0cb0c135deed1d591d844838fe0b61fc8c6d675a832435508a61b",
-      "sha256": "a5de9f4d351ba8b9294fe10b2d8182d458f20a25a267ae60bf5fb7a19ebe1dce"
+      "sha256": "bdb40ccc129bcb615d4757a10b2e2de6f01e6d7393be7ee8d9ccad58a62e7c4c"
     }
   },
   "overlays": {
     "skills/agents-sdk/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "754d8f2e9bbb6665a6637202aceae46ae13bff77853f59aa2ea3f88f0ee273f8"
+      "sha256": "8a0351f4aad65031007c7996035ee542b36d7a3cdac7043b14509957ef73776a"
     },
     "skills/cloudflare/SKILL.md": {
       "reason": "Preserve specific-skill routing",
@@ -1500,11 +1500,11 @@
     },
     "skills/sandbox-sdk/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "fdf96fbaa19eb1221ca2e7821eb588733d4ed881913227f32294b3093bc41825"
+      "sha256": "fe7fef2598eb5271c2c9c1d5a19513c77c00c50f171acd9146f0925d66359b41"
     },
     "skills/web-perf/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "5d1d8dfc607cf532148f27708a21da118e5cb2acc05a73ad88bca0a98ae41b96"
+      "sha256": "71f6736abf86bff8df1dcc4c8550631afeabc4ee231e6de5fba896ba61d0d4f2"
     },
     "skills/workers-best-practices/references/rules.md": {
       "reason": "Replace credential-shaped documentation examples with environment references or explicit non-secret placeholders",
@@ -1512,7 +1512,7 @@
     },
     "skills/wrangler/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "a5de9f4d351ba8b9294fe10b2d8182d458f20a25a267ae60bf5fb7a19ebe1dce"
+      "sha256": "bdb40ccc129bcb615d4757a10b2e2de6f01e6d7393be7ee8d9ccad58a62e7c4c"
     }
   }
 }

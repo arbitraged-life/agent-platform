@@ -1,6 +1,7 @@
 """Pinned skill provenance, discovery, and drift checks."""
 import json
 from pathlib import Path
+import re
 import runpy
 import shutil
 import tempfile
@@ -41,6 +42,8 @@ class SkillTests(unittest.TestCase):
         combined = '\n'.join(entrypoints.values())
         for unsafe in ('@latest', 'npm install agents',
                        'npm install @cloudflare/sandbox',
+                       'npm install -D wrangler', 'npm install wrangler',
+                       'npx wrangler', 'npx create-cloudflare',
                        '"npx", "-y"'):
             self.assertNotIn(unsafe, combined)
         for content in entrypoints.values():
@@ -58,7 +61,13 @@ class SkillTests(unittest.TestCase):
                          'skills/cloudflare/references/tunnel/patterns.md')
         )
         self.assertNotIn('cloudflare/cloudflared:latest', tunnel)
-        self.assertEqual(tunnel.count('cloudflare/cloudflared@sha256:'), 4)
+        images = re.findall(r'cloudflare/cloudflared(?:@sha256:\$\{[^}]*\}|\S*)', tunnel)
+        self.assertEqual(len(images), 4)
+        for image in images:
+            self.assertRegex(
+                image,
+                r'^cloudflare/cloudflared@sha256:'
+                r'(\$\{CLOUDFLARED_IMAGE_DIGEST:\?[^}]+\}|<REVIEWED_64_HEX_MANIFEST_DIGEST>)$')
         self.assertIn('--token ${TUNNEL_TOKEN}', tunnel)
         self.assertIn('credentials.json:/etc/cloudflared/credentials.json:ro', tunnel)
         self.assertIn('secretKeyRef:', tunnel)

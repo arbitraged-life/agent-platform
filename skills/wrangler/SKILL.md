@@ -23,11 +23,13 @@ Fetch the **latest** information before writing or reviewing Wrangler commands a
 
 Before running or installing Wrangler:
 
-1. Inspect executable resolution with `command -v wrangler` and `type -a wrangler`; do not launch an unknown executable to identify it.
+1. Inspect executable resolution with `command -v wrangler`, `type -a wrangler`, and `ls -l ./node_modules/.bin/wrangler`; do not launch an unknown executable to identify it.
 2. Inspect the project manifests and lock for an exact Wrangler version and integrity, and inspect the host's available skills without installing another skill.
 3. Run Wrangler only when the selected executable matches that reviewed project receipt.
 
-If Wrangler is absent, stop and ask the user to approve an exact package version and expected integrity from an existing reviewed lock or independently trusted release receipt before changing dependencies. Do not use a floating distribution tag, an omitted version, or an `npx` auto-download. Once the reviewed lock has been installed, run `wrangler --version` and require v4.x or newer.
+If Wrangler is absent, stop and ask the user to approve an exact package version and expected integrity from an existing reviewed lock or independently trusted release receipt before changing dependencies. Do not use a floating distribution tag, an omitted version, or an `npx` auto-download. Once the reviewed lock has been installed, run `./node_modules/.bin/wrangler --version` and require v4.x or newer.
+
+The `wrangler` commands below mean that reviewed project-local binary: invoke it as `./node_modules/.bin/wrangler` (or `npm exec --no -- wrangler`, which never downloads) unless `command -v wrangler` already resolves to it.
 
 Wherever possible, you should use Wrangler instead of manually constructing API requests.
 
