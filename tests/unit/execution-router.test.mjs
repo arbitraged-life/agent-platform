@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, rmdir, writeFile, readFile, chmod, symlink, unlink, link } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, rmdir, writeFile, readFile, chmod, symlink, unlink, link, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -65,6 +65,15 @@ test('routing contract v2 uses neutral direct and delegated labels',()=>{
  assert.equal(routeTask({contract_version:2,local_available:true}).route,'direct-local');
  assert.equal(routeTask({contract_version:2,delegate_available:true,local_available:false,delegate_reason:'execution-lifecycle',delegate_detail:'Independent remote loop'}).route,'delegated-agent');
  assert.equal(routeTask({contract_version:2,delegate_available:false,local_available:true,delegate_reason:'local-harness',delegate_detail:'Local tooling'}).route,'direct-local');
+});
+test('v2 prefers an eligible lifecycle delegate and respects the scope of any fallback', () => {
+  const portable = {
+    contract_version: 2,
+    delegate_reason: 'execution-lifecycle',
+    delegate_detail: 'The selected environment can run an isolated edit/test loop.',
+  };
+  assert.equal(routeTask({ ...portable, delegate_available: true, local_available: true }).route, 'delegated-agent');
+  assert.equal(routeTask({ ...portable, delegate_available: false, local_available: false }).route, 'needs-user');
 });
 test('routing contract v2 host-required handoff cannot downgrade to direct execution',()=>{
  const facts={contract_version:2,host_delegation_required:true,native_available:true,local_available:true,delegate_reason:'execution-lifecycle',delegate_detail:'Host must perform the task'};
@@ -219,6 +228,28 @@ test('tracked in-worktree directory symlink permits a fully fingerprinted nested
  await writeFile(path.join(dir,'nested','check'),'check');
  await symlink('hooks',path.join(f.workspace,'hook-alias'),'dir');
  await exec('git',['-C',f.workspace,'add','hooks','hook-alias']);
+ const p=await prepare(f.policy,packet(f.workspace));
+ assert.equal(p.status,'prepared');
+ await writeFile(path.join(dir,'nested','check'),'modified');
+ await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'fixture-only'}),/workspace changed/);
+});
+test('repeated directory aliases share canonical validation while preserving target-byte approval binding',async()=>{
+ const f=await fixture(),dir=path.join(f.workspace,'hooks');
+ await mkdir(path.join(dir,'nested'),{recursive:true});
+ await writeFile(path.join(dir,'run'),'first');
+ await writeFile(path.join(dir,'nested','check'),'check');
+ const aliases=Array.from({length:64},(_,index)=>`hook-alias-${index}`);
+ await Promise.all(aliases.map(alias=>symlink('hooks',path.join(f.workspace,alias),'dir')));
+ await exec('git',['-C',f.workspace,'add','hooks',...aliases]);
+ // Count canonical target traversals: without reuse every alias reopens the tree.
+ const script=`import fs from 'node:fs';import path from 'node:path';import {syncBuiltinESMExports} from 'node:module';import assert from 'node:assert/strict';
+ const opendir=fs.promises.opendir;let opened=0;
+ fs.promises.opendir=(dir,...args)=>{if(path.basename(String(dir))==='nested')opened++;return opendir(dir,...args);};
+ syncBuiltinESMExports();
+ const {workspaceFingerprint}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
+ await workspaceFingerprint(${JSON.stringify(await realpath(f.workspace))},${JSON.stringify(f.policy.state_dir)});
+ assert.equal(opened,2,'nested target should be scanned once and validated once for all aliases');`;
+ await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
  const p=await prepare(f.policy,packet(f.workspace));
  assert.equal(p.status,'prepared');
  await writeFile(path.join(dir,'nested','check'),'modified');
@@ -586,19 +617,49 @@ test('settling pending cancellation polls after return cannot signal the former 
  assert.deepEqual(lateSignals,[]);`;
  await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
 });
-test('tracked-file hashing does not consume the Git transport deadline',async()=>{
- const f=await fixture(),file=path.join(f.workspace,'tracked.txt');
+test('tracked-file hashing consumes only the shared 30 second fingerprint deadline',async()=>{
+ const f=await fixture(),file=path.join(await realpath(f.workspace),'tracked.txt');
  await writeFile(file,'tracked content');await exec('git',['-C',f.workspace,'add','tracked.txt']);
- const script=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import assert from 'node:assert/strict';
- const pending=new Map(),set=globalThis.setTimeout,clear=globalThis.clearTimeout,stat=fs.promises.lstat;
- globalThis.setTimeout=(fn,delay,...args)=>{const timer=set(fn,delay,...args);pending.set(timer,()=>fn(...args));return timer;};
- globalThis.clearTimeout=timer=>{pending.delete(timer);return clear(timer);};
- fs.promises.lstat=async(...args)=>{if(args[0]===${JSON.stringify(file)})for(const expire of pending.values())expire();return stat(...args);};
- syncBuiltinESMExports();
+ for(const expireShared of [false,true]) {
+  // Expire every shorter pending timer (any separate Git transport deadline) during hashing;
+  // only expiring the shared fingerprint deadline may fail preparation.
+  const script=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import assert from 'node:assert/strict';
+  const pending=new Map(),set=globalThis.setTimeout,clear=globalThis.clearTimeout,stat=fs.promises.lstat;
+  globalThis.setTimeout=(fn,delay,...args)=>{const timer=set(fn,delay,...args);pending.set(timer,{delay,expire:()=>fn(...args)});return timer;};
+  globalThis.clearTimeout=timer=>{pending.delete(timer);return clear(timer);};
+  fs.promises.lstat=async(...args)=>{if(args[0]===${JSON.stringify(file)})for(const {delay,expire} of pending.values())if(delay<30000 || ${expireShared})expire();return stat(...args);};
+  syncBuiltinESMExports();
+  const {loadPolicy}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
+  const {prepare}=await import(${JSON.stringify(new URL('../../runtime/execution-router/dispatch.mjs',import.meta.url).href)});
+  const preparing=prepare(await loadPolicy(${JSON.stringify(f.policyPath)}),${JSON.stringify(packet(f.workspace,{task_id:`router-test-${expireShared?'shared':'transport'}`}))});
+  if(${expireShared})await assert.rejects(preparing,/30 second deadline/);
+  else assert.equal((await preparing).status,'prepared');`;
+  await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
+ }
+});
+test('fingerprint deadline force-kills a Git metadata process that ignores SIGTERM',async()=>{
+ const f=await fixture(),bin=path.join(f.root,'fake-git-bin'),realGit=execFileSync('sh',['-c','command -v git']).toString().trim();
+ await mkdir(bin);
+ await writeFile(path.join(bin,'git'),`#!${process.execPath}\nconst args=process.argv.slice(2);\nif(args.includes('ls-files')&&args.includes('--cached')){process.on('SIGTERM',()=>{});setInterval(()=>{},1000);}\nelse{const r=require('node:child_process').spawnSync(${JSON.stringify(realGit)},args,{stdio:'inherit'});process.exit(r.status??1);}\n`);
+ await chmod(path.join(bin,'git'),0o700);
+ const script=`import assert from 'node:assert/strict';
+ const set=globalThis.setTimeout;globalThis.setTimeout=(fn,delay,...args)=>set(fn,delay===30000?500:delay,...args);
  const {loadPolicy}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
  const {prepare}=await import(${JSON.stringify(new URL('../../runtime/execution-router/dispatch.mjs',import.meta.url).href)});
- const result=await prepare(await loadPolicy(${JSON.stringify(f.policyPath)}),${JSON.stringify(packet(f.workspace))});
- assert.equal(result.status,'prepared');`;
+ await assert.rejects(prepare(await loadPolicy(${JSON.stringify(f.policyPath)}),${JSON.stringify(packet(f.workspace))}),/30 second deadline/);`;
+ await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000,env:{...process.env,PATH:`${bin}${path.delimiter}${process.env.PATH}`}});
+});
+test('directory handles opened after the fingerprint deadline are closed',async()=>{
+ const f=await fixture();
+ const script=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import assert from 'node:assert/strict';
+ const set=globalThis.setTimeout;globalThis.setTimeout=(fn,delay,...args)=>set(fn,delay===30000?200:delay,...args);
+ const opendir=fs.promises.opendir;let late=0,closed=0;process.on('unhandledRejection',error=>{throw error;});
+ fs.promises.opendir=async(dir,...args)=>{const handle=await opendir(dir,...args);if(String(dir)!==${JSON.stringify(f.workspace)})return handle;late++;await new Promise(resolve=>set(resolve,600));const close=handle.close.bind(handle);handle.close=()=>{closed++;return close();};return handle;};
+ syncBuiltinESMExports();
+ const {workspaceFingerprint}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
+ await assert.rejects(workspaceFingerprint(${JSON.stringify(f.workspace)},${JSON.stringify(f.policy.state_dir)}),/30 second deadline/);
+ await new Promise(resolve=>set(resolve,800));
+ assert.equal(late,1);assert.equal(closed,1);`;
  await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
 });
 test('prepared approval binds executable bytes at the configured path',async()=>{
