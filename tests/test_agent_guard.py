@@ -65,9 +65,22 @@ class CheckCommandTest(unittest.TestCase):
             "sudo -n -- git push origin main",
             "env -u HOME FOO=1 git push origin main",
             "nice -n 5 git push origin main",
+            "git push origin 'refs/heads/*:refs/heads/*'",
+            "git push origin :",
+            "git config core.hooksPath /dev/null",
+            "git config --unset core.hooksPath",
         ):
             with self.subTest(command=command):
                 self.assertTrue(self.blocked(command))
+
+    def test_reading_hooks_path_is_allowed(self):
+        self.assertFalse(self.blocked("git config --get core.hooksPath"))
+
+    def test_branch_lookup_follows_location_options_and_cd(self):
+        guard.check_command("cd sub && git -Cnested --git-dir=g push")
+        location, cwd = self.branch.call_args.args
+        self.assertEqual(location, ["-Cnested", "--git-dir=g"])
+        self.assertTrue(cwd.endswith("sub"))
 
     def test_bare_push_uses_current_branch(self):
         self.branch.return_value = "main"
@@ -147,6 +160,14 @@ class HookModeTest(unittest.TestCase):
 
 
 class StdinBoundTest(unittest.TestCase):
+    def test_deeply_nested_json_is_left_to_normal_flow(self):
+        self.assertIsNone(guard.hook_command(io.StringIO("[" * 60000)))
+
+    def test_bound_counts_bytes(self):
+        payload = json.dumps({"tool_input": {"command": "é" * 40000}})
+        stream = io.TextIOWrapper(io.BytesIO(payload.encode()), encoding="utf-8")
+        self.assertIsNone(guard.hook_command(stream))
+
     def test_reads_at_most_limit_plus_one(self):
         stream = io.StringIO("x" * (guard.MAX_STDIN + 10))
         self.assertIsNone(guard.hook_command(stream))
