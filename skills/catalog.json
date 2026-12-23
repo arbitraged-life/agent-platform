@@ -3,9 +3,9 @@
   "skills": [
     {
       "name": "acquire-codebase-knowledge",
-      "description": "Build a bounded evidence-based map of an unfamiliar codebase using tracked-file discovery, containment-safe reads, targeted search, and explicit coverage limits.",
+      "description": "Use this skill when the user explicitly asks to map, document, or onboard into an existing codebase. Trigger for prompts like \"map this codebase\", \"document this architecture\", \"onboard me to this repo\", or \"create codebase docs\". Do not trigger for routine feature implementation, bug fixes, or narrow code edits unless the user asks for repository-level discovery.",
       "path": "skills/acquire-codebase-knowledge/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/awesome-copilot-LICENSE"
     },
     {
       "name": "agents-sdk",
@@ -14,34 +14,10 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "aggressive-repository-cleanup",
-      "description": "Remove verified obsolete repository state after authorized migration and independent acceptance.",
-      "path": "skills/aggressive-repository-cleanup/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "autonomous-pr-integration",
-      "description": "Safely integrate one or more reviewed branches into a pull request using explicit branch scope, incremental integration, deterministic verification, and current-head merge gates.",
-      "path": "skills/autonomous-pr-integration/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "caveman",
-      "description": "Opt-in terse-response mode that compresses wording while preserving technical meaning, uncertainty, required warnings, and task structure.",
+      "description": "Terse caveman voice: answer first, fluff gone, every technical fact kept. Use for /caveman, \"caveman mode\", \"talk like caveman\", \"be brief\", \"less tokens\". Stays on until \"stop caveman\" or \"normal mode\".\n",
       "path": "skills/caveman/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "chatgpt-harness",
-      "description": "Use when a ChatGPT task should follow repository harness conventions, load portable agent-platform skills, operate across connected tools, or approximate OMP/Codex behavior inside ChatGPT.",
-      "path": "skills/chatgpt-harness/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "cleanup-verification-qa",
-      "description": "Independently verify a cleanup diff against its audited decisions before merge or final removal.",
-      "path": "skills/cleanup-verification-qa/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/caveman-LICENSE"
     },
     {
       "name": "cloudflare",
@@ -57,21 +33,15 @@
     },
     {
       "name": "codeql",
-      "description": "Configure, run, and troubleshoot CodeQL scanning using current repository language evidence, pinned workflow actions, least-privilege permissions, and explicit SARIF/result verification.",
+      "description": "Comprehensive guide for setting up and configuring CodeQL code scanning via GitHub Actions workflows and the CodeQL CLI. This skill should be used when users need help with code scanning configuration, CodeQL workflow files, CodeQL CLI commands, SARIF output, security analysis setup, or troubleshooting CodeQL analysis.",
       "path": "skills/codeql/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/awesome-copilot-LICENSE"
     },
     {
-      "name": "cross-language-purity",
-      "description": "Verify repository-level invariants across languages and configuration using fail-closed, repository-root-aware checks with explicit evidence and no private-environment assumptions.",
-      "path": "skills/cross-language-purity/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "diagram-design",
-      "description": "Create clear architecture, flow, sequence, state, data-model, and other technical diagrams from explicit semantics, with readable layout, stable labels, and verifiable source-to-visual fidelity.",
-      "path": "skills/diagram-design/SKILL.md",
-      "license": "LICENSE"
+      "name": "docx",
+      "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.dotx files). Triggers include: any mention of 'Word doc', 'word document', '.docx', '.dotx', or requests to produce professional documents with formatting like tables of contents, headings, page numbers, or letterheads. Also use when extracting or reorganizing content from .docx or .dotx files, inserting or replacing images in documents, performing find-and-replace in Word files, working with tracked changes or comments, or converting content into a polished Word document. If the user asks for a 'report', 'memo', 'letter', 'template', or similar deliverable as a Word or .docx file, use this skill. Do NOT use for PDFs, spreadsheets, Google Docs, or general coding tasks unrelated to document generation.",
+      "path": "skills/docx/SKILL.md",
+      "license": "skills/docx/LICENSE.txt"
     },
     {
       "name": "durable-objects",
@@ -80,70 +50,52 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "evaluating-new-projects",
-      "description": "Evaluate a candidate repository, library, service, or developer tool with comparable evidence, isolated execution, explicit adoption criteria, and no host-side installation by default.",
-      "path": "skills/evaluating-new-projects/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "evaluator-comparer",
-      "description": "Normalize multiple AI tools and repos into comparable dimensions and present them as Markdown tables with clear 'choose this if…' guidance.",
-      "path": "skills/evaluator-comparer/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "execution-router",
       "description": "Use when a task requires connected-app actions, local filesystem or shell work, a handoff between execution surfaces, or a decision about which reasoning/execution brain should act. Also use when setting up execution routing for an agent or scheduled workflow.",
       "path": "skills/execution-router/SKILL.md",
       "license": "LICENSE"
     },
     {
-      "name": "hallmark",
-      "description": "Design or audit application interfaces for deliberate visual hierarchy, coherent design language, responsive behavior, and avoidance of repetitive template-like UI patterns.",
-      "path": "skills/hallmark/SKILL.md",
-      "license": "LICENSE"
+      "name": "frontend-design",
+      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
+      "path": "skills/frontend-design/SKILL.md",
+      "license": "skills/frontend-design/LICENSE.txt"
     },
     {
       "name": "headroom",
-      "description": "Evaluate and use context-compression tooling with reproducible fixtures, explicit losslessness checks, bounded installation, and clear separation between library and proxy interception.",
+      "description": "Use when a Python or TypeScript app sends large tool outputs, logs, JSON, search results or long chat history to an LLM and the task is to cut input tokens, reduce token cost, fit a context window, or trim tool results without losing errors. Adds the headroom-ai compress() call; in-process, no API key, no model download.",
       "path": "skills/headroom/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/headroom-LICENSE"
     },
     {
       "name": "i-have-adhd",
-      "description": "Opt-in action-first response mode that surfaces the immediate next step, bounds multi-step work, and keeps state visible without reducing necessary technical detail.",
+      "description": "Shape output for a reader with ADHD: lead with the next action, number multi-step work, restate state across turns, suppress tangents, give specific time estimates, make wins visible. Invoke with /i-have-adhd; stays on until \"stop adhd mode\".",
       "path": "skills/i-have-adhd/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "javascript-typescript-jest",
-      "description": "Write and review focused JavaScript or TypeScript Jest tests with explicit mock lifecycle, deterministic async behavior, and repository-consistent structure.",
-      "path": "skills/javascript-typescript-jest/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/i-have-adhd-LICENSE"
     },
     {
       "name": "markitdown",
-      "description": "Convert documents to Markdown for downstream analysis using format-aware, version-pinned tooling with explicit OCR, privacy, and verification boundaries.",
+      "description": "Converts heterogeneous documents and selected URIs to Markdown with Microsoft MarkItDown for text analysis, search, and LLM/RAG ingestion. Covers safe local conversion, streams, Office/PDF/data formats, batch workflows, plugins, vision OCR, Azure extraction, and the official MCP server.",
       "path": "skills/markitdown/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/scientific-agent-skills-LICENSE.md"
     },
     {
-      "name": "officecli",
-      "description": "Create or edit DOCX, XLSX, and PPTX files with a version-pinned Office document CLI, explicit structural read-back, bounded host changes, and visual verification when available.",
-      "path": "skills/officecli/SKILL.md",
-      "license": "LICENSE"
+      "name": "penetration-testing-with-strix",
+      "description": "Pentest a web app, API, codebase, repository, URL, domain, or IP with Strix — autonomous AI penetration testing that exploits and proves vulnerabilities (OWASP Top 10 and beyond — injection, XSS, SSRF, auth/access-control flaws, IDOR, business logic) instead of just flagging them. Runs self-hosted with the open-source CLI or via the managed app.strix.ai cloud, and returns validated findings with proof-of-concept exploits (Markdown, JSON, CSV, SARIF). Use when the user asks to pentest, hack, security-scan, security-audit, or find vulnerabilities in an app, API, website, or repo.",
+      "path": "skills/penetration-testing-with-strix/SKILL.md",
+      "license": "licenses/strix-LICENSE"
     },
     {
       "name": "ponytail",
-      "description": "Prefer the smallest maintainable code change by checking existing code, standard-library features, platform capabilities, and installed dependencies before adding new abstractions.",
+      "description": "Lazy senior dev mode: the smallest change that fully solves the task, and a reply a busy human understands in one read. Use on any coding task (writing, fixing, refactoring, reviewing, choosing dependencies) and when the user says \"ponytail\", \"be lazy\", \"simplest solution\", \"yagni\", or complains about over-engineering or bloat. Levels: lite, full (default), ultra.\n",
       "path": "skills/ponytail/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/ponytail-LICENSE"
     },
     {
-      "name": "prompt-refiner",
-      "description": "Turn ambiguous or multi-system requests into explicit execution directives with bounded assumptions, acceptance criteria, and optional adapters, without persisting raw prompts by default.",
-      "path": "skills/prompt-refiner/SKILL.md",
-      "license": "LICENSE"
+      "name": "pptx",
+      "description": "Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx or .potx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates (.potx), layouts, speaker notes, or comments. Trigger whenever the user mentions \"deck,\" \"slides,\" \"presentation,\" or references a .pptx or .potx filename, regardless of what they plan to do with the content afterward. If a .pptx or .potx file needs to be opened, created, or touched, use this skill.",
+      "path": "skills/pptx/SKILL.md",
+      "license": "skills/pptx/LICENSE.txt"
     },
     {
       "name": "q-first-pr-review",
@@ -152,27 +104,15 @@
       "license": "LICENSE"
     },
     {
-      "name": "repo-framework-analyst",
-      "description": "Analyze GitHub repos and AI/LLM frameworks for maturity, integration complexity, and fit with typical TypeScript/Python/DevOps stacks.",
-      "path": "skills/repo-framework-analyst/SKILL.md",
+      "name": "repository-migration",
+      "description": "Use when restructuring, consolidating, migrating, or cleaning up repositories, including removing obsolete files, duplicate implementations, or a retired source repository. Audits first, then migrates, verifies, and removes only listed paths.",
+      "path": "skills/repository-migration/SKILL.md",
       "license": "LICENSE"
     },
     {
-      "name": "repo-style-miner",
-      "description": "Mine accepted pull requests and reviewer feedback into a compact repository-specific style skill using observed evidence rather than generic humanization advice.",
-      "path": "skills/repo-style-miner/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "repository-safe-cleanup",
-      "description": "Apply authorized repository migrations while preserving dirty work, explicit ownership and rollback.",
-      "path": "skills/repository-safe-cleanup/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "repository-systematic-audit",
-      "description": "Audit repository ownership, dependencies, duplicates and migration risks before changing structure.",
-      "path": "skills/repository-systematic-audit/SKILL.md",
+      "name": "research-router",
+      "description": "Use for research, fact-checking, comparisons, A-vs-B or alternatives, finding software tools or repositories, evaluating adoption, applying an article or paper to an engineering decision, deep multi-part questions, or community-sentiment requests. Decides whether to search, picks evidence sources, and applies evidence and synthesis rules.",
+      "path": "skills/research-router/SKILL.md",
       "license": "LICENSE"
     },
     {
@@ -182,46 +122,28 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "session-close-out",
-      "description": "Determine whether an engineering session is safe to close by checking only the repositories and obligations actually observed, with explicit coverage and no hidden cleanup.",
-      "path": "skills/session-close-out/SKILL.md",
+      "name": "shopping-research",
+      "description": "Use when the user asks what to buy, whether a price or deal is good, or to compare physical products or consumer services by current price, specs, warranty, or reliability.",
+      "path": "skills/shopping-research/SKILL.md",
       "license": "LICENSE"
     },
     {
-      "name": "skill-audit",
-      "description": "Evaluate agentic skills for overlap, quality, coverage, and compliance with architectural and purity standards.",
-      "path": "skills/skill-audit/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "skillspector",
-      "description": "Perform a bounded pre-install security review of an agent skill, plugin, or MCP package by inspecting its instructions, scripts, dependencies, permissions, and data flows before execution.",
-      "path": "skills/skillspector/SKILL.md",
-      "license": "LICENSE"
+      "name": "skill-inspector",
+      "description": "Review AI agent skills before installation using NVIDIA SkillSpector and source-aware semantic review. Use when asked whether a skill or downloaded skill folder is safe, trustworthy, installable, over-permissioned, or malicious.",
+      "path": "skills/skill-inspector/SKILL.md",
+      "license": "licenses/skillspector-LICENSE"
     },
     {
       "name": "status-report",
-      "description": "Use when handing completed engineering work back to the user, opening a pull request, or switching tasks after substantive repository changes.",
+      "description": "Use when handing completed engineering work back to the user, opening or merging a pull request, checking whether a session is safe to close, or switching tasks after substantive repository changes.",
       "path": "skills/status-report/SKILL.md",
       "license": "LICENSE"
     },
     {
-      "name": "tool-hunter",
-      "description": "Discover and shortlist applied AI tools, products, and GitHub repos that solve a given software engineering or productivity problem.",
-      "path": "skills/tool-hunter/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "turnstile-spin",
-      "description": "Integrate Cloudflare Turnstile into web applications with explicit client/server boundaries, secret-safe validation, framework-appropriate rendering, and no floating deployment or destructive helper behavior.",
+      "description": "Set up, repair, or migrate to Cloudflare Turnstile bot verification in an existing frontend and backend, including server-side Siteverify.",
       "path": "skills/turnstile-spin/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
-      "name": "ultragrokking-articles",
-      "description": "Analyze long-form technical material against a concrete engineering problem, separate source claims from inference, and derive proportionate verification or guardrail options.",
-      "path": "skills/ultragrokking-articles/SKILL.md",
-      "license": "LICENSE"
+      "license": "licenses/cloudflare-turnstile-spin-LICENSE"
     },
     {
       "name": "web-perf",
@@ -230,28 +152,22 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "website-change-monitoring",
-      "description": "Use when asked to watch a webpage for price, promotion, policy, availability, or other changes and alert when a condition becomes true. Prefer an existing provider-hosted monitoring integration (such as Visualping MCP) over a custom Worker or scheduled agent; verify quota, current offers, baseline captures, and alerts.",
-      "path": "skills/website-change-monitoring/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "workers-best-practices",
       "description": "Reviews and authors Cloudflare Workers code against production best practices. Load when writing new Workers, reviewing Worker code, configuring wrangler.jsonc, or checking for common Workers anti-patterns (streaming, floating promises, global state, secrets, bindings, observability). Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
       "path": "skills/workers-best-practices/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
-      "name": "workflow-designer",
-      "description": "Design concrete AI-enhanced workflows and stack slices (e.g., LangGraph + Promptfoo + Helicone + Grafana) and map them to software engineering and productivity use cases.",
-      "path": "skills/workflow-designer/SKILL.md",
-      "license": "LICENSE"
-    },
-    {
       "name": "wrangler",
       "description": "Cloudflare Workers CLI for deploying, developing, and managing Workers, KV, R2, D1, Vectorize, Hyperdrive, Workers AI, Containers, Queues, Workflows, Pipelines, and Secrets Store. Load before running wrangler commands to ensure correct syntax and best practices. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.",
       "path": "skills/wrangler/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
+    },
+    {
+      "name": "xlsx",
+      "description": "Use this skill any time a spreadsheet file is the primary input or output. This means any task where the user wants to: open, read, edit, or fix an existing .xlsx, .xlsm, .xltx, .csv, or .tsv file (e.g., adding columns, computing formulas, formatting, charting, cleaning messy data); create a new spreadsheet from scratch or from other data sources; or convert between tabular file formats. Trigger especially when the user references a spreadsheet file by name or path — even casually (like \"the xlsx in my downloads\") — and wants something done to it or produced from it. Also trigger for cleaning or restructuring messy tabular data files (malformed rows, misplaced headers, junk data) into proper spreadsheets. The deliverable must be a spreadsheet file. Do NOT trigger when the primary deliverable is a Word document, HTML report, standalone Python script, database pipeline, or Google Sheets API integration, even if tabular data is involved.",
+      "path": "skills/xlsx/SKILL.md",
+      "license": "skills/xlsx/LICENSE.txt"
     }
   ]
 }

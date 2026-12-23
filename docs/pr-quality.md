@@ -13,8 +13,9 @@ knowledge layer.
 | Reviewer ownership | `examples/pr-quality/CODEOWNERS` + `scripts/pr/validate_codeowners.py` | Real handles must come from the target repo/team |
 | PR structure | `examples/pr-quality/PULL_REQUEST_TEMPLATE.md` + `scripts/pr/validate_pr_contract.py` | Validator checks structure/evidence presence, not whether semantic Why/What claims are true |
 | Code-generation budgets | `scripts/quality/codegen_budget.py` + example config | Hard size budgets fail; comment/test ratios are advisory by default |
-| Team style | `repo-style-miner` skill | Mine accepted target-repo PRs/review feedback; never invent or publish proprietary examples here |
+| Team style | Work-repository instructions (`AGENTS.md`, review guide) | Derive rules from accepted target-repo PRs/review feedback; never invent or publish proprietary examples here |
 | Tool-free review verdict | `scripts/review/stream_verdict.py` + `scripts/review/adversarial-review-gate.sh` | PASS requires empty findings; FAIL requires nonblank findings; a valid shape does not establish factual review quality |
+| Autonomous PR lifecycle | `scripts/pr/lifecycle.py`, `scripts/pr/lifecycle.workflow`, `scripts/pr/lifecycle_trigger.py` | Exact-head independent reviews and protected merge; deployment identities, native provider selection and private state stay consumer-owned |
 
 Required PR headings and minimum content must be visible outside HTML comments.
 An unterminated comment hides the remaining body. Matched inline-code spans and
@@ -42,6 +43,13 @@ invalid completed response even if a later message contains a valid PASS.
 Error-bearing completions are rejected even when their error field is null.
 JSON decoder failures follow the same rejection and child-cleanup path.
 
+The lifecycle's controller receipt is evidence structure, not authentication or
+an assurance that model findings are correct. Its native workflow supplies
+separate repair, correctness-review, and security-review contexts; GitHub
+supplies authoritative checks, discussions, reviews, and branch enforcement.
+See [merge automation](merge-automation.md) for bounded dispatch, hold labels,
+deployment ownership, and exceptional blockers.
+
 ## Intended work-repository rollout
 
 1. Resolve real CODEOWNERS handles and path boundaries from the work repository.
@@ -49,9 +57,8 @@ JSON decoder failures follow the same rejection and child-cleanup path.
 3. Pick conservative code-generation budgets from recent accepted PRs, then
    tighten only after measuring false positives.
 4. Wire the CI failure action to an already-approved repository/team webhook.
-5. Run `repo-style-miner` against 20–40 accepted team PRs and reviewer feedback,
-   keeping the resulting style skill in the authorized work-local/repository
-   surface.
+5. Review 20–40 accepted team PRs and reviewer feedback and record the
+   resulting style rules in the work repository's own instructions, not here.
 6. Validate on a holdout set before making any rule merge-blocking.
 
 Do not use public `agent-platform` as a store for employer-specific reviewer

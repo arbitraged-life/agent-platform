@@ -32,9 +32,10 @@ function tasksWithReferenceFix() {
   return taskIds().filter((id) => existsSync(join(TASKS_ROOT, id, "fixed", "lib.js")));
 }
 
-function runNode(args) {
+function runNode(args, { tempRoot } = {}) {
   try {
-    const output = execFileSync("node", args, { encoding: "utf8", timeout: 20000 });
+    const env = tempRoot ? { ...process.env, TMPDIR: tempRoot, TMP: tempRoot, TEMP: tempRoot } : process.env;
+    const output = execFileSync("node", args, { encoding: "utf8", timeout: 20000, env });
     return { code: 0, output };
   } catch (error) {
     return {
@@ -241,27 +242,36 @@ test("task IDs reject traversal even when a directory exists", () => {
   assert.match(result.output, /unknown task id/);
 });
 
-test("grading kills hanging candidates and cleans its temporary files", () => {
+function gradingTempRoot(t) {
+  const root = mkdtempSync(join(tmpdir(), 'bench-grader-temp-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+test("grading kills hanging candidates and cleans its temporary files", (t) => {
+  const tempRoot = gradingTempRoot(t);
   const dest = mkdtempSync(join(tmpdir(), 'bench-timeout-'));
-  const before = new Set(readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-')));
   try {
     writeFileSync(join(dest, 'lib.js'), 'while (true) {}');
-    const result = runNode([RUNNER, '--task', taskIds()[0], '--grade', dest]);
+    const result = runNode([RUNNER, '--task', taskIds()[0], '--grade', dest], { tempRoot });
     assert.notEqual(result.code, 0);
     assert.match(result.output, /timed out/);
-    const remaining = readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-') && !before.has(name));
-    assert.deepEqual(remaining, []);
+    assert.deepEqual(readdirSync(tempRoot), []);
   } finally { rmSync(dest, { recursive: true, force: true }); }
 });
 
-test("failed oracles clean their temporary files", () => {
-  const before = new Set(readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-')));
+test("failed oracles clean their temporary files", (t) => {
+  const tempRoot = gradingTempRoot(t);
   for (const id of taskIds().filter(name => /^(04|06|11)-/.test(name))) {
     const dest = mkdtempSync(join(tmpdir(), 'bench-cleanup-'));
-    try { setupTask(id, dest); assert.equal(gradeTask(id, dest).pass, false); }
-    finally { rmSync(dest, { recursive: true, force: true }); }
+    try {
+      setupTask(id, dest);
+      const result = runNode([RUNNER, '--task', id, '--grade', dest], { tempRoot });
+      assert.notEqual(result.code, 0);
+      assert.ok(result.output.includes(`FAIL ${id}:`), result.output);
+    } finally { rmSync(dest, { recursive: true, force: true }); }
   }
-  assert.deepEqual(readdirSync(tmpdir()).filter(name => name.startsWith('platform-benchmark-') && !before.has(name)), []);
+  assert.deepEqual(readdirSync(tempRoot), []);
 });
 
 test("relative grade paths resolve from the caller directory", () => {
@@ -296,18 +306,22 @@ test("backoff oracle accepts an asynchronous bounded retry", () => {
 test("cancellation terminates descendants and cleans owned temporary state", async () => {
   const dest = mkdtempSync(join(tmpdir(), 'bench-cancel-'));
   let child;
+  let closed;
   let ready;
   try {
     const marker = join(dest, 'ready.json');
     writeFileSync(join(dest, 'lib.js'), `
       const child = require('node:child_process').spawn(process.execPath,
         ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
-      require('node:fs').writeFileSync(${JSON.stringify(marker)},
+      const fs = require('node:fs');
+      const marker = ${JSON.stringify(marker)};
+      fs.writeFileSync(marker + '.tmp',
         JSON.stringify({ pid: child.pid, temporary: require('node:os').tmpdir() }));
+      fs.renameSync(marker + '.tmp', marker);
       while (true) {}
     `);
     child = spawn(process.execPath, [RUNNER, '--task', taskIds()[0], '--grade', dest], { stdio: 'ignore' });
-    const closed = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal })));
+    closed = new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal })));
     for (let i = 0; i < 200 && !existsSync(marker); i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(existsSync(marker), 'candidate must report readiness');
     ready = JSON.parse(readFileSync(marker, 'utf8'));
@@ -322,7 +336,8 @@ test("cancellation terminates descendants and cleans owned temporary state", asy
     }
     assert.equal(alive, false, 'descendant must not survive cancellation');
   } finally {
-    child?.kill('SIGKILL');
+    // Let the runner clean its process group if readiness checks fail early.
+    if (child?.kill('SIGTERM')) await closed;
     if (ready) { try { process.kill(ready.pid, 'SIGKILL'); } catch {} }
     rmSync(dest, { recursive: true, force: true });
   }

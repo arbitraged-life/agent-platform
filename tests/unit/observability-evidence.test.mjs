@@ -546,16 +546,22 @@ test("two processes serialize distinct one-slot admissions without executing exp
           exporter: async () => { throw Error("network called"); },
         })(event);
         console.log(outcome.outbox_status);
-      } catch (error) { console.log(error.message); }
-      process.exitCode = 0;
+      } catch (error) {
+        console.log(error.message);
+        if (!error.message.includes("Outbox capacity exhausted")) {
+          console.error(error);
+          process.exitCode = 1;
+        }
+      }
     });`;
   const children = [first, second].map((event) => outboxChild(script, [dir, JSON.stringify(event)], t));
   await Promise.all(children.map((child) => childLine(child, "ready")));
   for (const child of children) child.child.stdin.end("start");
   const outcomes = await Promise.all(children.map((child) => child.exited));
-  for (const outcome of outcomes) assert.equal(outcome.code, 0, outcome.stderr);
-  assert.equal(outcomes.filter((outcome) => outcome.stdout.includes("capacity_blocked")).length, 1);
-  assert.equal(outcomes.filter((outcome) => outcome.stdout.includes("capacity exhausted")).length, 1);
+  const diagnostics = JSON.stringify(outcomes, null, 2);
+  for (const outcome of outcomes) assert.equal(outcome.code, 0, diagnostics);
+  assert.equal(outcomes.filter((outcome) => outcome.stdout.includes("capacity_blocked")).length, 1, diagnostics);
+  assert.equal(outcomes.filter((outcome) => outcome.stdout.includes("capacity exhausted")).length, 1, diagnostics);
   assert.equal((await outboxRows(dir)).length, 1);
 });
 
@@ -573,6 +579,35 @@ test("concurrent identical event admission deduplicates without temporary collis
   assert.deepEqual((await outboxRows(dir)), [`${event.event_id}.json`]);
   assert.equal((await readdir(dir)).some((name) => name.endsWith(".new") || name.endsWith(".tmp")), false);
   await assert.rejects(queue()({ ...event, run_id: "changed" }), /Outbox event identity collision/);
+});
+
+test("a cold admission reader blocks acquisition before evidence is published", async (t) => {
+  const dir = await directory(t);
+  const file = path.join(dir, "admission.sqlite");
+  await writeFile(file, "", { mode: 0o600 });
+  const reader = outboxChild(`import { DatabaseSync } from "node:sqlite";
+    const db = new DatabaseSync(process.argv[1]);
+    db.exec("BEGIN; SELECT name FROM sqlite_schema");
+    console.log("reading");
+    process.stdin.once("data", () => { db.exec("ROLLBACK"); db.close(); });`, [file], t);
+  await childLine(reader, "reading");
+  const event = turnEvent({ runtime: "fixture", runId: "cold-admission-reader", ...timing });
+  const queue = createDurableExporter({
+    directory: dir, maxEntries: 1,
+    beforeAttempt: async () => ({ delivery_status: "capacity_blocked" }),
+    exporter: async () => assert.fail("network called"),
+  });
+  try {
+    await assert.rejects(queue(event), /Outbox admission lock timed out; event not admitted/);
+    assert.deepEqual(await outboxRows(dir), []);
+    assert.equal((await readFile(file)).length, 0);
+  } finally {
+    reader.child.stdin.end("release");
+    const outcome = await reader.exited;
+    assert.equal(outcome.code, 0, JSON.stringify(outcome));
+  }
+  assert.equal((await queue(event)).outbox_status, "capacity_blocked");
+  assert.deepEqual(await outboxRows(dir), [`${event.event_id}.json`]);
 });
 
 test("busy admission transaction times out without changing evidence and a killed holder releases it", async (t) => {

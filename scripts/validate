@@ -16,10 +16,27 @@ if __name__ == '__main__' and VALIDATION_PYTHON.exists() and Path(sys.prefix).re
     os.execv(str(VALIDATION_PYTHON), [str(VALIDATION_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]])
 try:
     import yaml
+    from pip._vendor.packaging.version import InvalidVersion, Version
 except ImportError:
     raise SystemExit('Validation dependencies missing; run ./scripts/setup') from None
-if yaml.__version__ != '6.0.3':
-    raise SystemExit('Validation dependency version mismatch; run ./scripts/setup')
+
+
+def check_yaml_version(lock, installed_version):
+    requirements = [line.strip() for line in lock.read_text().splitlines()
+                    if re.match(r'^\s*PyYAML\b', line, re.IGNORECASE)]
+    pin = (re.fullmatch(r'PyYAML\s*==\s*([0-9][a-zA-Z0-9.+!-]*)\s*\\?', requirements[0],
+                        re.IGNORECASE) if len(requirements) == 1 else None)
+    if pin is None:
+        raise SystemExit(f'Expected one exact PyYAML pin in {lock.name}')
+    try:
+        matches = Version(installed_version) == Version(pin[1])
+    except InvalidVersion:
+        raise SystemExit('Invalid PyYAML version; run ./scripts/setup') from None
+    if not matches:
+        raise SystemExit('Validation dependency version mismatch; run ./scripts/setup')
+
+
+check_yaml_version(ROOT / 'scripts/requirements-validation.txt', yaml.__version__)
 
 
 def has_discoverable_tests(directory):
@@ -128,12 +145,13 @@ def validate_skills(root):
     module = runpy.run_path(str(ROOT / 'scripts/skills.py'))
     rows = module['catalog'](root)
     lock = module['verify_upstream'](root)
+    vendor = module['verify_vendor'](root, lock)
     for row in rows:
         text = (root / row['path']).read_text()
         metadata = yaml.safe_load(text.split('---', 2)[1])
         if any(metadata.get(key) != row[key] for key in ['name', 'description']):
             raise ValueError('Skill catalog metadata drift: ' + row['name'])
-    reference_files = set(lock['files']) | {row['path'] for row in rows}
+    reference_files = set(lock['files']) | set(vendor['files']) | {row['path'] for row in rows}
     for name in sorted(reference_files):
         path = root / name
         for target in re.findall(r'\]\(([^)\s]+)\)', path.read_text()):
@@ -203,8 +221,6 @@ def main():
         if has_discoverable_tests(github_scripts):
             subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_*.py'], check=True, cwd=ROOT)
         subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'], check=True, cwd=ROOT)
-        for task in ['test', 'typecheck']:
-            subprocess.run(['npm', 'run', task, '--prefix', 'skills/turnstile-spin/templates/worker'], check=True, cwd=ROOT)
     if args.command in ['ci', 'eval']:
         subprocess.run(['node', 'evals/routing.mjs'], check=True, cwd=ROOT)
 

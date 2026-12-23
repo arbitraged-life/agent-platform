@@ -154,6 +154,11 @@
     "expected_error": "Unsupported routing contract_version"
   },
   {
+    "name": "v2 blank delegation evidence does not override an available owner",
+    "facts": {"contract_version": 2, "native_available": true, "delegate_available": true, "delegate_reason": "execution-lifecycle", "delegate_detail": "  "},
+    "expected": "owner-tool"
+  },
+  {
     "name": "v2 typed delegate availability rejected",
     "facts": {"contract_version": 2, "authority_blocked": true, "delegate_available": "false"},
     "expected_error": "delegate_available must be boolean"

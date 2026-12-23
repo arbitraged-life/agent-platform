@@ -1,0 +1,89 @@
+name: Advisory Node fixture compatibility
+on:
+  schedule:
+    - cron: '43 6 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fixture-compatibility-${{ github.ref }}
+  cancel-in-progress: false
+# Deliberately separate from required PR gates. No npm install, paid/model eval,
+# whole validation suite, dependency cache, or report artifact is involved.
+jobs:
+  pinned:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      result: ${{ steps.fixtures.outputs.result }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select project-pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0; caching is opt-in on v4
+        timeout-minutes: 3
+        with:
+          node-version: '24.22.1'
+          cache: ''
+      - name: Run native deterministic fixtures on pinned Node
+        id: fixtures
+        timeout-minutes: 4
+        run: python3 -I scripts/ci_fixture_compatibility.py run --commit "$GITHUB_SHA"
+  next-lts:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      result: ${{ steps.fixtures.outputs.result }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Select next LTS compatibility line
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0; caching is opt-in on v4
+        timeout-minutes: 3
+        with:
+          node-version: '26.x'
+          cache: ''
+      - name: Run native deterministic fixtures on next LTS
+        id: fixtures
+        timeout-minutes: 4
+        run: python3 -I scripts/ci_fixture_compatibility.py run --commit "$GITHUB_SHA"
+  compare:
+    if: always() && github.event.repository.private == false
+    needs: [pinned, next-lts]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        timeout-minutes: 1
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        timeout-minutes: 1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Compare observable routing and benchmark results (fail closed)
+        timeout-minutes: 1
+        env:
+          LEFT_RESULT: ${{ needs.pinned.outputs.result }}
+          RIGHT_RESULT: ${{ needs.next-lts.outputs.result }}
+        run: python3 -I scripts/ci_fixture_compatibility.py compare --commit "$GITHUB_SHA"

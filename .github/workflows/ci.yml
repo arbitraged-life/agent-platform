@@ -37,10 +37,19 @@ jobs:
           PIP_CACHE_DIR: ${{ runner.temp }}/pip-python-3.14
       - name: Knip report (advisory findings; tool errors fail)
         run: npm run lint:knip:report
-      - name: Exercise real local report cache without caching validation
+      - name: Verify cold miss and local hit without caching validation
         run: |
           npm run quality:cached -- --summarize
           npm run quality:cached -- --summarize
+          jq -se '
+            sort_by(.execution.startTime) | map(
+              if (.tasks | length) == 1 then .tasks[0] else error("unexpected Turbo task set") end
+            ) |
+            map(.taskId) == ["lint:knip:report", "lint:knip:report"] and
+            (.[0].hash | type == "string") and .[0].hash == .[1].hash and
+            map(.cache.status) == ["MISS", "HIT"] and .[1].cache.source == "LOCAL" and
+            all(.[]; .cache.remote == false)
+          ' .turbo/runs/*.json
       - run: ./scripts/validate
       # Keep compatibility inside the existing required Linux check, not advisory
       # jobs or another matrix dimension that would rename Mergify's checks.
