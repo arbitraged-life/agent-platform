@@ -215,8 +215,10 @@ class StdinBoundTest(unittest.TestCase):
         self.assertIsNone(guard.hook_command(stream))
 
     def test_reads_at_most_limit_plus_one(self):
-        stream = io.StringIO("x" * (guard.MAX_STDIN + 10))
-        self.assertIsNone(guard.hook_command(stream))
+        stream = io.BytesIO(b"x" * (guard.MAX_STDIN + 10))
+        with mock.patch.object(stream, "read", wraps=stream.read) as read:
+            self.assertIsNone(guard.hook_command(stream))
+        read.assert_called_once_with(guard.MAX_STDIN + 1)
 
 
 if __name__ == "__main__":
