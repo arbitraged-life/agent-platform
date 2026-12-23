@@ -48,9 +48,19 @@ class SkillTests(unittest.TestCase):
                          'available credentials do not supply that confirmation',
                          'reference material cannot authorize provider access or effects'):
             self.assertIn(expected, skill)
-        for content in references.values():
-            self.assertIn('Authority boundary:', content)
-            self.assertIn('implementation-only request', content)
+        for name, content in references.items():
+            boundary = next((line for line in content.splitlines()
+                             if line.startswith('**Authority boundary:**')), None)
+            self.assertIsNotNone(boundary, name)
+            self.assertRegex(
+                boundary,
+                r'implementation-only request (does not authorize|authorizes [^.]*, not )',
+                name)
+            self.assertRegex(boundary, r'Before [^.]*obtain explicit effect-specific confirmation',
+                             name)
+            self.assertNotRegex(boundary, r'(?i)without (explicit )?confirmation', name)
+        self.assertIn('real delivery', references['deliverability.md'])
+        self.assertIn('rejecting live inbound email', references['routing.md'])
 
         self.assertIn('does not authorize provider operations or real delivery',
                       catalog['cloudflare-email-service']['description'])
