@@ -15,6 +15,9 @@ async function assertTrustedExecutablePath(filename, fileInfo) {
  const uid=controllerUid();
  assertTrustedOwner(fileInfo,'Executable',uid);
  if((fileInfo.mode&0o022)!==0)throw new Error('Executable is writable by group or other users');
+ // Privilege-changing bits would run the child as another identity than the
+ // controller whose sandbox and approval the run is bound to.
+ if((fileInfo.mode&0o6000)!==0)throw new Error('Executable has set-user-ID or set-group-ID bits');
  let ancestor=path.dirname(filename);
  for(;;) {
   const info=await lstat(ancestor);
@@ -34,7 +37,11 @@ function sameFile(before, after) {
   && before.mtimeMs===after.mtimeMs && before.ctimeMs===after.ctimeMs;
 }
 async function identity(profile) {
- const filename=await realpath(profile.executable),handle=await open(filename,'r');
+ const filename=await realpath(profile.executable);
+ // Reject FIFOs and other special files before opening, and open nonblocking,
+ // so a misconfigured path fails closed instead of hanging policy loading.
+ if(!(await stat(filename)).isFile())throw new Error('Codex executable is not a regular file');
+ const handle=await open(filename,constants.O_RDONLY|constants.O_NONBLOCK);
  try {
   const before=await handle.stat();
   if(!before.isFile())throw new Error('Codex executable is not a regular file');

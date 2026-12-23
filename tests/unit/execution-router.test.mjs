@@ -139,7 +139,11 @@ test('real Q helper and CLI deny unreviewed dispatch and stale Q head before Cod
  const binDir=path.join(f.root,'bin');await mkdir(binDir);
  const responseFile=path.join(f.root,'q-response.json'),gh=path.join(binDir,'gh');
  await writeFile(gh,`#!/bin/sh\nexec /bin/cat '${responseFile}'\n`);await chmod(gh,0o700);
- const python=(await exec('which',['python3'])).stdout.trim();
+ // Hosted-runner tool caches can be group-writable, which the executable trust
+ // rules correctly refuse. Pin a controller-owned launcher for the host Python
+ // so this test exercises the real Q helper rather than the host's install mode.
+ const hostPython=(await exec('which',['python3'])).stdout.trim(),python=path.join(binDir,'python3');
+ await writeFile(python,`#!/bin/sh\nexec ${JSON.stringify(hostPython)} "$@"\n`);await chmod(python,0o700);
  f.data.review_tools={python,gh};await writeFile(f.policyPath,JSON.stringify(f.data));f.policy=await loadPolicy(f.policyPath);
  const marker=path.join(f.root,'codex-dispatched');
  const codex=f.data.profiles['codex-readonly'].executable;
@@ -629,8 +633,20 @@ test('doctor rechecks the approved executable identity before invocation',async(
 test('writable review-tool ancestors are rejected before Q snapshot execution',async()=>{
  const f=await fixture(),toolDir=path.join(f.root,'shared-tools'),gh=path.join(toolDir,'gh');await mkdir(toolDir);
  await writeFile(gh,'#!/bin/sh\nexit 0\n');await chmod(gh,0o700);await chmod(toolDir,0o777);
- f.data.review_tools={python:process.execPath,gh};await writeFile(f.policyPath,JSON.stringify(f.data));
- await assert.rejects(()=>loadPolicy(f.policyPath),/Executable ancestor is writable by group or other users/);
+ f.data.review_tools={python:f.data.profiles['codex-readonly'].executable,gh};await writeFile(f.policyPath,JSON.stringify(f.data));
+ await assert.rejects(()=>loadPolicy(f.policyPath),/Executable ancestor is writable by group or other users: .*shared-tools$/);
+});
+test('set-user-ID and set-group-ID executables cannot become approval identities',async()=>{
+ for(const mode of [0o4700,0o2700]){
+  const f=await fixture();await chmod(f.data.profiles['codex-readonly'].executable,mode);
+  await assert.rejects(()=>prepare(f.policy,packet(f.workspace)),/set-user-ID or set-group-ID/);
+ }
+});
+test('FIFO executables are rejected without blocking',async()=>{
+ const f=await fixture(),fifo=path.join(f.root,'codex-fifo');await exec('mkfifo',['-m','0700',fifo]);
+ f.data.profiles['codex-readonly'].executable=fifo;await writeFile(f.policyPath,JSON.stringify(f.data));
+ const policy=await loadPolicy(f.policyPath),outcome=await Promise.race([prepare(policy,packet(f.workspace)).then(()=>'prepared',error=>error.message),new Promise(resolve=>setTimeout(()=>resolve('blocked'),5000).unref())]);
+ assert.match(outcome,/not a regular file/);
 });
 test('final-message bytes count against the profile output limit',async()=>{
  const f=await fixture('final-loud'),limit=800;f.data.profiles['codex-readonly'].max_output_bytes=limit;
