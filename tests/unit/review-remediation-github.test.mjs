@@ -41,6 +41,10 @@ test('thread mutations confirm resolution and unresolution states',async()=>{
   await api.resolve('T1');await api.unresolve('T1');
   assert.deepEqual(requests.map(request=>request.variables.id),['T1','T1']);
   assert.match(requests[0].query,/resolveReviewThread/);assert.match(requests[1].query,/unresolveReviewThread/);
+  const failedResolve=new GitHubClient('token',async()=>Response.json({data:{resolveReviewThread:{thread:{id:'T1',isResolved:false}}}}));
+  await assert.rejects(()=>failedResolve.resolve('T1'),/not confirmed/);
+  const failedUnresolve=new GitHubClient('token',async()=>Response.json({data:{unresolveReviewThread:{thread:{id:'T1',isResolved:true}}}}));
+  await assert.rejects(()=>failedUnresolve.unresolve('T1'),/not confirmed/);
 });
 test('API and GraphQL errors fail closed', async () => {
   const denied=new GitHubClient('token',async ()=>new Response('sensitive diagnostic',{status:403}));
