@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, rmdir, writeFile, readFile, chmod, symlink, unlink, link } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, rmdir, writeFile, readFile, chmod, symlink, unlink, link, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -238,7 +238,7 @@ test('repeated directory aliases share canonical validation while preserving tar
  fs.promises.opendir=(dir,...args)=>{if(path.basename(String(dir))==='nested')opened++;return opendir(dir,...args);};
  syncBuiltinESMExports();
  const {workspaceFingerprint}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
- await workspaceFingerprint(${JSON.stringify(f.workspace)},${JSON.stringify(f.policy.state_dir)});
+ await workspaceFingerprint(${JSON.stringify(await realpath(f.workspace))},${JSON.stringify(f.policy.state_dir)});
  assert.equal(opened,2,'nested target should be scanned once and validated once for all aliases');`;
  await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
  const p=await prepare(f.policy,packet(f.workspace));
@@ -609,7 +609,7 @@ test('settling pending cancellation polls after return cannot signal the former 
  await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
 });
 test('tracked-file hashing consumes only the shared 30 second fingerprint deadline',async()=>{
- const f=await fixture(),file=path.join(f.workspace,'tracked.txt');
+ const f=await fixture(),file=path.join(await realpath(f.workspace),'tracked.txt');
  await writeFile(file,'tracked content');await exec('git',['-C',f.workspace,'add','tracked.txt']);
  for(const expireShared of [false,true]) {
   // Expire every shorter pending timer (any separate Git transport deadline) during hashing;
