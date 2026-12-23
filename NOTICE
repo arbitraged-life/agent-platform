@@ -9,5 +9,12 @@ License 2.0. The immutable revision is recorded in skills/upstream-lock.json.
 The upstream license is retained in licenses/cloudflare-skills-LICENSE.
 Local changes and per-file hashes are recorded in skills/upstream-lock.json.
 
-The Turnstile Worker template retains its MIT license and Cloudflare copyright
-notice at skills/turnstile-spin/templates/worker/LICENSE.
+Vendored upstream skills keep their upstream licenses. Each source's repository,
+commit, license and per-file hashes are recorded in skills/vendor-lock.json;
+license and NOTICE files are retained under licenses/ (anthropics/skills ships
+LICENSE.txt inside each skill folder). Sources: anthropics/skills (Apache-2.0),
+github/awesome-copilot (MIT), JuliusBrussee/caveman (Apache-2.0),
+cloudflare/skills turnstile-spin (Apache-2.0), headroomlabs-ai/headroom
+(Apache-2.0), ayghri/i-have-adhd (MIT), DietrichGebert/ponytail (MIT),
+K-Dense-AI/scientific-agent-skills (MIT), NVIDIA/SkillSpector (Apache-2.0),
+usestrix/strix (Apache-2.0).

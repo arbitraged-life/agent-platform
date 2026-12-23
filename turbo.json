@@ -21,7 +21,6 @@
     }
   },
   "globalDependencies": [
-    "node_modules/.package-lock.json",
-    "skills/turnstile-spin/templates/worker/node_modules/.package-lock.json"
+    "node_modules/.package-lock.json"
   ]
 }
