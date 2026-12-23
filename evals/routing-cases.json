@@ -119,12 +119,12 @@
     "expected": "delegated-agent"
   },
   {
-    "name": "v2 GitHub-owned portable task can proceed while its optional local tracker is offline",
+    "name": "v2 cloud-first adapter facts (local unavailable, authority clear) route a portable edit/test loop to the lifecycle delegate",
     "facts": {"contract_version": 2, "authority_blocked": false, "local_available": false, "delegate_available": true, "delegate_reason": "execution-lifecycle", "delegate_detail": "Verified owner and approvals for an isolated repository edit/test loop"},
     "expected": "delegated-agent"
   },
   {
-    "name": "v2 unresolved incumbent claim blocks a portable task with an available cloud executor",
+    "name": "v2 authority_blocked set by the adapter overrides an available lifecycle delegate",
     "facts": {"contract_version": 2, "authority_blocked": true, "local_available": false, "delegate_available": true, "delegate_reason": "execution-lifecycle", "delegate_detail": "A cloud edit/test loop is available but the previous writer has not handed off"},
     "expected": "needs-user"
   },

@@ -47,9 +47,14 @@ claim is unresolved, or a required approval is missing.
 
 Use the native hosted-task workflow and record its actual task and environment
 identifiers. If the user has already started the selected task, continue there.
+Before creating a task, hold the work item's exclusive reservation and give the
+task a stable correlation ID, such as the GitHub `owner/repository#number`.
 If only a product UI can start it, return the bounded handoff for that UI and
-record the ID after creation. Verify the running task against the selected
-environment and checkout. Leave local CLI launcher profiles to local tasks.
+record the ID after creation. If creation times out or its result is ambiguous,
+keep the reservation and find the task by its correlation ID through
+authoritative readback before any retry; an absent listing does not prove that
+no task was created. Verify the running task against the selected environment
+and checkout. Leave local CLI launcher profiles to local tasks.
 
 ## Host-required delegation
 
