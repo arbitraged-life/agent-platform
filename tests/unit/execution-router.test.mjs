@@ -695,7 +695,7 @@ test('prepared approval binds executable bytes at the configured path',async()=>
  await chmod(f.data.profiles['codex-readonly'].executable,0o700);
  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/executable changed/i);
 });
-test('prepared approval binds the PID namespace supervisor bytes',async()=>{
+test('prepared approval binds the PID namespace supervisor bytes',{skip:process.platform==='linux'?false:'only Linux launches hash namespace supervisor files; macOS uses the process-group supervisor'},async()=>{
  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
  const statePath=path.join(f.policy.state_dir,'runs','router-test','status.json'),state=JSON.parse(await readFile(statePath,'utf8'));
  state.process_supervisor_identity.init.sha256='0'.repeat(64);
