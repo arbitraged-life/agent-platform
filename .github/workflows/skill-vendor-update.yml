@@ -1,0 +1,151 @@
+name: Vendored skill updates
+
+# Weekly: move each source in skills/vendor-lock.json to its upstream HEAD and
+# open or refresh one pull request per source. Upstream files are fetched as Git
+# objects and written as data; nothing from upstream is checked out or executed.
+# Merging stays a reviewed, human decision.
+#
+# Pull requests opened with the default GITHUB_TOKEN do not trigger other
+# workflows. Set the SKILL_UPDATE_TOKEN secret (a fine-grained token limited to
+# this repository with contents and pull-requests write) so CI runs on them;
+# without it, PRs still open but need a manual push or re-run to start CI.
+
+on:
+  schedule:
+    - cron: '37 8 * * 1'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'One vendor-lock source id (empty for all)'
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: 'Report changes without pushing branches or opening PRs'
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: skill-vendor-update-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    name: Refresh vendored upstream skills
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Install hash-pinned validation dependencies
+        run: "python3 -m pip install --only-binary=:all: --require-hashes -r scripts/requirements-validation.txt"
+      - name: Exercise offline vendoring fixtures
+        run: python3 -I -m unittest discover -s tests -p test_skill_vendor.py -v
+      - name: Update each source and open or refresh its pull request
+        env:
+          UPDATE_TOKEN: ${{ secrets.SKILL_UPDATE_TOKEN || github.token }}
+          READ_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          ONLY_SOURCE: ${{ inputs.source }}
+        run: |
+          set -euo pipefail
+          # Schedule payloads carry no repository object, so look the default branch up.
+          base=$(GH_TOKEN="$READ_TOKEN" gh api "repos/$REPOSITORY" --jq .default_branch)
+          # Writes only from this public repository's default branch, on the schedule
+          # or an explicit dispatch with dry_run=false.
+          write=false
+          if [ "$REPOSITORY" = arbitraged-life/agent-platform ] && [ "$GITHUB_REF" = "refs/heads/$base" ] &&
+             { [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ "$DRY_RUN" = false ]; }; }; then
+            write=true
+          fi
+          # Repository scripts never see the write token.
+          untrusted() { env -u UPDATE_TOKEN -u READ_TOKEN python3 -I "$@"; }
+          lock_field() {
+            local source_id=$1 field=$2
+            untrusted -c 'import json,sys; print(json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]][sys.argv[2]])' "$source_id" "$field"
+          }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          base_sha=$(git rev-parse HEAD)
+          all=$(untrusted -c 'import json; print("\n".join(sorted(json.load(open("skills/vendor-lock.json"))["sources"])))')
+          if [ -z "$ONLY_SOURCE" ]; then
+            sources=$all
+          elif printf '%s\n' "$all" | grep -qxF -- "$ONLY_SOURCE"; then
+            sources=$ONLY_SOURCE
+          else
+            echo "::error::unknown source id" >&2
+            exit 1
+          fi
+          failed=""
+          update_source() {
+            local source=$1 branch="skills/update-$1" commit repo folders open_pr body
+            git checkout --quiet --force -B "$branch" "$base_sha" || return 1
+            git clean -ffdxq -- skills licenses || return 1
+            untrusted scripts/skill_vendor.py --latest --catalog -- "$source" || return 1
+            if git diff --quiet && [ -z "$(git ls-files --others -- skills licenses)" ]; then
+              echo "::notice::$source is current"
+              return 0
+            fi
+            commit=$(lock_field "$source" commit)
+            repo=$(lock_field "$source" repository)
+            if ! untrusted scripts/skills.py validate; then
+              echo "::warning::$source at $commit fails skill validation; opening the PR anyway for review"
+            fi
+            # Force-add the source's folders so ignored upstream files match the lock.
+            folders=$(untrusted -c 'import json,sys; print("\n".join("skills/" + n for n in json.load(open("skills/vendor-lock.json"))["sources"][sys.argv[1]]["skills"]))' "$source")
+            # shellcheck disable=SC2086 # folders are validated skill names, one per line
+            git add -A --force -- $folders licenses skills/vendor-lock.json skills/catalog.json || return 1
+            git diff --cached --stat
+            if [ "$write" != true ]; then
+              echo "::notice::dry run: $source would move to $commit"
+              return 0
+            fi
+            git commit --quiet -m "chore(skills): update vendored $source to ${commit:0:12}" \
+              -m "Upstream: $repo/commit/$commit" || return 1
+            remote="https://x-access-token:${UPDATE_TOKEN}@github.com/${REPOSITORY}.git"
+            if git fetch --quiet "$remote" "refs/heads/$branch" 2>/dev/null &&
+               [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+              echo "::notice::$branch already proposes $commit"
+            else
+              git push --quiet --force "$remote" "HEAD:refs/heads/$branch" || return 1
+            fi
+            body="Automated update of vendored skills from \`$source\` to [\`${commit:0:12}\`]($repo/commit/$commit).
+
+          Upstream content is untrusted. Before merging, review the diff (including any scripts and changed instructions) and the license files. Compare: $repo/commits/$commit"
+            open_pr=$(GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$REPOSITORY/pulls?state=open&base=$base&head=${REPOSITORY%%/*}:$branch" --jq '.[0].number // empty')
+            if [ -z "$open_pr" ]; then
+              GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$REPOSITORY/pulls" -f title="chore(skills): update vendored $source" \
+                -f head="$branch" -f base="$base" -f body="$body" --jq .html_url
+            else
+              GH_TOKEN="$UPDATE_TOKEN" gh api -X PATCH "repos/$REPOSITORY/pulls/$open_pr" -f body="$body" --jq .html_url
+            fi
+          }
+          for source in $sources; do
+            case "$source" in
+              *[!a-z0-9-]*|''|-*) echo "::error::invalid source id" >&2; exit 1 ;;
+              *) ;;
+            esac
+            if ! update_source "$source"; then
+              echo "::error::$source update failed; continuing with the remaining sources"
+              failed="$failed $source"
+            fi
+          done
+          git checkout --quiet --force "$base_sha"
+          if [ -n "$failed" ]; then
+            echo "::error::failed sources:$failed"
+            exit 1
+          fi
