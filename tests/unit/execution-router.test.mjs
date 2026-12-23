@@ -107,6 +107,12 @@ test('Claude environment drops all inherited Anthropic credential variants',()=>
  const env=claudeEnvironment(clean);
  for(const key of ['ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','CLAUDE_API_KEY'])assert.equal(Object.hasOwn(env,key),false);
 });
+test('Claude environment omits unset login identity variables',()=>{
+ const saved={USER:process.env.USER,LOGNAME:process.env.LOGNAME};
+ delete process.env.USER;delete process.env.LOGNAME;
+ try{const env=claudeEnvironment({PATH:'/usr/bin'});assert.equal(Object.hasOwn(env,'USER'),false);assert.equal(Object.hasOwn(env,'LOGNAME'),false);}
+ finally{for(const [key,value] of Object.entries(saved))if(value!==undefined)process.env[key]=value;}
+});
 for(const [output,error] of [
  [JSON.stringify({type:'result',subtype:'error',is_error:true,result:'provider failed'}),'Claude did not return a successful result'],
  ['null','Claude did not return a successful result'],

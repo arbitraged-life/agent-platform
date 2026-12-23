@@ -6,7 +6,8 @@ const restricted=['--restricted','--safe-mode','--strict-mcp-config'];
 export const claudeArgs=[...restricted,'--print','--model','sonnet','--no-session-persistence','--permission-mode','dontAsk','--tools','Read,Glob,Grep','--output-format','json'];
 
 export function claudeEnvironment(clean) {
- return {...clean,USER:process.env.USER,LOGNAME:process.env.LOGNAME};
+ const identity=Object.fromEntries(['USER','LOGNAME'].filter(key=>typeof process.env[key]==='string').map(key=>[key,process.env[key]]));
+ return {...clean,...identity};
 }
 
 // exec is the caller's promisified execFile; argv is passed without a shell.
