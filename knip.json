@@ -19,16 +19,6 @@
         "evals/**/*.{mjs,js,cjs}",
         "tests/**/*.mjs"
       ]
-    },
-    "skills/turnstile-spin/templates/worker": {
-      "entry": [
-        "test/*.test.ts"
-      ],
-      "project": [
-        "src/**/*.ts",
-        "test/**/*.ts",
-        "vitest*.ts"
-      ]
     }
   }
 }

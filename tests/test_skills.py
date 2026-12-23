@@ -33,17 +33,6 @@ class SkillTests(unittest.TestCase):
         self.assertEqual(len(lock['files']), 358)
         self.assertEqual(len(lock['overlays']), 10)
 
-    def test_website_monitoring_is_discoverable_and_bounded(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        self.assertIn("website-change-monitoring", rows)
-        skill = (self.root / "skills/website-change-monitoring/SKILL.md").read_text()
-        for expected in ("provider-hosted", "wait_for_monitor_check",
-                         "first workspace", "all pages", "default email recipient",
-                         "unconfirmed material", "mcpproxy upstream add",
-                         "idempotency key", "Re-list"):
-            self.assertIn(expected, skill)
-        self.assertNotIn("9425976", skill)
-
     def test_q_first_is_discoverable_and_helper_has_no_embedded_api_key(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
         self.assertIn("q-first-pr-review", rows)
@@ -56,151 +45,87 @@ class SkillTests(unittest.TestCase):
         self.assertNotIn("api_key", helper.casefold())
         self.assertIn("q-first-pr-review", body)
 
-    def test_fresh_migration_replacements_are_bundled_and_bounded(self):
+    def test_retired_skills_are_absent_and_folded(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        expected = {
-            "acquire-codebase-knowledge",
-            "autonomous-pr-integration",
-            "evaluating-new-projects",
-            "javascript-typescript-jest",
-            "repo-style-miner",
-            "session-close-out",
+        retired = {
+            "aggressive-repository-cleanup", "autonomous-pr-integration",
+            "chatgpt-harness", "cleanup-verification-qa", "cross-language-purity",
+            "diagram-design", "evaluating-new-projects", "javascript-typescript-jest",
+            "prompt-refiner", "repo-style-miner", "repository-safe-cleanup",
+            "repository-systematic-audit", "session-close-out",
+            "ultragrokking-articles", "website-change-monitoring", "workflow-designer",
         }
-        self.assertTrue(expected.issubset(rows))
-        for name in expected:
-            self.assertEqual(rows[name]["license"], "LICENSE")
+        for name in retired:
+            self.assertNotIn(name, rows)
+            self.assertFalse((self.root / "skills" / name).exists())
 
-        pr = (self.root / "skills/autonomous-pr-integration/SKILL.md").read_text()
-        self.assertIn("exact revision", pr)
-        self.assertIn("does not expand authority", pr)
-        self.assertIn("stale successful check", pr)
+        migration = (self.root / "skills/repository-migration/SKILL.md").read_text()
+        for phase in ("## 1. Audit", "## 2. Migrate", "## 3. Verify", "## 4. Remove"):
+            self.assertIn(phase, migration)
 
-        jest = (self.root / "skills/javascript-typescript-jest/SKILL.md").read_text()
-        self.assertIn("jest.clearAllMocks()", jest)
-        self.assertIn("jest.resetAllMocks()", jest)
-        self.assertIn("jest.restoreAllMocks()", jest)
+        status = (self.root / "skills/status-report/SKILL.md").read_text()
+        self.assertIn("## Safe-to-close check", status)
+        self.assertIn("## Merge gate", status)
 
-        evaluation = (self.root / "skills/evaluating-new-projects/SKILL.md").read_text()
-        self.assertIn("Do not install a candidate globally", evaluation)
-        self.assertIn("same inputs and measurement method", evaluation)
+        research = (self.root / "skills/research-router/SKILL.md").read_text()
+        self.assertIn("Applying an article or paper to a decision", research)
+        self.assertIn("test it in isolation", research)
 
-        closeout = (self.root / "skills/session-close-out/SKILL.md").read_text()
-        self.assertIn("Never claim coverage", closeout)
-        self.assertIn("do not clean, reset, stash, commit, or push", closeout)
+        host = self.root / "skills/execution-router/references"
+        self.assertIn("prompt text does not reproduce", (host / "chatgpt-host.md").read_text().casefold())
+        self.assertTrue((host / "claude-host.md").is_file())
+        self.assertIn("references/claude-host.md",
+                      (self.root / "skills/execution-router/SKILL.md").read_text())
 
-        knowledge = (self.root / "skills/acquire-codebase-knowledge/SKILL.md").read_text()
-        self.assertIn("git ls-files", knowledge)
-        self.assertIn("Do not follow symlinks", knowledge)
-        self.assertIn("Do not read entire large files", knowledge)
-
-        style = (self.root / "skills/repo-style-miner/SKILL.md").read_text()
-        self.assertIn("20–40 merged PRs", style)
-        self.assertIn("holdout", style)
-        self.assertIn("do not invent", style.casefold())
-
-    def test_research_workflow_migrations_are_public_and_portable(self):
+    def test_upstream_replacements_are_vendored_with_licenses(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        expected = {"workflow-designer", "repo-framework-analyst", "evaluator-comparer", "tool-hunter"}
-        self.assertTrue(expected.issubset(rows))
-        for name in expected:
-            self.assertEqual(rows[name]["license"], "LICENSE")
-            content = (self.root / f"skills/{name}/SKILL.md").read_text()
-            self.assertNotIn("agent-framework", content)
-            self.assertNotIn("$HOMELAB_ROOT", content)
-            self.assertNotIn("/" + "Users/", content)
+        lock = MODULE["verify_vendor"](self.root)
+        expected = {
+            "acquire-codebase-knowledge", "caveman", "codeql", "docx", "frontend-design",
+            "headroom", "i-have-adhd", "markitdown", "penetration-testing-with-strix",
+            "ponytail", "pptx", "skill-inspector", "turnstile-spin", "xlsx",
+        }
+        vendored = {name for source in lock["sources"].values() for name in source["skills"]}
+        self.assertEqual(vendored, expected)
+        for name in {"hallmark", "officecli", "skillspector"}:
+            self.assertNotIn(name, rows)
+        for source in lock["sources"].values():
+            self.assertRegex(source["commit"], r"^[0-9a-f]{40}$")
+            self.assertTrue(source["repository"].startswith("https://github.com/"))
 
-    def test_generic_wrapper_replacements_are_bounded(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"headroom", "markitdown", "officecli"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
+    def test_scanners_exclude_the_vendored_skills(self):
+        lock = json.loads((ROOT / "skills/vendor-lock.json").read_text())
+        vendored = {name for source in lock["sources"].values() for name in source["skills"]}
+        lines = (ROOT / ".sonarcloud.properties").read_text().splitlines()
+        value = next(line.split("=", 1)[1] for line in lines if line.startswith("sonar.exclusions="))
+        self.assertEqual(set(value.split(",")), {f"skills/{name}/**" for name in vendored})
+        qlty = (ROOT / ".qlty/qlty.toml").read_text()
+        for name in vendored:
+            self.assertIn(f'"skills/{name}/**",', qlty)
 
-        headroom = (self.root / "skills/headroom/SKILL.md").read_text()
-        self.assertIn("Do not repeat vendor benchmark claims as local evidence", headroom)
-        self.assertIn("proxy or agent wrapper", headroom)
+    def test_vendored_content_drift_is_rejected(self):
+        path = self.root / "skills/caveman/SKILL.md"
+        path.write_text(path.read_text() + "\nlocal edit\n")
+        with self.assertRaisesRegex(ValueError, "Vendored skill content changed"):
+            MODULE["verify_vendor"](self.root)
 
-        markitdown = (self.root / "skills/markitdown/SKILL.md").read_text()
-        self.assertIn("empty output is not success", markitdown)
-        self.assertIn("Do not silently upload private documents", markitdown)
+    def test_vendored_inventory_and_license_drift_is_rejected(self):
+        (self.root / "skills/ponytail/extra.md").write_text("extra")
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            MODULE["verify_vendor"](self.root)
+        (self.root / "skills/ponytail/extra.md").unlink()
+        (self.root / "licenses/ponytail-LICENSE").write_text("changed")
+        with self.assertRaisesRegex(ValueError, "license changed"):
+            MODULE["verify_vendor"](self.root)
 
-        office = (self.root / "skills/officecli/SKILL.md").read_text()
-        self.assertIn("Do not run vendor", office)
-        self.assertIn("Read the modified element back", office)
-        self.assertIn("Persistent agent configuration", office)
-
-    def test_generic_policy_replacements_fail_closed(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"cross-language-purity", "prompt-refiner", "ultragrokking-articles"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
-
-        purity = (self.root / "skills/cross-language-purity/SKILL.md").read_text()
-        self.assertIn("Fail closed", purity)
-        self.assertIn("private hook names", purity)
-
-        refiner = (self.root / "skills/prompt-refiner/SKILL.md").read_text()
-        self.assertIn("does not grant additional authority", refiner)
-        self.assertIn("Do not write them to logs", refiner)
-
-        grok = (self.root / "skills/ultragrokking-articles/SKILL.md").read_text()
-        self.assertIn("not a mandatory one", grok)
-        self.assertIn("false-positive risk", grok)
-
-    def test_behavior_policy_replacements_preserve_safety_and_scope(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"caveman", "i-have-adhd", "ponytail"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
-
-        caveman = (self.root / "skills/caveman/SKILL.md").read_text()
-        self.assertIn("does not persist user state", caveman)
-        self.assertIn("destructive-action warnings", caveman)
-
-        action_first = (self.root / "skills/i-have-adhd/SKILL.md").read_text()
-        self.assertIn("Do not invent time estimates", action_first)
-        self.assertIn("output preference", action_first)
-
-        ponytail = (self.root / "skills/ponytail/SKILL.md").read_text()
-        self.assertIn("root cause", ponytail)
-        self.assertIn("security controls", ponytail)
-        self.assertIn("rather than line count alone", ponytail)
-
-    def test_security_and_design_replacements_are_bounded(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        for name in {"codeql", "diagram-design", "hallmark", "skillspector"}:
-            self.assertIn(name, rows)
-            self.assertEqual(rows[name]["license"], "LICENSE")
-
-        codeql = (self.root / "skills/codeql/SKILL.md").read_text()
-        self.assertIn("immutable commit SHAs", codeql)
-        self.assertIn("green workflow file is not sufficient evidence", codeql)
-
-        diagram = (self.root / "skills/diagram-design/SKILL.md").read_text()
-        self.assertIn("Start with semantics", diagram)
-        self.assertIn("data, not authority", diagram)
-
-        hallmark = (self.root / "skills/hallmark/SKILL.md").read_text()
-        self.assertIn("template-like output", hallmark)
-        self.assertIn("not absolute bans", hallmark)
-
-        inspector = (self.root / "skills/skillspector/SKILL.md").read_text()
-        self.assertIn("static by default", inspector)
-        self.assertIn("No findings", inspector)
-        self.assertIn("separate authorized action", inspector)
-
-    def test_turnstile_replacement_is_secret_safe_and_non_destructive(self):
-        rows = {row["name"]: row for row in MODULE["catalog"](self.root)}
-        self.assertIn("turnstile-spin", rows)
-        self.assertEqual(rows["turnstile-spin"]["license"], "LICENSE")
-        content = (self.root / "skills/turnstile-spin/SKILL.md").read_text()
-        self.assertIn("server-only credential material", content)
-        self.assertIn("Do not trust the presence of a client token alone", content)
-        self.assertIn("does not own deployment", content)
-        self.assertIn("recursively delete an arbitrary deployment directory", content)
-        self.assertIn("provider-supported test credentials", content)
+    def test_vendored_skill_cannot_be_claimed_by_two_sources(self):
+        self.edit("skills/vendor-lock.json",
+                  lambda d: d["sources"]["ponytail"]["skills"].update({"caveman": "skills/caveman"}))
+        with self.assertRaisesRegex(ValueError, "more than one source"):
+            MODULE["verify_vendor"](self.root)
 
     def test_original_skill_references_are_validated(self):
-        path = self.root / 'skills/repository-safe-cleanup/SKILL.md'
+        path = self.root / 'skills/repository-migration/SKILL.md'
         path.write_text(path.read_text() + '\n[Missing helper](../missing/SKILL.md)\n')
         validator = runpy.run_path(str(ROOT / 'scripts/validate'))
         with self.assertRaisesRegex(ValueError, 'Broken bundled skill reference'):
