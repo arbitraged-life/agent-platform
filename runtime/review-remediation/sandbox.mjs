@@ -99,7 +99,12 @@ function quotaWorkspace(root) {
 }
 
 function workspaceMount(root,readonly=false) {
-  if(typeof root==='string')return `type=bind,src=${mountPath(root)},dst=/workspace${readonly?',readonly':''}`;
+  if(typeof root==='string') {
+    const source=mountPath(root);
+    // Writable candidate storage must be the guarded quota volume, never a host bind mount.
+    if(!readonly)throw new Error('Writable workspaces require a quota volume');
+    return `type=bind,src=${source},dst=/workspace,readonly`;
+  }
   const workspace=quotaWorkspace(root);
   return `type=volume,src=${workspace.name},dst=/workspace,volume-nocopy${readonly?',readonly':''}`;
 }
@@ -135,9 +140,10 @@ export function boxArgs(image,root,command,{name,readonly=false,network,verifier
 export async function createQuotaWorkspace(image,controllerDir) {
   const id=randomUUID(),name=`review-workspace-${id}`,holder=`review-workspace-holder-${id}`;
   const workspace={type:'quota-volume',name,holder,controllerDir:mountPath(controllerDir)};
-  const created=await runCommand('docker',workspaceVolumeCreateArgs(name),{timeoutMs:30000});
-  if(created.code!==0)throw new Error('Quota-backed workspace volume is unavailable');
   try {
+    // A failed or timed-out create may still have created the volume, so cleanup covers it.
+    const created=await runCommand('docker',workspaceVolumeCreateArgs(name),{timeoutMs:30000});
+    if(created.code!==0)throw new Error('Quota-backed workspace volume is unavailable');
     if(created.stdout.trim()!==name)throw new Error('Quota-backed workspace volume was not confirmed');
     const held=await runCommand('docker',['run','--rm','-d','--init','--name',holder,'--read-only',
       '--cap-drop=ALL','--security-opt=no-new-privileges','--pids-limit=16','--memory=64m','--cpus=.25',
@@ -227,32 +233,39 @@ export async function runWithInferenceProxy(image,root,command,{proxyEnvironment
   }
 }
 
-async function runQuotaGuard(command) {
+/**
+ * Runs a writable workspace command and kills its process group as the quota
+ * volume nears either ceiling. A child that finishes while a probe is pending
+ * keeps its own exit status.
+ */
+export async function runQuotaGuard(command,{root='/workspace',probe=statfs,intervalMs=25}={}) {
   if(!command.length)return 126;
   const child=spawn(command[0],command.slice(1),{detached:true,stdio:'inherit',env:process.env});
-  let finished=false,spawnFailed=false;
-  child.on('error',()=>{spawnFailed=true;});
-  const completion=new Promise(resolveResult=>child.on('close',(code,signal)=>{
-    finished=true;resolveResult({code,signal});
-  }));
+  const state={finished:false,spawnFailed:false};
   const killGroup=()=>{
-    if(!child.pid)return;
-    try {process.kill(-child.pid,'SIGKILL');}
-    catch(error) {if(error.code!=='ESRCH')process.exit(126);}
+    if(!child.pid)return true;
+    try {process.kill(-child.pid,'SIGKILL');return true;}
+    catch(error) {return error.code==='ESRCH';}
   };
+  child.on('error',()=>{state.spawnFailed=true;killGroup();});
+  const completion=new Promise(resolveResult=>child.on('close',code=>{
+    state.finished=true;resolveResult(code);
+  }));
   const monitor=(async()=>{
-    while(!finished) {
-      try {
-        const state=await statfs('/workspace',{bigint:true});
-        if(workspaceQuotaReached(state)) {
-          killGroup();process.exit(125);
-        }
-      } catch {killGroup();process.exit(126);}
-      await new Promise(resolveDelay=>setTimeout(resolveDelay,25));
+    while(!state.finished) {
+      let guardCode=0;
+      try {if(workspaceQuotaReached(await probe(root,{bigint:true})))guardCode=125;}
+      catch {guardCode=126;}
+      if(state.finished)return 0;
+      if(guardCode)return killGroup()?guardCode:126;
+      await new Promise(resolveDelay=>setTimeout(resolveDelay,intervalMs));
     }
+    return 0;
   })();
-  const [{code}]=await Promise.all([completion,monitor]);
-  if(spawnFailed)return 127;
+  const guardCode=await Promise.race([monitor,completion.then(()=>0)]);
+  if(guardCode)return guardCode;
+  const [code]=await Promise.all([completion,monitor]);
+  if(state.spawnFailed)return 127;
   return code??1;
 }
 
@@ -269,6 +282,9 @@ async function internalMain() {
 }
 
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
-  try {process.exitCode=await internalMain();}
-  catch {process.exitCode=126;}
+  let code;
+  try {code=await internalMain();}
+  catch {code=126;}
+  // Exit now: a guarded process group that could not be killed must not keep the guard alive.
+  process.exit(code);
 }

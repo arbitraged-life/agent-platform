@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, access, writeFile, symlink, rm } from 'node:fs/promises
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { snapshot, changedFiles, boxArgs, runCommand, workspaceVolumeCreateArgs, workspaceQuotaReached,
-  WORKSPACE_QUOTA_BYTES, WORKSPACE_QUOTA_INODES } from '../../runtime/review-remediation/sandbox.mjs';
+  runQuotaGuard, WORKSPACE_QUOTA_BYTES, WORKSPACE_QUOTA_INODES } from '../../runtime/review-remediation/sandbox.mjs';
 
 test('snapshot records symlinks without reading their targets', async () => {
   const dir=await mkdtemp(join(tmpdir(),'review-snapshot-'));
@@ -72,6 +72,10 @@ test('writable Docker workspaces use a guarded byte and inode quota volume', () 
   assert.equal(workspaceQuotaReached({bavail:0n,bsize:4096n,ffree:10000n}),true);
   assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:0n}),true);
   assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:10000n}),false);
+  assert.equal(workspaceQuotaReached({bavail:2048n,bsize:4096n,ffree:10000n}),true);
+  assert.equal(workspaceQuotaReached({bavail:2049n,bsize:4096n,ffree:10000n}),false);
+  assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:1024n}),true);
+  assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:1025n}),false);
   const root={type:'quota-volume',name,holder:`review-workspace-holder-${id}`,controllerDir:'/safe/controller'};
   const writable=boxArgs('image:1',root,['sh','agent.sh'],{name:'run-2',network:'none'});
   assert.ok(writable.includes(`type=volume,src=${name},dst=/workspace,volume-nocopy`));
@@ -81,6 +85,33 @@ test('writable Docker workspaces use a guarded byte and inode quota volume', () 
   const readonly=boxArgs('image:1',root,['verify'],{name:'run-3',readonly:true,network:'none'});
   assert.ok(readonly.includes(`type=volume,src=${name},dst=/workspace,volume-nocopy,readonly`));
   assert.deepEqual(readonly.slice(readonly.indexOf('image:1')+1),['verify']);
+});
+test('writable Docker workspaces refuse a host bind mount', () => {
+  assert.throws(()=>boxArgs('image:1','/safe/work',['sh','agent.sh'],{name:'run-4',network:'none'}),/quota volume/);
+});
+test('quota guard kills the command group once the workspace nears its ceiling', async () => {
+  const started=Date.now();
+  const code=await runQuotaGuard([process.execPath,'-e','setTimeout(()=>{},10000)'],
+    {probe:async()=>({bavail:0n,bsize:4096n,ffree:10000n})});
+  assert.equal(code,125);
+  assert.ok(Date.now()-started<5000);
+});
+test('quota guard keeps a command result that completes during a probe', async () => {
+  const code=await runQuotaGuard([process.execPath,'-e','process.exit(3)'],{probe:async()=>{
+    await new Promise(resolveDelay=>setTimeout(resolveDelay,2000));
+    throw new Error('probe unavailable');
+  }});
+  assert.equal(code,3);
+});
+test('quota guard reports an unavailable probe as a guard failure', async () => {
+  const code=await runQuotaGuard([process.execPath,'-e','setTimeout(()=>{},10000)'],
+    {probe:async()=>{throw new Error('probe unavailable');}});
+  assert.equal(code,126);
+});
+test('quota guard reports a command that cannot start', async () => {
+  const code=await runQuotaGuard(['review-remediation-missing-command'],
+    {probe:async()=>({bavail:10000n,bsize:4096n,ffree:10000n})});
+  assert.equal(code,127);
 });
 test('process timeout terminates the child rather than reporting success', async () => {
   const result=await runCommand(process.execPath,['-e','setTimeout(()=>{},10000)'],{timeoutMs:100});
