@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
-import subprocess
+import subprocess  # nosec B404 - fixed git argv lists only, never a shell
 import sys
 
 # Repository policy. Keep in step with AGENTS.md and the git hooks.
@@ -37,6 +37,31 @@ NO_VERIFY_COMMANDS = frozenset(
 GIT_VALUE_OPTIONS = frozenset(
     {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env"}
 )
+# Command wrappers that may precede git, with their options that take a value.
+WRAPPER_VALUE_OPTIONS = {
+    "sudo": frozenset(
+        {
+            "-u",
+            "-g",
+            "-U",
+            "-C",
+            "-D",
+            "-h",
+            "-p",
+            "-r",
+            "-t",
+            "--user",
+            "--group",
+            "--chdir",
+        }
+    ),
+    "env": frozenset({"-u", "-C", "--unset", "--chdir"}),
+    "nice": frozenset({"-n", "--adjustment"}),
+    "time": frozenset({"-o", "-f", "--output", "--format"}),
+    "exec": frozenset({"-a"}),
+    "command": frozenset(),
+    "nohup": frozenset(),
+}
 # git commit short options whose value follows in the same cluster or next token.
 COMMIT_VALUE_SHORTS = frozenset("mFCcSut")
 
@@ -56,17 +81,32 @@ def segments(command: str) -> list[list[str]]:
     return [part for part in parts if part]
 
 
+def command_start(tokens: list[str]) -> int:
+    """Index of the program after VAR=value assignments and wrappers like sudo."""
+    index = 0
+    while index < len(tokens):
+        token = tokens[index]
+        name, equals, _ = token.partition("=")
+        if equals and name.isidentifier():
+            index += 1
+            continue
+        value_options = WRAPPER_VALUE_OPTIONS.get(os.path.basename(token))
+        if value_options is None:
+            return index
+        index += 1
+        while index < len(tokens) and tokens[index].startswith("-"):
+            option = tokens[index]
+            index += 1
+            if option == "--":
+                break
+            if option in value_options:
+                index += 1
+    return index
+
+
 def git_call(tokens: list[str]) -> tuple[list[str], str | None, list[str]] | None:
     """Return (global options, subcommand, subcommand args) for a git call."""
-    index = 0
-    while (
-        index < len(tokens)
-        and "=" in tokens[index]
-        and not tokens[index].startswith("-")
-    ):
-        index += 1  # leading VAR=value assignments
-    if index < len(tokens) and tokens[index] in {"env", "command", "exec", "sudo"}:
-        index += 1
+    index = command_start(tokens)
     if index >= len(tokens) or os.path.basename(tokens[index]) != "git":
         return None
     index += 1
@@ -92,7 +132,7 @@ def option_value(options: list[str], name: str) -> str | None:
 
 def current_branch(workdir: str | None) -> str | None:
     try:
-        result = subprocess.run(
+        result = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell
             ["git", "-C", workdir or ".", "symbolic-ref", "--quiet", "--short", "HEAD"],
             capture_output=True,
             text=True,
@@ -188,12 +228,12 @@ def check_command(command: str) -> str | None:
 
 
 def hook_command(stream) -> str | None:
-    raw = stream.read(MAX_STDIN + 1)
-    if len(raw) > MAX_STDIN:
-        return None
     try:
+        raw = stream.read(MAX_STDIN + 1)
+        if len(raw) > MAX_STDIN:
+            return None
         payload = json.loads(raw)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except (OSError, ValueError):  # covers UnicodeDecodeError and JSONDecodeError
         return None
     tool_input = payload.get("tool_input") if isinstance(payload, dict) else None
     command = tool_input.get("command") if isinstance(tool_input, dict) else None
@@ -204,7 +244,7 @@ def session_notes() -> str:
     if os.environ.get("CLAUDE_CODE_REMOTE") != "true":
         return ""
     try:
-        hooks_path = subprocess.run(
+        hooks_path = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell
             ["git", "config", "--get", "core.hooksPath"],
             capture_output=True,
             text=True,

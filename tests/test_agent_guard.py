@@ -7,7 +7,7 @@ import io
 import json
 import os
 import pathlib
-import subprocess
+import subprocess  # nosec B404 - runs the guard script with fixed argv
 import sys
 import tempfile
 import unittest
@@ -61,6 +61,10 @@ class CheckCommandTest(unittest.TestCase):
             "git push --all origin",
             "FOO=1 git push origin main",
             "git fetch && git push origin main",
+            "sudo -u root git push origin main",
+            "sudo -n -- git push origin main",
+            "env -u HOME FOO=1 git push origin main",
+            "nice -n 5 git push origin main",
         ):
             with self.subTest(command=command):
                 self.assertTrue(self.blocked(command))
@@ -83,7 +87,7 @@ class CheckCommandTest(unittest.TestCase):
 
 class HookModeTest(unittest.TestCase):
     def run_script(self, *args, stdin="", env=None):
-        return subprocess.run(
+        return subprocess.run(  # nosec B603 - fixed argv, no shell
             [sys.executable, "-I", str(SCRIPT), *args],
             input=stdin,
             capture_output=True,
@@ -109,6 +113,17 @@ class HookModeTest(unittest.TestCase):
             {"tool_input": {"command": "git push origin main" + " " * 70000}}
         )
         self.assertEqual(self.run_script("hook", stdin=big).returncode, 0)
+
+    def test_hook_ignores_undecodable_input(self):
+        result = subprocess.run(  # nosec B603 - fixed argv, no shell
+            [sys.executable, "-I", str(SCRIPT), "hook"],
+            input=b"\xff\xfe\x00 not utf-8",
+            capture_output=True,
+            timeout=10,
+            check=False,
+            env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+        )
+        self.assertEqual((result.returncode, result.stderr), (0, b""))
 
     def test_check_mode(self):
         self.assertEqual(
