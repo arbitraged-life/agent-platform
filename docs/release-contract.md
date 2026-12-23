@@ -32,10 +32,13 @@ If a release is intentionally consumed by another OS account, append
 --directory-mode 0755 (world-readable). Omit the option for the safer 0700 default.
 If a pre-existing installation root or ancestor is intentionally owned by that
 account, also pass both `--expected-owner-uid UID` and `--expected-owner-gid GID`.
-Use the same owner options for later verification. Omitting them authorizes only
-the command's effective UID/GID and the system root identity; supplying them
-explicitly adds the configured consumer identity without inferring trust from a
-pathname. The options authorize ownership but do not change filesystem owners.
+Verification authorizes the same set relative to the account running it: when
+the installing account verifies, pass the same owner options; when the consumer
+account verifies a release that another account installed, pass the installing
+account's UID/GID instead, so both identities stay authorized. Omitting them
+authorizes only the command's effective UID/GID and the system root identity;
+supplying them explicitly adds the configured identity without inferring trust
+from a pathname. The options authorize ownership but do not change filesystem owners.
 
 Installation checks the bundle digest, paths, entry types, sizes, source commit,
 and every file hash before atomically installing a versioned directory. On Linux

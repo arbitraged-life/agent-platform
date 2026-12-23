@@ -564,7 +564,7 @@ class ReleaseTests(unittest.TestCase):
             for foreign_path in (ancestor, destination):
                 identity = foreign_path.stat()
 
-                def foreign_fstat(fd):
+                def foreign_fstat(fd, identity=identity):
                     metadata = original_fstat(fd)
                     if ((metadata.st_dev, metadata.st_ino) ==
                             (identity.st_dev, identity.st_ino)):
@@ -578,6 +578,20 @@ class ReleaseTests(unittest.TestCase):
                     fd = release._open_install_destination(
                         destination, create=False, expected_owner=foreign_owner)
                     os.close(fd)
+
+    def test_cli_requires_expected_owner_uid_and_gid_together(self):
+        base = ['platform-release.py', 'verify', '--bundle', 'missing.tar',
+                '--lock', 'missing.json', '--expected-lock-sha256', '0' * 64,
+                '--destination', 'missing']
+        for extra in (['--expected-owner-uid', '1000'], ['--expected-owner-gid', '1000']):
+            with self.subTest(extra=extra), patch.object(sys, 'argv', base + extra), \
+                    patch.object(sys, 'stderr', io.StringIO()) as stderr, \
+                    patch.object(release, 'cli_bundle_and_lock') as bundle_and_lock:
+                with self.assertRaises(SystemExit) as raised:
+                    release.main()
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn('must be given together', stderr.getvalue())
+                bundle_and_lock.assert_not_called()
 
     def test_public_directory_permissions_and_private_staging(self):
         with tempfile.TemporaryDirectory() as tmp:

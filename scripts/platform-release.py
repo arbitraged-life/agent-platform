@@ -880,6 +880,9 @@ def main():
         command.add_argument('--expected-owner-gid', type=int,
                              help='GID paired with --expected-owner-uid')
     args = parser.parse_args()
+    if (args.command in {'install', 'verify'} and
+            (args.expected_owner_uid is None) != (args.expected_owner_gid is None)):
+        parser.error('--expected-owner-uid and --expected-owner-gid must be given together')
     if args.command == 'build':
         print(json.dumps(build(args.root, args.output), indent=2))
     elif args.command in {'install', 'verify'}:
