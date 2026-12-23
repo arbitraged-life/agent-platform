@@ -549,7 +549,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_foreign_owned_private_destination_and_ancestor_require_explicit_owner(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # The destination walk never follows links (macOS /var -> /private/var).
+            root = Path(os.path.realpath(tmp))
             ancestor = root / 'foreign-ancestor'
             destination = ancestor / 'installed'
             destination.mkdir(parents=True)
