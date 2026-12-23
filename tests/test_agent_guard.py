@@ -64,6 +64,10 @@ class CheckCommandTest(unittest.TestCase):
             "git push origin HEAD:main",
             "git push origin +feature/x:refs/heads/master",
             "git push --all origin",
+            "git push --mirror origin",
+            "git push origin main 2>&1",
+            "git push origin main >/tmp/out 2>&1 | tail -3",
+            "git branch -M main && git push origin HEAD",
             "FOO=1 git push origin main",
             "git fetch && git push origin main",
             "sudo -u root git push origin main",
@@ -84,6 +88,8 @@ class CheckCommandTest(unittest.TestCase):
 
     def test_reading_hooks_path_is_allowed(self):
         self.assertFalse(self.blocked("git config --get core.hooksPath"))
+        for path in guard.REPO_HOOKS_PATHS:
+            self.assertFalse(self.blocked(f"git config core.hooksPath {path}"))
 
     def test_branch_lookup_follows_location_options_and_cd(self):
         guard.check_command("cd sub && git -Cnested --git-dir=g push")
@@ -94,6 +100,7 @@ class CheckCommandTest(unittest.TestCase):
     def test_bare_push_uses_current_branch(self):
         self.branch.return_value = "main"
         self.assertTrue(self.blocked("git push"))
+        self.assertTrue(self.blocked("git push origin 2>&1"))
         self.branch.return_value = "feature/x"
         self.assertFalse(self.blocked("git push"))
 

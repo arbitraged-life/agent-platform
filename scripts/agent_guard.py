@@ -26,6 +26,8 @@ import sys
 PROTECTED_BRANCHES = frozenset({"main", "master"})
 FORBID_STAGE_ALL = False
 VALIDATE_HINT = "./scripts/validate (run ./scripts/setup first in a fresh checkout)"
+# Values an agent may set core.hooksPath to: this repository's own hooks.
+REPO_HOOKS_PATHS = frozenset({".githooks"})
 
 MAX_STDIN = 65536
 SEPARATORS = frozenset({";", "&&", "||", "|", "&", "\n", "(", ")"})
@@ -108,8 +110,15 @@ def segments(command: str) -> list[list[str]]:
     )
     lexer.whitespace_split = True
     parts: list[list[str]] = [[]]
+    drop_next = False
     for token in lexer:
-        if token in SEPARATORS or set(token) <= set(";&|()"):
+        if drop_next:  # the file or descriptor a redirection points at
+            drop_next = False
+        elif set(token) <= set("<>&|") and set(token) & set("<>"):
+            if parts[-1] and parts[-1][-1].isdigit():
+                parts[-1].pop()  # descriptor number, as in 2>&1
+            drop_next = True
+        elif token in SEPARATORS or set(token) <= set(";&|()"):
             parts.append([])
         else:
             parts[-1].append(token)
@@ -288,7 +297,10 @@ def changes_hooks_path(args: list[str]) -> bool:
     lowered = [arg.lower() for arg in args]
     if not any(any(key in arg for key in HOOK_BYPASS_KEYS) for arg in lowered):
         return False
-    return not any(arg in CONFIG_READ_FLAGS for arg in lowered)
+    if any(arg in CONFIG_READ_FLAGS for arg in lowered):
+        return False
+    positional = [arg for arg in args if not arg.startswith("-")]
+    return positional[-1:] != [] and positional[-1] not in REPO_HOOKS_PATHS
 
 
 def check_command(command: str) -> str | None:
@@ -309,7 +321,8 @@ def check_command(command: str) -> str | None:
         reason = check_git(*call, cwd=cwd, branch_known=branch_known)
         if reason:
             return reason
-        if call[1] in BRANCH_CHANGING_COMMANDS:
+        renames = call[1] == "branch" and {"-m", "-M", "--move"} & set(call[2])
+        if call[1] in BRANCH_CHANGING_COMMANDS or renames:
             branch_known = False
     return None
 
