@@ -40,12 +40,18 @@ class SkillTests(unittest.TestCase):
             for name in ('agents-sdk', 'sandbox-sdk', 'web-perf', 'wrangler')
         }
         combined = '\n'.join(entrypoints.values())
-        for unsafe in ('@latest', 'npm install agents',
-                       'npm install @cloudflare/sandbox',
-                       'npm install -D wrangler', 'npm install wrangler',
-                       'npx wrangler', 'npx create-cloudflare',
-                       '"npx", "-y"'):
-            self.assertNotIn(unsafe, combined)
+        # Any npx invocation, npm install/add form (any flag order), or
+        # auto-confirming npm exec would resolve packages outside the lock.
+        for unsafe in (r'@latest', r'\bnpx\s+\S', r'"npx"',
+                       r'\bnpm\s+(?:install|i|add)\b',
+                       r'\bnpm\s+exec\b[^\n`]*\s(?:--yes|-y)\b'):
+            self.assertNotRegex(combined, unsafe)
+        for unsafe_example in ('npx -y chrome-devtools-mcp', 'npx --yes wrangler',
+                               'npm install -D wrangler', 'npm i --save-dev wrangler',
+                               'npm exec --yes -- wrangler', '"npx", "-y"'):
+            self.assertTrue(any(re.search(pattern, unsafe_example) for pattern in (
+                r'\bnpx\s+\S', r'"npx"', r'\bnpm\s+(?:install|i|add)\b',
+                r'\bnpm\s+exec\b[^\n`]*\s(?:--yes|-y)\b')), unsafe_example)
         for content in entrypoints.values():
             self.assertIn('available skills', content)
             self.assertIn('exact', content)

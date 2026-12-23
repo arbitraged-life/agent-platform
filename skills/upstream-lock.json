@@ -18,7 +18,7 @@
   "files": {
     "skills/agents-sdk/SKILL.md": {
       "upstream_sha256": "a05244d3cfb23330daff956ec28a990241f5dbbe489cd7fd6489c8f76bb60877",
-      "sha256": "8a0351f4aad65031007c7996035ee542b36d7a3cdac7043b14509957ef73776a"
+      "sha256": "b4fa95826365e0cda3697c5843345fdd4973820e334f9e5eb13b069b9233ba21"
     },
     "skills/agents-sdk/references/browse-the-web.md": {
       "upstream_sha256": "e35b6627eee0bcd0f86e264ad0973aa5c364a5bd3ec14838ad36217faf47c841",
@@ -1452,7 +1452,7 @@
   "overlays": {
     "skills/agents-sdk/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "8a0351f4aad65031007c7996035ee542b36d7a3cdac7043b14509957ef73776a"
+      "sha256": "b4fa95826365e0cda3697c5843345fdd4973820e334f9e5eb13b069b9233ba21"
     },
     "skills/cloudflare/SKILL.md": {
       "reason": "Preserve specific-skill routing",
