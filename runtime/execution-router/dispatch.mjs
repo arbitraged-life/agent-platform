@@ -188,7 +188,7 @@ async function stopRemainingGroup(child) {
  return {lingering:true,stopped:!await groupAlive(child)};
 }
 export async function runPrepared(policy,id,approval={}) {
- if(process.platform!=='linux')throw new Error('Automatic process containment requires Linux PID namespaces; use a manual handoff');
+ if(process.platform==='win32')throw new Error('Windows process-tree supervision is not supported; use a manual handoff');
  const dir=runDir(policy,id);const state=await readJson(path.join(dir,'status.json'));
  if(state.status!=='prepared')throw new Error('Run is not prepared; retries require a new task_id and approval');
  if(!approval.approved_digest || typeof approval.approval_ref!=='string' || approval.approval_ref.trim().length<8)throw new Error('Explicit approval digest and user approval reference required');
@@ -236,9 +236,11 @@ export async function runPrepared(policy,id,approval={}) {
   const running={...state,status:'running',started_at:now(),heartbeat_at:now(),approval_ref:approval.approval_ref,supervisor_pid:process.pid,verified:false};
   await json(path.join(dir,'status.json'),running);started=true;
   await event(dir,'started',{task_id:id,profile:task.profile,approval_ref:approval.approval_ref});
-  const launch=processSupervisor.launch(latestSupervisor,latestExecutable.path,args);
-  child=spawn(launch.path,launch.args,{cwd:workspace,env:cleanEnvironment(),shell:false,detached:true,stdio:['pipe','pipe','pipe']});
-  const finished=new Promise(resolve=>{child.on('error',err=>{closed=true;childError=err;resolve({code:null,signal:null});});child.on('close',(code,signal)=>{closed=true;resolve({code,signal});});});
+  const launch=processSupervisor.launch(latestSupervisor,latestExecutable.path,args,{statusChannel:true});
+  child=spawn(launch.path,launch.args,{cwd:workspace,env:cleanEnvironment(),shell:false,detached:true,stdio:['pipe','pipe','pipe',...(launch.statusChannel?['pipe']:[])]});
+  let supervisorReport='';
+  if(launch.statusChannel)child.stdio[3]?.on('data',chunk=>{if(supervisorReport.length<256)supervisorReport+=chunk.toString('utf8').slice(0,256-supervisorReport.length);});
+  const finished=new Promise(resolve=>{child.on('error',err=>{closed=true;childError=err;resolve({code:null,signal:null});});child.on('close',(code,signal)=>{closed=true;const childSignal=processSupervisor.terminationSignal(supervisorReport);resolve(childSignal?{code:null,signal:childSignal}:{code,signal});});});
   const terminate=reason=>{if(closed||finalized||stopReason)return;stopReason=reason;try{stopChild(child);}catch(error){ioError??=error;}hardKill=setTimeout(()=>{try{killChild(child);}catch(error){ioError??=error;}},2000);};
   terminateOwned=terminate;
   if(pendingSignal)terminate('cancelled');

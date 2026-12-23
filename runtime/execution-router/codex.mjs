@@ -1,5 +1,6 @@
 import { access, realpath, stat } from 'node:fs/promises';
-import { constants, createReadStream } from 'node:fs';
+import { constants, createReadStream, fstatSync, writeSync } from 'node:fs';
+import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -16,9 +17,6 @@ async function fileIdentity(filename,{executable=false}={}) {
  const hash=createHash('sha256');
  for await(const chunk of createReadStream(resolved))hash.update(chunk);
  return {path:resolved,sha256:hash.digest('hex')};
-}
-function requireLinux() {
- if(process.platform!=='linux')throw new Error('Automatic process containment requires Linux PID namespaces; use a manual handoff');
 }
 
 // Only the explicitly validated Codex profile has a launcher. Manual profiles
@@ -49,40 +47,60 @@ export const codexAdapter = Object.freeze({
  }
 });
 
+const NAMESPACE='linux-user-pid-namespace',PROCESS_GROUP='posix-process-group',STATUS_FD=3,STATUS_FLAG='--status-fd';
+
+// Linux contains every descendant in a fresh user/PID namespace. Other POSIX
+// hosts (macOS) keep the owned process-group supervisor: a child that calls
+// setsid can leave that group, which is the documented residual risk there.
 export const processSupervisor=Object.freeze({
  async identity(profile) {
-  if(profile.adapter==='manual')return null;
-  requireLinux();
+  if(profile.adapter==='manual'||process.platform==='win32')return null;
+  if(process.platform!=='linux')return {kind:PROCESS_GROUP};
   const [launcher,runtime,init]=await Promise.all([
    fileIdentity(unsharePath,{executable:true}),
    fileIdentity(process.execPath,{executable:true}),
    fileIdentity(modulePath),
   ]);
-  return {kind:'linux-user-pid-namespace',launcher,runtime,init};
+  return {kind:NAMESPACE,launcher,runtime,init};
  },
- launch(identity,executable,args) {
-  if(identity?.kind!=='linux-user-pid-namespace')throw new Error('Validated Linux PID namespace supervisor required');
-  return {path:identity.launcher.path,args:[...namespaceFlags,'--',identity.runtime.path,identity.init.path,executable,...args]};
+ // statusChannel asks the PID 1 helper to report a signal-terminated child on
+ // inherited file descriptor 3; the approved executable never receives it.
+ launch(identity,executable,args,{statusChannel=false}={}) {
+  if(identity?.kind===PROCESS_GROUP)return {path:executable,args:[...args],statusChannel:false};
+  if(identity?.kind!==NAMESPACE)throw new Error('Validated process supervisor required');
+  return {path:identity.launcher.path,args:[...namespaceFlags,'--',identity.runtime.path,identity.init.path,...(statusChannel?[STATUS_FLAG]:[]),executable,...args],statusChannel};
+ },
+ // Decode the helper's report into the child's original termination signal.
+ terminationSignal(report) {
+  try{const {signal}=JSON.parse(report);return typeof signal==='string'&&Object.hasOwn(os.constants.signals,signal)?signal:null;}catch{return null;}
  },
  async doctor(profile,exec,cleanEnvironment) {
   const identity=await this.identity(profile);
+  if(identity?.kind===PROCESS_GROUP)return {process_supervision:PROCESS_GROUP,detached_descendants:'new-session-not-contained'};
+  if(identity?.kind!==NAMESPACE)throw new Error('Automatic process supervision is unavailable on this host; use a manual handoff');
   const probe=this.launch(identity,identity.runtime.path,['-e','process.exit(process.pid>1?0:1)']);
   await exec(probe.path,probe.args,{timeout:15000,maxBuffer:1024*1024,env:cleanEnvironment()});
-  return {process_supervision:'linux-user-pid-namespace',detached_descendants:'kernel-terminated'};
+  return {process_supervision:NAMESPACE,detached_descendants:'kernel-terminated'};
  },
 });
 
+// Node cannot wait for processes it did not spawn, so orphans adopted by this
+// PID 1 stay zombies until the namespace ends (bounded by max_seconds).
 function namespaceInit() {
  if(process.platform!=='linux'||process.pid!==1)throw new Error('Process supervisor must be PID 1 in a Linux PID namespace');
- const [command,...args]=process.argv.slice(2);
+ let argv=process.argv.slice(2),statusFd=null;
+ if(argv[0]===STATUS_FLAG){argv=argv.slice(1);try{const info=fstatSync(STATUS_FD);if(info.isFIFO()||info.isSocket())statusFd=STATUS_FD;}catch{statusFd=null;}}
+ const [command,...args]=argv;
  if(!command||!path.isAbsolute(command))throw new Error('Process supervisor requires an absolute executable path');
- const child=spawn(command,args,{cwd:process.cwd(),env:process.env,shell:false,stdio:'inherit'});
- const terminate=signal=>process.exit(signal==='SIGINT'?130:143);
+ const child=spawn(command,args,{cwd:process.cwd(),env:process.env,shell:false,stdio:['inherit','inherit','inherit','ignore']});
+ const terminate=signal=>process.exit(128+os.constants.signals[signal]);
  process.once('SIGTERM',()=>terminate('SIGTERM'));process.once('SIGINT',()=>terminate('SIGINT'));
  child.once('error',error=>{console.error(error.message);process.exit(127);});
  child.once('exit',(code,signal)=>{
-  const signalExit={SIGHUP:129,SIGINT:130,SIGQUIT:131,SIGABRT:134,SIGKILL:137,SIGALRM:142,SIGTERM:143};
-  process.exit(code??signalExit[signal]??1);
+  if(code!==null)process.exit(code);
+  // PID 1 cannot re-raise a default-action signal on itself, so report it.
+  if(statusFd!==null){try{writeSync(statusFd,`${JSON.stringify({signal})}\n`);}catch{/* status is advisory */}}
+  process.exit(128+(os.constants.signals[signal]??0));
  });
 }
 

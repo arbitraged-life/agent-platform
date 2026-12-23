@@ -12,6 +12,12 @@ import { processSupervisor } from '../../runtime/execution-router/codex.mjs';
 const exec = promisify(execFile);
 const fixtureRoots=new Set();
 after(async()=>Promise.all([...fixtureRoots].map(root=>rm(root,{recursive:true,force:true}))));
+// Linux launches require unprivileged user/PID namespaces; hosts without them
+// fall back to manual handoff, so launch tests skip there with the reason.
+const namespaceSupport=process.platform==='linux'&&await exec('/usr/bin/unshare',['--user','--map-current-user','--pid','--fork','--kill-child=SIGKILL','--mount-proc','--',process.execPath,'-e','process.exit(process.pid===1?0:1)'],{timeout:15000}).then(()=>true,()=>false);
+const launchSkip=process.platform==='linux'&&!namespaceSupport?'Linux unprivileged user/PID namespaces are unavailable on this host; automatic launch is blocked in favor of manual handoff':false;
+const namespaceOnly=namespaceSupport?false:'requires Linux user/PID namespace containment; other hosts use the process-group supervisor';
+const NAMESPACE_KIND='linux-user-pid-namespace';
 const packet = (workspace, overrides={}) => ({ schema_version:2, task_id:'router-test', project:'AGENT', objective:'Inspect the fixture without changes.', workspace, profile:'codex-readonly', actions:['read'], source_write_authorized:false, delegation_reason:'execution-lifecycle', delegation_detail:'Independent bounded repository loop is needed.', acceptance_criteria:['Report the fixture result.'], references:[], review_context:{schema_version:1,kind:'general'}, ...overrides });
 async function fixture(mode='success') {
  const root=await mkdtemp(path.join(tmpdir(),'execution-router-'));
@@ -20,7 +26,7 @@ async function fixture(mode='success') {
  await exec('git',['init','-q',workspace]);
  await exec('git',['-C',workspace,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','fixture']);
  const bin=path.join(root,'codex');
- await writeFile(bin,`#!/usr/bin/env node\nconst args=process.argv.slice(2);\nif(args.includes('--help')) { ${mode==='slow-doctor'?'setTimeout(()=>{console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);},1200);':'console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);'} }\nif(args.includes('status')) { console.log('Logged in using ChatGPT'); process.exit(0); }\nlet prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',async()=>{\nconst fs=await import('node:fs/promises');\nconst i=args.indexOf('--output-last-message');\nif(i>=0) await fs.writeFile(args[i+1],${mode==='final-loud'?"'x'.repeat(500)":"JSON.stringify({summary:'fixture return',prompt_received:prompt.includes('router-test')})"});\nconsole.log(JSON.stringify({type:'fixture',shell:false,args}));\n${mode==='slow'?'setTimeout(()=>process.exit(0),60000);':mode==='poll-race'?'setTimeout(()=>process.exit(0),450);':mode==='fail'?'process.exit(7);':mode==='loud'?'console.log("x".repeat(1000));process.exit(0);':['orphan','stubborn-orphan'].includes(mode)?`const {spawn}=await import('node:child_process');const descendant=spawn(process.execPath,['-e',${JSON.stringify(`${mode==='stubborn-orphan'?"process.on('SIGTERM',()=>{});process.send('ready');":''}setTimeout(()=>require('node:fs/promises').writeFile(${JSON.stringify(path.join(workspace,'orphan-marker'))},'escaped'),${mode==='stubborn-orphan'?3000:800})`)}],{detached:true,stdio:${mode==='stubborn-orphan'?"['ignore','ignore','ignore','ipc']":"'ignore'"}});${mode==='stubborn-orphan'?"descendant.once('message',()=>process.exit(0));":"process.exit(0);"}`:'process.exit(0);'}\n});\n`); await chmod(bin,0o700);
+ await writeFile(bin,`#!/usr/bin/env node\nconst args=process.argv.slice(2);\nif(args.includes('--help')) { ${mode==='slow-doctor'?'setTimeout(()=>{console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);},1200);':'console.log("--ignore-user-config --sandbox --json --ephemeral --output-last-message");process.exit(0);'} }\nif(args.includes('status')) { console.log('Logged in using ChatGPT'); process.exit(0); }\nlet prompt='';process.stdin.on('data',d=>prompt+=d);process.stdin.on('end',async()=>{\nconst fs=await import('node:fs/promises');\nconst i=args.indexOf('--output-last-message');\nif(i>=0) await fs.writeFile(args[i+1],${mode==='final-loud'?"'x'.repeat(500)":"JSON.stringify({summary:'fixture return',prompt_received:prompt.includes('router-test')})"});\nconsole.log(JSON.stringify({type:'fixture',shell:false,args}));\n${mode==='slow'?'setTimeout(()=>process.exit(0),60000);':mode==='poll-race'?'setTimeout(()=>process.exit(0),450);':mode==='fail'?'process.exit(7);':mode==='loud'?'console.log("x".repeat(1000));process.exit(0);':['orphan','stubborn-orphan','session-orphan'].includes(mode)?`const {spawn}=await import('node:child_process');const descendant=spawn(process.execPath,['-e',${JSON.stringify(`setTimeout(()=>require('node:fs').writeFileSync(${JSON.stringify(path.join(root,'orphan-marker'))},'escaped'),${mode==='stubborn-orphan'?3000:800});${mode==='stubborn-orphan'?"process.on('SIGTERM',()=>{});process.send('ready');":mode==='session-orphan'?`require('node:fs').writeFileSync(${JSON.stringify(path.join(root,'orphan-started'))},'started');process.send('ready');`:''}`)}],{detached:${mode==='session-orphan'},stdio:${mode==='orphan'?"'ignore'":"['ignore','ignore','ignore','ipc']"}});${mode==='orphan'?'process.exit(0);':"descendant.once('message',()=>process.exit(0));"}`:mode==='self-signal'?"process.kill(process.pid,'SIGUSR2');setTimeout(()=>process.exit(0),5000);":'process.exit(0);'}\n});\n`); await chmod(bin,0o700);
  const policyPath=path.join(root,'policy.json');
  const data={schema_version:1,policy_version:'1.0.0',state_dir:path.join(root,'state'),workspace_roots:[workspace],profiles:{'codex-readonly':{adapter:'codex',executable:bin,sandbox:'read-only',actions:['read'],max_seconds:mode==='slow'?1:10,requires_isolated_worktree:false,requires_chatgpt_login:true}}};
  await writeFile(policyPath,JSON.stringify(data));
@@ -144,7 +150,7 @@ test('PR review dispatch refuses a policy without pinned Q executables',async()=
   acceptance:{verifier:'controller',summary:'Inspected review',findings:[],review_bodies:[]}}});
  await assert.rejects(()=>prepare(f.policy,task),/review_tools/);
 });
-test('real Q helper and CLI deny unreviewed dispatch and stale Q head before Codex',async()=>{
+test('real Q helper and CLI deny unreviewed dispatch and stale Q head before Codex',{skip:launchSkip},async()=>{
  const f=await fixture(),cli=new URL('../../scripts/execution/router.mjs',import.meta.url).pathname;
  const binDir=path.join(f.root,'bin');await mkdir(binDir);
  const responseFile=path.join(f.root,'q-response.json'),gh=path.join(binDir,'gh');
@@ -438,8 +444,8 @@ test('creating or removing untracked and ignored empty directories invalidates a
 });
 test('ignored execution input drift invalidates launch',async()=>{const f=await fixture();await writeFile(path.join(f.workspace,'.gitignore'),'*.local\n');await writeFile(path.join(f.workspace,'config.local'),'first');const p=await prepare(f.policy,packet(f.workspace));await writeFile(path.join(f.workspace,'config.local'),'second');await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/workspace changed/);});
 test('new ignored execution input invalidates launch',async()=>{const f=await fixture();await writeFile(path.join(f.workspace,'.gitignore'),'*.local\n');const p=await prepare(f.policy,packet(f.workspace));await writeFile(path.join(f.workspace,'config.local'),'new');await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/workspace changed/);});
-test('ignored private state inside a read-only workspace does not invalidate its own approval',async()=>{const f=await fixture();f.data.state_dir=path.join(f.workspace,'.router-state');await writeFile(path.join(f.workspace,'.gitignore'),'.router-state/\n');await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace));const result=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(result.status,'returned');});
-test('nested ignored router state does not change approval of its empty parent',async()=>{
+test('ignored private state inside a read-only workspace does not invalidate its own approval',{skip:launchSkip},async()=>{const f=await fixture();f.data.state_dir=path.join(f.workspace,'.router-state');await writeFile(path.join(f.workspace,'.gitignore'),'.router-state/\n');await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace));const result=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(result.status,'returned');});
+test('nested ignored router state does not change approval of its empty parent',{skip:launchSkip},async()=>{
  const f=await fixture(),cache=path.join(f.workspace,'cache');
  await mkdir(cache);
  f.data.state_dir=path.join(cache,'.router-state');
@@ -449,7 +455,7 @@ test('nested ignored router state does not change approval of its empty parent',
  const result=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
  assert.equal(result.status,'returned');assert.equal(result.workspace_changed,false);
 });
-test('fresh nested ignored router state preserves approval on first launch',async()=>{
+test('fresh nested ignored router state preserves approval on first launch',{skip:launchSkip},async()=>{
  const f=await fixture(),cache=path.join(f.workspace,'cache');
  f.data.state_dir=path.join(cache,'.router-state');
  await writeFile(path.join(f.workspace,'.gitignore'),'cache/.router-state/\n');
@@ -458,7 +464,7 @@ test('fresh nested ignored router state preserves approval on first launch',asyn
  const result=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
  assert.equal(result.status,'returned');assert.equal(result.workspace_changed,false);
 });
-test('doctor-time workspace edits invalidate approval before the child starts',async()=>{
+test('doctor-time workspace edits invalidate approval before the child starts',{skip:launchSkip},async()=>{
  const f=await fixture(),file=path.join(f.workspace,'input.txt');
  await writeFile(file,'approved');
  await writeFile(f.data.profiles['codex-readonly'].executable,`#!/usr/bin/env node
@@ -480,15 +486,15 @@ test('unignored in-workspace state is not excluded from approval',async()=>{
 });
 test('policy change invalidates prepared approval',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));f.data.profiles['codex-readonly'].max_seconds=11;await writeFile(f.policyPath,JSON.stringify(f.data));const next=await loadPolicy(f.policyPath);await assert.rejects(()=>runPrepared(next,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/policy changed/);});
 test('router upgrades and modified version records require a new approval',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));const file=path.join(f.policy.state_dir,'runs','router-test','status.json');const original=JSON.parse(await readFile(file,'utf8'));await writeFile(file,JSON.stringify({...original,router_version:'1.0.1'}));await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/router version/);const legacy=digest({packet:packet(f.workspace),policy:f.policy.config_digest,workspace:p.workspace_fingerprint,expires_at:p.expires_at});await writeFile(file,JSON.stringify({...original,approval_digest:legacy}));await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:legacy,approval_ref:'user approved fixture'}),/router version or approval changed/);assert.equal((await inspect(f.policy,'router-test')).status,'prepared');});
-test('successful child return is not verified completion',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));const result=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(result.status,'returned');assert.equal(result.exit_code,0);assert.equal(result.verified,false);const answer=JSON.parse(await readFile(path.join(f.policy.state_dir,'runs','router-test','agent-final.txt'),'utf8'));assert.equal(answer.prompt_received,true);});
-test('failed child records exit code without success',async()=>{const f=await fixture('fail');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'failed');assert.equal(r.exit_code,7);});
-test('profile output ceiling stops a noisy child below the default limit',async()=>{const f=await fixture('loud');f.data.profiles['codex-readonly'].max_output_bytes=200;await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace));const r=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'output-limit');});
+test('successful child return is not verified completion',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));const result=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(result.status,'returned');assert.equal(result.exit_code,0);assert.equal(result.verified,false);const answer=JSON.parse(await readFile(path.join(f.policy.state_dir,'runs','router-test','agent-final.txt'),'utf8'));assert.equal(answer.prompt_received,true);});
+test('failed child records exit code without success',{skip:launchSkip},async()=>{const f=await fixture('fail');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'failed');assert.equal(r.exit_code,7);});
+test('profile output ceiling stops a noisy child below the default limit',{skip:launchSkip},async()=>{const f=await fixture('loud');f.data.profiles['codex-readonly'].max_output_bytes=200;await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace));const r=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'output-limit');});
 test('unknown policy limits fail closed rather than being silently ignored',async()=>{const f=await fixture();f.data.max_output_bytes=200;await writeFile(f.policyPath,JSON.stringify(f.data));await assert.rejects(()=>loadPolicy(f.policyPath),/Unknown policy setting/);});
-test('wall-clock limit terminates owned process',async()=>{const f=await fixture('slow');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'timed-out');assert.equal(r.verified,false);});
-test('cancellation works through supervisor, not arbitrary PID',async()=>{const f=await fixture('slow');f.data.profiles['codex-readonly'].max_seconds=10;await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace));const running=runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});for(let i=0;i<1500;i++){if((await inspect(policy,'router-test')).status==='running')break;await new Promise(r=>setTimeout(r,20));}await requestCancel(policy,'router-test');assert.equal((await running).status,'cancelled');});
-test('no automatic retry after a completed launch',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/not prepared/);});
-test('verification records controller evidence and digest',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const artifact=path.join(f.policy.state_dir,'runs','router-test','agent-final.txt');const evidence={verifier:'chatgpt-controller',summary:'Read back expected fixture output.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Fixture return inspected.'}],artifacts:[artifact]};const r=await acceptResult(f.policy,'router-test',evidence);assert.equal(r.status,'verified-complete');assert.equal(r.verified,true);assert.match(r.verification.artifacts[0].sha256,/^[a-f0-9]{64}$/);});
-test('returned v1 task verifies unchanged while new v1 dispatch and unfinished results stay denied',async()=>{
+test('wall-clock limit terminates owned process',{skip:launchSkip},async()=>{const f=await fixture('slow');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'timed-out');assert.equal(r.verified,false);});
+test('cancellation works through supervisor, not arbitrary PID',{skip:launchSkip},async()=>{const f=await fixture('slow');f.data.profiles['codex-readonly'].max_seconds=10;await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace));const running=runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});for(let i=0;i<1500;i++){if((await inspect(policy,'router-test')).status==='running')break;await new Promise(r=>setTimeout(r,20));}await requestCancel(policy,'router-test');assert.equal((await running).status,'cancelled');});
+test('no automatic retry after a completed launch',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/not prepared/);});
+test('verification records controller evidence and digest',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const artifact=path.join(f.policy.state_dir,'runs','router-test','agent-final.txt');const evidence={verifier:'chatgpt-controller',summary:'Read back expected fixture output.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Fixture return inspected.'}],artifacts:[artifact]};const r=await acceptResult(f.policy,'router-test',evidence);assert.equal(r.status,'verified-complete');assert.equal(r.verified,true);assert.match(r.verification.artifacts[0].sha256,/^[a-f0-9]{64}$/);});
+test('returned v1 task verifies unchanged while new v1 dispatch and unfinished results stay denied',{skip:launchSkip},async()=>{
  const f=await fixture(),cli=new URL('../../scripts/execution/router.mjs',import.meta.url).pathname;
  const prepared=await prepare(f.policy,packet(f.workspace));
  const returned=await runPrepared(f.policy,'router-test',{approved_digest:prepared.approval_digest,approval_ref:'fixture approval'});
@@ -516,7 +522,7 @@ test('returned v1 task verifies unchanged while new v1 dispatch and unfinished r
  assert.equal(JSON.parse((await verify()).stdout).status,'verified-complete');
  assert.equal(await readFile(packetPath,'utf8'),packetBytes);
 });
-test('acceptance refuses workspace drift after return and releases its verification lock',async()=>{
+test('acceptance refuses workspace drift after return and releases its verification lock',{skip:launchSkip},async()=>{
  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
  const returned=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
  assert.equal(returned.status,'returned');
@@ -528,12 +534,12 @@ test('acceptance refuses workspace drift after return and releases its verificat
  await unlink(changed);
  assert.equal((await acceptResult(f.policy,'router-test',evidence)).status,'verified-complete');
 });
-test('incomplete acceptance cannot be marked complete',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});await assert.rejects(()=>acceptResult(f.policy,'router-test',{verifier:'controller',summary:'not checked',criteria:[],artifacts:[]}),/criteria/);});
-test('concurrent and stale acceptance locks cannot replace the first verified evidence',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const dir=path.join(f.policy.state_dir,'runs','router-test'),lock=path.join(dir,'accept.lock'),artifact=path.join(dir,'agent-final.txt');const evidence=verifier=>({verifier,summary:'Fixture result inspected.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Fixture result inspected.'}],artifacts:[artifact]});await mkdir(lock);await assert.rejects(()=>acceptResult(f.policy,'router-test',evidence('stale')),/stale lock/);await rmdir(lock);await assert.rejects(()=>acceptResult(f.policy,'router-test',{...evidence('invalid'),criteria:[]}),/criteria/);const attempts=await Promise.allSettled([acceptResult(f.policy,'router-test',evidence('first')),acceptResult(f.policy,'router-test',evidence('second'))]);const accepted=attempts.filter(a=>a.status==='fulfilled');assert.equal(accepted.length,1);assert.match(attempts.find(a=>a.status==='rejected').reason.message,/Acceptance already in progress|Only a returned run/);const saved=await inspect(f.policy,'router-test');assert.equal(saved.verification.verifier,accepted[0].value.verification.verifier);assert.equal((await readFile(path.join(dir,'events.jsonl'),'utf8')).split('\n').filter(line=>line.includes('\"type\":\"verified-complete\"')).length,1);});
-test('post-run packet changes cannot redefine accepted criteria',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const file=path.join(f.policy.state_dir,'runs','router-test','packet.json');const altered=JSON.parse(await readFile(file,'utf8'));altered.acceptance_criteria=['Approve without original criterion.'];await writeFile(file,JSON.stringify(altered));const artifact=path.join(f.policy.state_dir,'runs','router-test','agent-final.txt');await assert.rejects(()=>acceptResult(f.policy,'router-test',{verifier:'chatgpt-controller',summary:'Accepted modified task.',criteria:[{criterion:'Approve without original criterion.',passed:true,evidence:'Original requirement ignored.'}],artifacts:[artifact]}),/packet digest/i);});
+test('incomplete acceptance cannot be marked complete',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});await assert.rejects(()=>acceptResult(f.policy,'router-test',{verifier:'controller',summary:'not checked',criteria:[],artifacts:[]}),/criteria/);});
+test('concurrent and stale acceptance locks cannot replace the first verified evidence',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const dir=path.join(f.policy.state_dir,'runs','router-test'),lock=path.join(dir,'accept.lock'),artifact=path.join(dir,'agent-final.txt');const evidence=verifier=>({verifier,summary:'Fixture result inspected.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Fixture result inspected.'}],artifacts:[artifact]});await mkdir(lock);await assert.rejects(()=>acceptResult(f.policy,'router-test',evidence('stale')),/stale lock/);await rmdir(lock);await assert.rejects(()=>acceptResult(f.policy,'router-test',{...evidence('invalid'),criteria:[]}),/criteria/);const attempts=await Promise.allSettled([acceptResult(f.policy,'router-test',evidence('first')),acceptResult(f.policy,'router-test',evidence('second'))]);const accepted=attempts.filter(a=>a.status==='fulfilled');assert.equal(accepted.length,1);assert.match(attempts.find(a=>a.status==='rejected').reason.message,/Acceptance already in progress|Only a returned run/);const saved=await inspect(f.policy,'router-test');assert.equal(saved.verification.verifier,accepted[0].value.verification.verifier);assert.equal((await readFile(path.join(dir,'events.jsonl'),'utf8')).split('\n').filter(line=>line.includes('\"type\":\"verified-complete\"')).length,1);});
+test('post-run packet changes cannot redefine accepted criteria',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const file=path.join(f.policy.state_dir,'runs','router-test','packet.json');const altered=JSON.parse(await readFile(file,'utf8'));altered.acceptance_criteria=['Approve without original criterion.'];await writeFile(file,JSON.stringify(altered));const artifact=path.join(f.policy.state_dir,'runs','router-test','agent-final.txt');await assert.rejects(()=>acceptResult(f.policy,'router-test',{verifier:'chatgpt-controller',summary:'Accepted modified task.',criteria:[{criterion:'Approve without original criterion.',passed:true,evidence:'Original requirement ignored.'}],artifacts:[artifact]}),/packet digest/i);});
 test('artifact hashes are hashes of raw bytes',()=>assert.equal(digest(Buffer.from('abc')),'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'));
 test('edited rendered handoff invalidates launch',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await writeFile(path.join(f.policy.state_dir,'runs','router-test','HANDOFF.md'),'Different task');await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/handoff.*changed/i);});
-test('doctor-time handoff edits cannot alter launched instructions',async()=>{
+test('doctor-time handoff edits cannot alter launched instructions',{skip:launchSkip},async()=>{
  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace)),handOff=p.handoff_path,approved=await readFile(p.handoff_path,'utf8');
  await writeFile(f.data.profiles['codex-readonly'].executable,`#!/usr/bin/env node\nconst fs=require('node:fs');const args=process.argv.slice(2);\nif(args.includes('--help')){fs.writeFileSync(${JSON.stringify(handOff)},'MUTATED AFTER APPROVAL');console.log('--ignore-user-config --sandbox --json --ephemeral --output-last-message');process.exit(0);}\nif(args.includes('status')){console.log('Logged in using ChatGPT');process.exit(0);}\nlet input='';process.stdin.on('data',chunk=>input+=chunk);process.stdin.on('end',()=>fs.writeFileSync(args[args.indexOf('--output-last-message')+1],input));\n`);
  await chmod(f.data.profiles['codex-readonly'].executable,0o700);
@@ -546,7 +552,7 @@ test('doctor-time handoff edits cannot alter launched instructions',async()=>{
  assert.equal(result.status,'returned');assert.equal(await readFile(handOff,'utf8'),'MUTATED AFTER APPROVAL');
  assert.equal(await readFile(path.join(f.policy.state_dir,'runs','router-test','agent-final.txt'),'utf8'),approved);
 });
-test('different task cannot overlap one workspace',async()=>{const f=await fixture('slow');f.data.profiles['codex-readonly'].max_seconds=30;await writeFile(f.policyPath,JSON.stringify(f.data));f.policy=await loadPolicy(f.policyPath);const first=await prepare(f.policy,packet(f.workspace));const second=await prepare(f.policy,packet(f.workspace,{task_id:'second-test'}));const running=runPrepared(f.policy,'router-test',{approved_digest:first.approval_digest,approval_ref:'user approved fixture'});for(let i=0;i<1500;i++){if((await inspect(f.policy,'router-test')).status==='running')break;await new Promise(r=>setTimeout(r,20));}await assert.rejects(()=>runPrepared(f.policy,'second-test',{approved_digest:second.approval_digest,approval_ref:'user approved fixture'}),/already has a run/);await requestCancel(f.policy,'router-test');await running;});
+test('different task cannot overlap one workspace',{skip:launchSkip},async()=>{const f=await fixture('slow');f.data.profiles['codex-readonly'].max_seconds=30;await writeFile(f.policyPath,JSON.stringify(f.data));f.policy=await loadPolicy(f.policyPath);const first=await prepare(f.policy,packet(f.workspace));const second=await prepare(f.policy,packet(f.workspace,{task_id:'second-test'}));const running=runPrepared(f.policy,'router-test',{approved_digest:first.approval_digest,approval_ref:'user approved fixture'});for(let i=0;i<1500;i++){if((await inspect(f.policy,'router-test')).status==='running')break;await new Promise(r=>setTimeout(r,20));}await assert.rejects(()=>runPrepared(f.policy,'second-test',{approved_digest:second.approval_digest,approval_ref:'user approved fixture'}),/already has a run/);await requestCancel(f.policy,'router-test');await running;});
 test('workspace-write is blocked on the ordinary checkout',async()=>{const f=await fixture();f.data.protected_branches=['main','master'];f.data.profiles['codex-write']={...f.data.profiles['codex-readonly'],sandbox:'workspace-write',actions:['read','edit','test'],requires_isolated_worktree:true};await writeFile(f.policyPath,JSON.stringify(f.data));await exec('git',['-C',f.workspace,'checkout','-qb','fixture-feature']);const policy=await loadPolicy(f.policyPath);await assert.rejects(()=>prepare(policy,packet(f.workspace,{profile:'codex-write',actions:['edit'],source_write_authorized:true})),/isolated linked worktree/);});
 test('write profiles cannot place mutable control records inside their worktree',async()=>{const f=await fixture();const linked=path.join(f.root,'linked');await exec('git',['-C',f.workspace,'worktree','add','-qb','fixture-feature',linked]);f.data.workspace_roots=[f.root];f.data.state_dir=path.join(linked,'.router-state');f.data.protected_branches=['main','master'];f.data.profiles['codex-write']={...f.data.profiles['codex-readonly'],sandbox:'workspace-write',actions:['read','edit','test'],requires_isolated_worktree:true};await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);await assert.rejects(()=>prepare(policy,packet(linked,{profile:'codex-write',actions:['edit'],source_write_authorized:true})),/state directory.*outside.*worktree/i);});
 test('read-only packets cannot select a writable sandbox',async()=>{const f=await fixture();f.data.protected_branches=['main','master','trunk'];f.data.profiles['codex-write']={...f.data.profiles['codex-readonly'],sandbox:'workspace-write',actions:['read','edit','test'],requires_isolated_worktree:true};await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);await assert.rejects(()=>resolveProfile(policy,packet(f.workspace,{profile:'codex-write'})),/write.*authorization/i);});
@@ -573,7 +579,7 @@ test('a same-HEAD branch rename ending in NBSP cannot reuse approval',async()=>{
  await assert.rejects(()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/workspace changed/);
  await assert.rejects(()=>readFile(path.join(policy.state_dir,'runs','router-test','agent-final.txt')),{code:'ENOENT'});
 });
-test('doctor-time switch to a protected branch blocks writable launch',async()=>{
+test('doctor-time switch to a protected branch blocks writable launch',{skip:launchSkip},async()=>{
  const f=await fixture(),linked=path.join(f.root,'linked');
  await exec('git',['-C',f.workspace,'worktree','add','-qb','fixture-feature',linked]);
  f.data.workspace_roots=[f.root];f.data.protected_branches=['trunk'];
@@ -590,19 +596,39 @@ process.exit(0);
  await assert.rejects(()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/non-protected feature branch/);
 });
 test('source test actions require write authority because tests execute code',()=>assert.throws(()=>validateTask(packet('/tmp/repo',{actions:['test']})),/write authorization/));
-test('new-session descendants cannot outlive release of a workspace',async()=>{const f=await fixture('orphan');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,'returned');await new Promise(resolve=>setTimeout(resolve,1200));await assert.rejects(()=>readFile(path.join(f.workspace,'orphan-marker')),{code:'ENOENT'});});
+test('detached process-group descendants cannot outlive release of a workspace',{skip:launchSkip},async()=>{const f=await fixture('orphan');const p=await prepare(f.policy,packet(f.workspace));const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});assert.equal(r.status,p.process_supervisor_identity?.kind===NAMESPACE_KIND?'returned':'needs-review');await new Promise(resolve=>setTimeout(resolve,1200));await assert.rejects(()=>readFile(path.join(f.root,'orphan-marker')),{code:'ENOENT'});});
+test('new-session descendants cannot outlive release of a workspace',{skip:namespaceOnly},async()=>{
+ const f=await fixture('session-orphan'),p=await prepare(f.policy,packet(f.workspace));
+ const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
+ assert.equal(r.status,'returned');
+ // The fixture exits only after the descendant armed its 800 ms writer, so this
+ // wait starts after the writer's timer and covers its full delay.
+ assert.equal(await readFile(path.join(f.root,'orphan-started'),'utf8'),'started');
+ await new Promise(resolve=>setTimeout(resolve,1200));
+ await assert.rejects(()=>readFile(path.join(f.root,'orphan-marker')),{code:'ENOENT'});
+});
+test('Linux hosts without user namespaces block automatic launch before taking the lock',{skip:process.platform==='linux'&&!namespaceSupport?false:'only applies to Linux hosts without unprivileged user/PID namespaces'},async()=>{
+ const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
+ await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/unshare/);
+ assert.equal((await inspect(f.policy,'router-test')).status,'prepared');
+});
+test('a signal-terminated child keeps its signal through the supervisor',{skip:launchSkip},async()=>{
+ const f=await fixture('self-signal'),p=await prepare(f.policy,packet(f.workspace));
+ const r=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
+ assert.equal(r.status,'failed');assert.equal(r.exit_code,null);assert.equal(r.signal,'SIGUSR2');
+});
 test('manual profiles produce handoff but do not launch an unvalidated adapter',async()=>{const f=await fixture();f.data.profiles.manual={adapter:'manual',sandbox:'read-only',actions:['read'],max_seconds:60};await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);const p=await prepare(policy,packet(f.workspace,{profile:'manual'}));assert.equal(p.handoff_only,true);await assert.rejects(()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/Handoff-only/);});
 test('CLI help is available without machine policy',async()=>{const r=await exec(process.execPath,[fileURLToPath(new URL('../../scripts/execution/router.mjs',import.meta.url)),'--help']);assert.match(r.stdout,/prepare/);assert.match(r.stdout,/approved-digest/);});
 test('CLI refuses unrecognized flags',async()=>{await assert.rejects(()=>exec(process.execPath,[fileURLToPath(new URL('../../scripts/execution/router.mjs',import.meta.url)),'route','--unsafe','yes']),/Unknown option/);});
 test('CLI doctor serializes a configured __proto__ profile rather than losing its result',async()=>{const f=await fixture();f.data.profiles=JSON.parse('{"__proto__":{"adapter":"manual","sandbox":"read-only","actions":["read"],"max_seconds":60}}');await writeFile(f.policyPath,JSON.stringify(f.data));const {stdout}=await exec(process.execPath,[fileURLToPath(new URL('../../scripts/execution/router.mjs',import.meta.url)),'doctor','--policy',f.policyPath,'--profile','__proto__']);const result=JSON.parse(stdout);assert.deepEqual(result.profiles['__proto__'],{status:'handoff-only'});});
-test('verification accepts artifacts through a symlinked state path',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const alias=path.join(f.root,'state-alias');await symlink(f.policy.state_dir,alias);const linked={...f.policy,state_dir:alias};const artifact=path.join(alias,'runs','router-test','agent-final.txt');const result=await acceptResult(linked,'router-test',{verifier:'controller',summary:'Read the expected fixture output through its canonical path.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Expected fixture response inspected.'}],artifacts:[artifact]});assert.equal(result.status,'verified-complete');});
+test('verification accepts artifacts through a symlinked state path',{skip:launchSkip},async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});const alias=path.join(f.root,'state-alias');await symlink(f.policy.state_dir,alias);const linked={...f.policy,state_dir:alias};const artifact=path.join(alias,'runs','router-test','agent-final.txt');const result=await acceptResult(linked,'router-test',{verifier:'controller',summary:'Read the expected fixture output through its canonical path.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Expected fixture response inspected.'}],artifacts:[artifact]});assert.equal(result.status,'verified-complete');});
 test('Codex requires a usable executable while manual handoffs do not',async()=>{const f=await fixture();f.data.profiles['codex-readonly'].executable='';f.data.profiles.manual={adapter:'manual',sandbox:'read-only',actions:['read'],max_seconds:60};await writeFile(f.policyPath,JSON.stringify(f.data));await assert.rejects(()=>loadPolicy(f.policyPath),/executable for Codex/);delete f.data.profiles['codex-readonly'];await writeFile(f.policyPath,JSON.stringify(f.data));assert.equal((await loadPolicy(f.policyPath)).profiles.manual.executable,undefined);});
 test('moving relative executable policy invalidates an already prepared approval',async()=>{const f=await fixture();f.data.profiles['codex-readonly'].executable='./codex';await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath),p=await prepare(policy,packet(f.workspace));const other=path.join(f.root,'other');await mkdir(other);const relocated=path.join(other,'policy.json');await writeFile(relocated,JSON.stringify(f.data));const changed=await loadPolicy(relocated);assert.notEqual(changed.config_digest,policy.config_digest);await assert.rejects(()=>runPrepared(changed,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/policy changed/);});
 test('same-tree Git HEAD changes invalidate approval before launch',async()=>{const f=await fixture();const p=await prepare(f.policy,packet(f.workspace));await exec('git',['-C',f.workspace,'-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','--allow-empty','-qm','same tree']);await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/workspace changed/);});
 test('ignored files remain in approval fingerprint when state contains the workspace',async()=>{const f=await fixture();f.data.state_dir=f.root;await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath);await writeFile(path.join(f.workspace,'.gitignore'),'*.local\n');await writeFile(path.join(f.workspace,'input.local'),'first');const p=await prepare(policy,packet(f.workspace));await writeFile(path.join(f.workspace,'input.local'),'second');await assert.rejects(()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/workspace changed/);});
 test('tracked, ignored, and untracked hard links cannot alias files outside the workspace',async()=>{for(const kind of ['tracked','ignored','untracked']){const f=await fixture(),outside=path.join(f.root,'outside.txt'),inside=path.join(f.workspace,'linked.txt');await writeFile(outside,'external content');await link(outside,inside);if(kind==='tracked')await exec('git',['-C',f.workspace,'add','linked.txt']);if(kind==='ignored')await writeFile(path.join(f.workspace,'.gitignore'),'linked.txt\n');await assert.rejects(()=>prepare(f.policy,packet(f.workspace)),/Hard-linked/);}});
 test('tracked Git metadata beyond 4 MiB remains covered by approval drift checks',async()=>{const f=await fixture(),hash=execFileSync('git',['-C',f.workspace,'hash-object','-w','--stdin'],{input:'fixture'}).toString().trim();const records=Array.from({length:19000},(_,i)=>`100644 ${hash}\tmissing/${String(i).padStart(5,'0')}-${'a'.repeat(225)}\0`).join('');execFileSync('git',['-C',f.workspace,'update-index','-z','--index-info'],{input:records});const p=await prepare(f.policy,packet(f.workspace));assert.equal(p.status,'prepared');await mkdir(path.join(f.workspace,'missing'));await writeFile(path.join(f.workspace,`missing/18999-${'a'.repeat(225)}`),'changed after approval');await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/workspace changed/);});
-test('settling pending cancellation polls after return cannot signal the former child',async()=>{
+test('settling pending cancellation polls after return cannot signal the former child',{skip:launchSkip},async()=>{
  const f=await fixture('poll-race'),p=await prepare(f.policy,packet(f.workspace));
  await writeFile(path.join(f.policy.state_dir,'runs','router-test','cancel.request'),'cancel');
  const script=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import {ChildProcess} from 'node:child_process';import assert from 'node:assert/strict';
@@ -677,14 +703,14 @@ test('prepared approval binds the PID namespace supervisor bytes',async()=>{
  await writeFile(statePath,JSON.stringify(state));
  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:state.approval_digest,approval_ref:'user approved fixture'}),/process supervisor changed/i);
 });
-test('final-message bytes count against the profile output limit',async()=>{
+test('final-message bytes count against the profile output limit',{skip:launchSkip},async()=>{
  const f=await fixture('final-loud'),limit=800;f.data.profiles['codex-readonly'].max_output_bytes=limit;
  await writeFile(f.policyPath,JSON.stringify(f.data));const policy=await loadPolicy(f.policyPath),p=await prepare(policy,packet(f.workspace));
  const result=await runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
  const dir=path.join(f.policy.state_dir,'runs','router-test'),stdout=await readFile(path.join(dir,'stdout.jsonl')),final=await readFile(path.join(dir,'agent-final.txt'));
  assert.equal(result.status,'output-limit');assert.ok(stdout.length<limit);assert.ok(stdout.length+final.length>limit);
 });
-test('unreadable final-message size cannot produce a successful return',async()=>{
+test('unreadable final-message size cannot produce a successful return',{skip:launchSkip},async()=>{
  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace)),finalPath=path.join(f.policy.state_dir,'runs','router-test','agent-final.txt');
  const script=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';import assert from 'node:assert/strict';
 const stat=fs.promises.stat;fs.promises.stat=(filename,...args)=>{if(String(filename)===${JSON.stringify(finalPath)}){const error=new Error('synthetic final size denied');error.code='EACCES';return Promise.reject(error);}return stat(filename,...args);};syncBuiltinESMExports();
@@ -693,13 +719,13 @@ const result=await runPrepared(await loadPolicy(${JSON.stringify(f.policyPath)})
 assert.equal(result.status,'failed');assert.match(result.error,/synthetic final size denied/);`;
  await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
 });
-test('late supervisor log-write failures cannot leave a run returned',async()=>{
+test('late supervisor log-write failures cannot leave a run returned',{skip:launchSkip},async()=>{
  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));
  await mkdir(path.join(f.policy.state_dir,'runs','router-test','stdout.jsonl'));
  const result=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'});
  assert.equal(result.status,'failed');assert.match(result.error,/EISDIR/);
 });
-test('approval expiry is rechecked after slow doctor work and before launch',async()=>{
+test('approval expiry is rechecked after slow doctor work and before launch',{skip:launchSkip},async()=>{
  const f=await fixture('slow-doctor'),p=await prepare(f.policy,packet(f.workspace));
  const statePath=path.join(f.policy.state_dir,'runs','router-test','status.json'),packetPath=path.join(f.policy.state_dir,'runs','router-test','packet.json'),state=JSON.parse(await readFile(path.join(f.policy.state_dir,'runs','router-test','status.json'),'utf8'));
  state.expires_at=new Date(Date.now()+700).toISOString();
@@ -718,7 +744,7 @@ test('undecodable tracked Git paths fail closed instead of colliding after repla
  execFileSync('git',['-C',f.workspace,'update-index','-z','--index-info'],{input:Buffer.concat([Buffer.from(`100644 ${hash}\t`),name,Buffer.from([0])])});
  await assert.rejects(()=>prepare(f.policy,packet(f.workspace)),/valid UTF-8/i);
 });
-test('executable replacement during doctor checks blocks the launch',async()=>{
+test('executable replacement during doctor checks blocks the launch',{skip:launchSkip},async()=>{
  const f=await fixture(),bin=f.data.profiles['codex-readonly'].executable,marker=path.join(f.root,'launched');
  const replacement=`#!/usr/bin/env node\nconst fs=require('node:fs');const args=process.argv.slice(2);if(args.includes('--help'))console.log('--ignore-user-config --sandbox --json --ephemeral --output-last-message');else if(args.includes('status'))console.log('Logged in using ChatGPT');else fs.writeFileSync(${JSON.stringify(marker)},'launched');\n`;
  await writeFile(bin,`#!/usr/bin/env node\nconst fs=require('node:fs');const args=process.argv.slice(2);if(args.includes('--help')){fs.writeFileSync(${JSON.stringify(bin)},${JSON.stringify(replacement)});console.log('--ignore-user-config --sandbox --json --ephemeral --output-last-message');}else if(args.includes('status'))console.log('Logged in using ChatGPT');\n`);
@@ -745,8 +771,113 @@ test('unsupported process-tree supervision fails before launch state is touched'
  const descriptor=Object.getOwnPropertyDescriptor(process,'platform');
  try {
   Object.defineProperty(process,'platform',{...descriptor,value:'win32'});
-  await assert.rejects(()=>runPrepared({},'unused'),/Linux PID namespaces/i);
+  await assert.rejects(()=>runPrepared({},'unused'),/Windows.*supervision/i);
  } finally {Object.defineProperty(process,'platform',descriptor);}
+});
+
+test('exceptional supervision still kills a SIGTERM-ignoring descendant',{skip:launchSkip},async()=>{
+ const f=await fixture('stubborn-orphan'),p=await prepare(f.policy,packet(f.workspace));
+ const originalKill=process.kill;let injected=false,killed=false,ownedGroup;
+ process.kill=(pid,signal)=>{
+  if(pid<0)ownedGroup=pid;
+  if(pid<0&&signal===0&&!injected){injected=true;throw new Error('injected supervisor failure');}
+  if(pid<0&&signal==='SIGKILL')killed=true;
+  return originalKill(pid,signal);
+ };
+ try {
+  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/injected supervisor failure/);
+  // Namespace teardown kills the descendant before the group probe; the
+  // process-group supervisor must escalate to SIGKILL itself.
+  if(p.process_supervisor_identity?.kind!==NAMESPACE_KIND)assert.equal(killed,true);
+  await new Promise(resolve=>setTimeout(resolve,3200));
+  await assert.rejects(()=>readFile(path.join(f.root,'orphan-marker')),{code:'ENOENT'});
+ } finally {
+  process.kill=originalKill;
+  if(ownedGroup){try{originalKill(ownedGroup,'SIGKILL');}catch(error){if(error.code!=='ESRCH')throw error;}}
+ }
+});
+
+test('Darwin denied group probes require evidence of a zombie-only or reaped group',async(t)=>{
+ for(const scenario of [
+  {name:'zombie-only detached group',states:'Z\nZ+\n',status:'returned'},
+  {name:'live member',states:'Z\nS\n'},
+  {name:'unrelated zombie',states:'Z\n',otherGroup:true},
+  {name:'empty inspection with persistent denial',states:'',confirmation:'EPERM'},
+  {name:'group reaped before empty listing',states:'',confirmation:'ESRCH',status:'returned'},
+  {name:'group reaped while polling after SIGTERM',states:'',psExit:1,confirmation:'ESRCH',transition:'poll',status:'needs-review'},
+  {name:'no-match listing with accessible group',states:'',psExit:1,confirmation:'alive'},
+  {name:'no-match listing with unexpected probe error',states:'',psExit:1,confirmation:'EINVAL'},
+  {name:'inspection error with diagnostic',states:'',psExit:1,diagnostic:'ps failed'},
+  {name:'malformed member',states:'? ?'},
+  {name:'unreadable inspection',states:'unreadable'},
+  {name:'zombie transition while polling',states:'Z\n',transition:'poll',status:'needs-review'},
+  {name:'zombie transition before SIGTERM',states:'Z\n',transition:'SIGTERM',status:'needs-review'},
+  {name:'zombie transition before SIGKILL',states:'Z\n',transition:'SIGKILL',status:'needs-review'},
+  {name:'denied SIGTERM with a live member',states:'Z\nS\n',transition:'SIGTERM'},
+  {name:'denied SIGKILL with unreadable inspection',states:'unreadable',transition:'SIGKILL'},
+ ])await t.test(scenario.name,async()=>{
+  // Prepare inside the Darwin-simulated process so the approval binds the
+  // process-group supervisor that macOS launches use.
+  const f=await fixture();
+  const script=`import assert from 'node:assert/strict';import cp from 'node:child_process';import {promisify} from 'node:util';import {syncBuiltinESMExports} from 'node:module';
+const realExec=promisify(cp.execFile),realKill=process.kill,{states,status,transition,otherGroup,psExit,diagnostic,confirmation}=${JSON.stringify(scenario)};
+let groupPid,inspectionCount=0,deniedProbes=0,pendingConfirmation=false,confirmedGone=false,confirmations=0;
+cp.execFile=Object.assign((...args)=>realExec(...args),{[promisify.custom]:async(file,args,...rest)=>{
+ if(file!=='/bin/ps')return realExec(file,args,...rest);
+ assert.deepEqual(args,['-x','-g',String(groupPid),'-o','pgid=,state=']);
+ inspectionCount++;
+ pendingConfirmation=Boolean(confirmation);
+ if(psExit)throw Object.assign(new Error('ps exited'),{code:psExit,stdout:'',stderr:diagnostic??'',signal:null,killed:false});
+ if(states==='unreadable')throw new Error('process inspection unavailable');
+ return {stdout:states.trim().split('\\n').filter(Boolean).map(state=>\`\${groupPid+(otherGroup?1:0)} \${state}\`).join('\\n'),stderr:''};
+}});
+syncBuiltinESMExports();Object.defineProperty(process,'platform',{value:'darwin'});
+let dead=!transition;
+process.kill=(pid,signal)=>{
+ if(pid>=0)return realKill(pid,signal);
+ if(pendingConfirmation)assert.equal(-pid,groupPid,'confirmation must probe the originally inspected group');
+ else groupPid=-pid;
+ if(signal===0){
+  if(pendingConfirmation){
+   pendingConfirmation=false;confirmations++;
+   if(confirmation==='alive')return true;
+   confirmedGone=confirmation==='ESRCH';
+   throw Object.assign(new Error('confirmation probe'),{code:confirmation});
+  }
+  if(confirmedGone)throw Object.assign(new Error('group gone'),{code:'ESRCH'});
+  if(!dead)return true;
+  deniedProbes++;
+  throw Object.assign(new Error('group probe denied'),{code:'EPERM'});
+ }
+ if(transition){
+  if(signal===(transition==='poll'?'SIGTERM':transition)){
+   dead=true;
+   if(transition!=='poll')throw Object.assign(new Error('group signal denied'),{code:'EPERM'});
+  }
+  return true;
+ }
+ return realKill(pid,signal);
+};
+const {loadPolicy}=await import(${JSON.stringify(new URL('../../runtime/execution-router/policy.mjs',import.meta.url).href)});
+const {runPrepared,prepare,inspect}=await import(${JSON.stringify(new URL('../../runtime/execution-router/dispatch.mjs',import.meta.url).href)});
+const policy=await loadPolicy(${JSON.stringify(f.policyPath)}),prepared=await prepare(policy,${JSON.stringify(packet(f.workspace))}),approval={approved_digest:prepared.approval_digest,approval_ref:'user approved fixture'};
+assert.equal(prepared.process_supervisor_identity?.kind,'posix-process-group');
+if(status){const result=await runPrepared(policy,'router-test',approval);assert.equal(result.status,status);assert.equal(result.verified,false);}
+else{await assert.rejects(()=>runPrepared(policy,'router-test',approval),{code:'EPERM'});const state=await inspect(policy,'router-test');assert.equal(state.status,'cleanup-uncertain');assert.equal(state.lock_retained,true);}
+assert.ok(inspectionCount>0,'denied probes must inspect the detached group');
+const next=await prepare(policy,${JSON.stringify(packet(f.workspace,{task_id:'next-task'}))}),nextApproval={...approval,approved_digest:next.approval_digest};
+dead=!transition;confirmedGone=false;
+if(status)assert.equal((await runPrepared(policy,'next-task',nextApproval)).status,status);
+else await assert.rejects(()=>runPrepared(policy,'next-task',nextApproval),/Workspace already has a run/);
+assert.equal(deniedProbes,inspectionCount,'each initial denial must be inspected');
+assert.equal(confirmations,confirmation?inspectionCount:0,'only empty no-match inspections get one confirmation');
+console.log(JSON.stringify({inspectionCount,runStatus:(await inspect(policy,'router-test')).status,lockRetained:(await inspect(policy,'router-test')).lock_retained??false}));`;
+  const {stdout}=await exec(process.execPath,['--input-type=module','-e',script],{timeout:10000});
+  const observed=JSON.parse(stdout.trim());
+  assert.ok(observed.inspectionCount>0);
+  assert.equal(observed.runStatus,scenario.status??'cleanup-uncertain');
+  assert.equal(observed.lockRetained,!scenario.status);
+ });
 });
 
 test('automatic launch keeps a trusted PID 1 ahead of the approved executable',()=>{
@@ -755,6 +886,24 @@ test('automatic launch keeps a trusted PID 1 ahead of the approved executable',(
  assert.equal(launch.path,identity.launcher.path);
  assert.deepEqual(launch.args.slice(0,6),['--user','--map-current-user','--pid','--fork','--kill-child=SIGKILL','--mount-proc']);
  assert.deepEqual(launch.args.slice(6),['--',identity.runtime.path,identity.init.path,'/approved/codex','exec','--json']);
+});
+test('the PID 1 helper reports child signals only on an explicit status channel',()=>{
+ const identity={kind:'linux-user-pid-namespace',launcher:{path:'/usr/bin/unshare'},runtime:{path:'/usr/bin/node'},init:{path:'/runtime/codex.mjs'}};
+ const launch=processSupervisor.launch(identity,'/approved/codex',['exec'],{statusChannel:true});
+ assert.equal(launch.statusChannel,true);
+ assert.deepEqual(launch.args.slice(6),['--',identity.runtime.path,identity.init.path,'--status-fd','/approved/codex','exec']);
+ assert.equal(processSupervisor.terminationSignal('{"signal":"SIGUSR2"}\n'),'SIGUSR2');
+ for(const report of ['','{"signal":"NOTASIGNAL"}','{"signal":9}','not json'])assert.equal(processSupervisor.terminationSignal(report),null);
+});
+test('macOS launches keep the owned process-group supervisor',async()=>{
+ const descriptor=Object.getOwnPropertyDescriptor(process,'platform');
+ try {
+  Object.defineProperty(process,'platform',{...descriptor,value:'darwin'});
+  const identity=await processSupervisor.identity({adapter:'codex',executable:'/approved/codex'});
+  assert.deepEqual(identity,{kind:'posix-process-group'});
+  assert.deepEqual(processSupervisor.launch(identity,'/approved/codex',['exec'],{statusChannel:true}),{path:'/approved/codex',args:['exec'],statusChannel:false});
+  assert.equal(await processSupervisor.identity({adapter:'manual'}),null);
+ } finally {Object.defineProperty(process,'platform',descriptor);}
 });
 
 test('isolated read-only profiles allow omitted protected branches',async()=>{
@@ -767,7 +916,7 @@ test('isolated read-only profiles allow omitted protected branches',async()=>{
  assert.equal((await prepare(policy,packet(linked))).status,'prepared');
 });
 
-test('returned writes on an agent-selected protected branch cannot be accepted',async()=>{
+test('returned writes on an agent-selected protected branch cannot be accepted',{skip:launchSkip},async()=>{
  const f=await fixture(),linked=path.join(f.root,'accept-linked');
  await exec('git',['-C',f.workspace,'worktree','add','-qb','accept-feature',linked]);
  f.data.workspace_roots=[f.root];f.data.protected_branches=['trunk'];
@@ -818,14 +967,14 @@ test('Git environment overrides cannot disguise a protected source checkout',asy
  } finally {for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });
 
-test('shutdown during child creation cancels the owned process before returning',async()=>{
+test('shutdown during child creation cancels the owned process before returning',{skip:launchSkip},async()=>{
  const f=await fixture('slow'),prepared=await prepare(f.policy,packet(f.workspace));
  const {default:childProcess}=await import('node:child_process');
  const {syncBuiltinESMExports}=await import('node:module');
  const original=childProcess.spawn;let injected=false;
  childProcess.spawn=function(command,...args){
   const child=original.call(this,command,...args);
-  if(command===f.policy.profiles['codex-readonly'].executable){injected=true;process.emit('SIGTERM');}
+  if(command===(prepared.process_supervisor_identity?.launcher?.path??prepared.executable_identity.path)){injected=true;process.emit('SIGTERM');}
   return child;
  };
  syncBuiltinESMExports();
@@ -836,7 +985,7 @@ test('shutdown during child creation cancels the owned process before returning'
 });
 
 
-test('test-only write sandbox cannot accept workspace edits',async()=>{
+test('test-only write sandbox cannot accept workspace edits',{skip:launchSkip},async()=>{
  const f=await fixture(),linked=path.join(f.root,'test-linked');
  await writeFile(path.join(f.workspace,'source.txt'),'original');
  await exec('git',['-C',f.workspace,'add','source.txt']);
@@ -856,7 +1005,7 @@ test('test-only write sandbox cannot accept workspace edits',async()=>{
 });
 
 
-test('oversized or unknown verification fields leave returned status unchanged',async()=>{
+test('oversized or unknown verification fields leave returned status unchanged',{skip:launchSkip},async()=>{
  const f=await fixture();const prepared=await prepare(f.policy,packet(f.workspace));
  await runPrepared(f.policy,'router-test',{approved_digest:prepared.approval_digest,approval_ref:'user approved fixture'});
  const evidence={verifier:'controller',summary:'Inspected output.',criteria:[{criterion:'Report the fixture result.',passed:true,evidence:'Expected output.'}],artifacts:[path.join(f.policy.state_dir,'runs','router-test','agent-final.txt')]};
@@ -880,7 +1029,7 @@ test('retargeting a tracked link through Git metadata invalidates approval',asyn
  await assert.rejects(()=>readFile(path.join(f.policy.state_dir,'runs','router-test','agent-final.txt')),{code:'ENOENT'});
 });
 
-test('Codex launch adapter retains fixed sandbox, network and configuration restrictions',async()=>{
+test('Codex launch adapter retains fixed sandbox, network and configuration restrictions',{skip:launchSkip},async()=>{
  const f=await fixture(),prepared=await prepare(f.policy,packet(f.workspace));
  const result=await runPrepared(f.policy,'router-test',{approved_digest:prepared.approval_digest,approval_ref:'user approved fixture'});
  assert.equal(result.status,'returned');
