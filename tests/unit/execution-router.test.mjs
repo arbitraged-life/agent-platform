@@ -66,6 +66,15 @@ test('routing contract v2 uses neutral direct and delegated labels',()=>{
  assert.equal(routeTask({contract_version:2,delegate_available:true,local_available:false,delegate_reason:'execution-lifecycle',delegate_detail:'Independent remote loop'}).route,'delegated-agent');
  assert.equal(routeTask({contract_version:2,delegate_available:false,local_available:true,delegate_reason:'local-harness',delegate_detail:'Local tooling'}).route,'direct-local');
 });
+test('v2 prefers an eligible lifecycle delegate and respects the scope of any fallback', () => {
+  const portable = {
+    contract_version: 2,
+    delegate_reason: 'execution-lifecycle',
+    delegate_detail: 'The selected environment can run an isolated edit/test loop.',
+  };
+  assert.equal(routeTask({ ...portable, delegate_available: true, local_available: true }).route, 'delegated-agent');
+  assert.equal(routeTask({ ...portable, delegate_available: false, local_available: false }).route, 'needs-user');
+});
 test('routing contract v2 host-required handoff cannot downgrade to direct execution',()=>{
  const facts={contract_version:2,host_delegation_required:true,native_available:true,local_available:true,delegate_reason:'execution-lifecycle',delegate_detail:'Host must perform the task'};
  assert.equal(routeTask({...facts,delegate_available:false}).route,'needs-user');

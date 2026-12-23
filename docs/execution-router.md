@@ -70,6 +70,15 @@ never dispatch host-bound work from an unverified result. Source publication
 does not establish this installed capability. The routing contract does not
 itself authorize a launch or bypass task, policy, or approval checks.
 
+V2 availability describes eligibility for the exact operation. A trusted host
+adapter applies the consumer's locality preference before calling `routeTask`.
+For example, a cloud-first adapter passes `local_available: false` for
+portable work even with a reachable local shell. An authorized managed task
+with an independent edit/test loop supplies `delegate_available: true` and a
+concrete delegation reason. Reserve `host_delegation_required` for a boundary
+the host actually enforces. Provider and environment selection stay with the
+adapter. See the [host procedure](../skills/execution-router/references/chatgpt-host.md#selecting-an-engineering-environment).
+
 ## Ownership
 
 - `skills/execution-router/`: portable workflow and contract.
