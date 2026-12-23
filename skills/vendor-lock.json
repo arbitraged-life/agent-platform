@@ -1,0 +1,1289 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "anthropic-skills": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "repository": "https://github.com/anthropics/skills",
+      "license": "Apache-2.0",
+      "license_files": {},
+      "skills": {
+        "frontend-design": "skills/frontend-design",
+        "docx": "skills/docx",
+        "xlsx": "skills/xlsx",
+        "pptx": "skills/pptx"
+      }
+    },
+    "awesome-copilot": {
+      "commit": "661f6a79af554bc8dde726805b757a35b3a6224a",
+      "repository": "https://github.com/github/awesome-copilot",
+      "license": "MIT",
+      "license_files": {
+        "licenses/awesome-copilot-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823"
+        }
+      },
+      "skills": {
+        "acquire-codebase-knowledge": "skills/acquire-codebase-knowledge",
+        "codeql": "skills/codeql"
+      }
+    },
+    "caveman": {
+      "commit": "c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97",
+      "repository": "https://github.com/JuliusBrussee/caveman",
+      "license": "Apache-2.0",
+      "license_files": {
+        "licenses/caveman-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "licenses/caveman-NOTICE": {
+          "upstream_path": "NOTICE",
+          "sha256": "14a6f7ba4406a876c904dd2a167cd4f05d348cb3e53af2a3c5164b724ba7c129"
+        }
+      },
+      "skills": {
+        "caveman": "skills/caveman"
+      }
+    },
+    "turnstile": {
+      "commit": "a1a43d22585ad23bc4e51dc45dd70be030315939",
+      "repository": "https://github.com/cloudflare/skills",
+      "license": "Apache-2.0",
+      "license_files": {
+        "licenses/cloudflare-turnstile-spin-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+        }
+      },
+      "skills": {
+        "turnstile-spin": "skills/turnstile-spin"
+      }
+    },
+    "headroom": {
+      "commit": "5bb695a68a4775f595914b26ad1a0971eb2939d6",
+      "repository": "https://github.com/headroomlabs-ai/headroom",
+      "license": "Apache-2.0",
+      "license_files": {
+        "licenses/headroom-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "f14dd440c8e3152b4d4d324615de8251ddb011dc81f484daad0b6902093539cc"
+        },
+        "licenses/headroom-NOTICE": {
+          "upstream_path": "NOTICE",
+          "sha256": "88dc0f4a90a8742dcdd1c61e19050b73a9dba7e45ec9ac41a62ba0ae005aa6aa"
+        }
+      },
+      "skills": {
+        "headroom": "skills/headroom"
+      }
+    },
+    "i-have-adhd": {
+      "commit": "658a9d0ff51e087300d864d8fa3569426337f997",
+      "repository": "https://github.com/ayghri/i-have-adhd",
+      "license": "MIT",
+      "license_files": {
+        "licenses/i-have-adhd-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "8acbb618089b738404f76ac60fca1aaa995d9a87995eddf95f0b777acd7f7d2c"
+        }
+      },
+      "skills": {
+        "i-have-adhd": "skills/i-have-adhd"
+      }
+    },
+    "ponytail": {
+      "commit": "5cc61361772831d090f2f4c37129580d3be692ff",
+      "repository": "https://github.com/DietrichGebert/ponytail",
+      "license": "MIT",
+      "license_files": {
+        "licenses/ponytail-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab"
+        }
+      },
+      "skills": {
+        "ponytail": "skills/ponytail"
+      }
+    },
+    "scientific-agent-skills": {
+      "commit": "06ce43d059369d7e1d7c3dad9f9df57c120f9368",
+      "repository": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "license": "MIT",
+      "license_files": {
+        "licenses/scientific-agent-skills-LICENSE.md": {
+          "upstream_path": "LICENSE.md",
+          "sha256": "09b02a3c9df3053c55531d503357a9c7cde275970e6c3ceaa1ddf5f0e90b40c1"
+        }
+      },
+      "skills": {
+        "markitdown": "skills/markitdown"
+      }
+    },
+    "skillspector": {
+      "commit": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+      "repository": "https://github.com/NVIDIA/SkillSpector",
+      "license": "Apache-2.0",
+      "license_files": {
+        "licenses/skillspector-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "9f8785b47596b2993a17a3fa8d747ae63126a2c5e80a9e77195a907273d71839"
+        }
+      },
+      "skills": {
+        "skill-inspector": "skills/skill-inspector"
+      }
+    },
+    "strix": {
+      "commit": "0ac7e0ee646a00a29edbd771ef265141e39dc207",
+      "repository": "https://github.com/usestrix/strix",
+      "license": "Apache-2.0",
+      "license_files": {
+        "licenses/strix-LICENSE": {
+          "upstream_path": "LICENSE",
+          "sha256": "7db9697134251e314bd8d39257fe170c98b3e2ad9b2ed67e97acaf9613e7b9e3"
+        }
+      },
+      "skills": {
+        "penetration-testing-with-strix": "skills/penetration-testing-with-strix"
+      }
+    }
+  },
+  "files": {
+    "skills/acquire-codebase-knowledge/SKILL.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/SKILL.md",
+      "sha256": "a86527533d2ee4df27063af24402b9e1a345c33bba3cf423c96da7cdb3864a60"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/ARCHITECTURE.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/ARCHITECTURE.md",
+      "sha256": "3b7a958d153c037a6fc19e35e7e9792650d747491340d83ba831714b6ca02b6c"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/CONCERNS.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/CONCERNS.md",
+      "sha256": "d714bef20a5ed8fee1ab5e01041abd18f1d95b93d455e82b371031a6675b6430"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/CONVENTIONS.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/CONVENTIONS.md",
+      "sha256": "c20c1dca3226992b785229b4ba2c08caada775bd0e26a85f1185d0600b6f2a37"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/INTEGRATIONS.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/INTEGRATIONS.md",
+      "sha256": "60930c9b9aecf63e9c1c19a597bfaba6cab5f44d687e2c751cf034ffe962af25"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/STACK.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/STACK.md",
+      "sha256": "0faf167cb857c14f4f8fbdbebf58727440d80c275fa483dedd7a08e2ac3ebe12"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/STRUCTURE.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/STRUCTURE.md",
+      "sha256": "29a5a387c894135c41c74a1b3e629ece88707c0a56aa9e4153ec9682f5c0c373"
+    },
+    "skills/acquire-codebase-knowledge/assets/templates/TESTING.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/assets/templates/TESTING.md",
+      "sha256": "941a0f400441660a5fb9a28f43318f4a13f1a1c79e8cfac03cdf893cd6c3db85"
+    },
+    "skills/acquire-codebase-knowledge/references/inquiry-checkpoints.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/references/inquiry-checkpoints.md",
+      "sha256": "d06d9de9b30ebfe73a8f1034bfc1f2c4b68e45bd8425d56df8e4d48f06673dce"
+    },
+    "skills/acquire-codebase-knowledge/references/stack-detection.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/references/stack-detection.md",
+      "sha256": "9baaaaadbebdfd53099875a9f4920d2fcb236efe040655a2d43217a6a31a4c9f"
+    },
+    "skills/acquire-codebase-knowledge/scripts/scan.py": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/acquire-codebase-knowledge/scripts/scan.py",
+      "sha256": "193d5b9f73a71d6ecc2f39f13f33d96be49d675abe83f5857ddbdc4ae21b7bd9"
+    },
+    "skills/caveman/README.md": {
+      "source": "caveman",
+      "upstream_path": "skills/caveman/README.md",
+      "sha256": "e8b22f37ccb204bd00cdf98c723c0df37aeda1f5863e9ad1d634f5c839d99e5d"
+    },
+    "skills/caveman/SKILL.md": {
+      "source": "caveman",
+      "upstream_path": "skills/caveman/SKILL.md",
+      "sha256": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b"
+    },
+    "skills/codeql/SKILL.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/SKILL.md",
+      "sha256": "81503394c7c0595756d18a47e0b626dfd1dc6cf4673d40e9be23349a66fa5d27"
+    },
+    "skills/codeql/references/alert-management.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/references/alert-management.md",
+      "sha256": "998d51889e97525603519cc329b10b7e8887570b5bcedf66d8f4b4f466df192e"
+    },
+    "skills/codeql/references/cli-commands.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/references/cli-commands.md",
+      "sha256": "6e3067deb4762399da90bbb60bbd3a32329003bff67e419e3bdb8d3691e2b97c"
+    },
+    "skills/codeql/references/compiled-languages.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/references/compiled-languages.md",
+      "sha256": "4e2a5c5ef8e4d3191c22fc3d0f9fabf30d01a3ebf736e77101169aa1277dfb2d"
+    },
+    "skills/codeql/references/sarif-output.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/references/sarif-output.md",
+      "sha256": "c389d24b6ad3eff33ece4d79ec42ce7696cdc2a42d7dc3177d9506c64e3c8cb3"
+    },
+    "skills/codeql/references/troubleshooting.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/references/troubleshooting.md",
+      "sha256": "018e8b0e57668ee9dcb159f0793324ee91128d0318f671624d84df5bac4d20d8"
+    },
+    "skills/codeql/references/workflow-configuration.md": {
+      "source": "awesome-copilot",
+      "upstream_path": "skills/codeql/references/workflow-configuration.md",
+      "sha256": "76ed214c3b7eb827fea7d0c283b04f627ac0e4c23ee090e04ef5681001d3f96f"
+    },
+    "skills/docx/LICENSE.txt": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/LICENSE.txt",
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+    },
+    "skills/docx/SKILL.md": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/SKILL.md",
+      "sha256": "895d5aa6c4cd98e4aed4c995d846f056f3549086e79bcd6617afea6014f82288"
+    },
+    "skills/docx/scripts/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/__init__.py",
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    },
+    "skills/docx/scripts/accept_changes.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/accept_changes.py",
+      "sha256": "0c991d2bc7304a1248e9f3bf9b1498f0b6e76641fc457e7cbd73c99b4eef3a74"
+    },
+    "skills/docx/scripts/comment.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/comment.py",
+      "sha256": "37d116e5f56bb142b208c6c6a4bbcf960495abf470ddb7c6675ccfac864ba3d7"
+    },
+    "skills/docx/scripts/merge_runs.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/merge_runs.py",
+      "sha256": "3ab367fd7fba4647943d0aa5e65203b15458551410f5ffc821d902616a4b9f40"
+    },
+    "skills/docx/scripts/office/helpers/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/helpers/__init__.py",
+      "sha256": "5c456ffc522900399b5f9402f92d66aaf2d9f87655d236c69f60bf07f4fd7c9b"
+    },
+    "skills/docx/scripts/office/helpers/pptx_chart.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/helpers/pptx_chart.py",
+      "sha256": "aed734e9a6c743ae712fc228c868bf0f6abcfb6a53549eefb19081b15d240fda"
+    },
+    "skills/docx/scripts/office/helpers/pptx_slide.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/helpers/pptx_slide.py",
+      "sha256": "06fe06953bf038826b85ecc142f4dc9299a37fa0c4e4dd9b00b10486df33524d"
+    },
+    "skills/docx/scripts/office/helpers/pptx_theme.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/helpers/pptx_theme.py",
+      "sha256": "ebb54c56e9c13807f5f98f0cae22d47cdd0162da8525eaa664e3f2c8c8d6bb03"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd",
+      "sha256": "41b93bd8857cc68b1e43be2806a872d736a9bdd6566900062d8fdb57d7bbb354"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd",
+      "sha256": "3fd0586f2637b98bb9886f0e0b67d89e1cc987c2d158cc7deb5f5b9890ced412"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd",
+      "sha256": "29b254ee0d10414a8504b5a08149c7baec35a60d5ff607d6b3f492aa36815f40"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd",
+      "sha256": "5cb76dabd8b97d1e9308a1700b90c20139be4d50792d21a7f09789f5cccd6026"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd",
+      "sha256": "5375417f0f5394b8dd1a7035b9679151f19a6b65df309dec10cfb4a420cb00e9"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd",
+      "sha256": "5d389d42befbebd91945d620242347caecd3367f9a3a7cf8d97949507ae1f53c"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd",
+      "sha256": "b4532b6d258832953fbb3ee4c711f4fe25d3faf46a10644b2505f17010d01e88"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd",
+      "sha256": "bdad416b096b61d37b71603b2c949484f9070c830bdaeba93bf35e15c8900614"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd",
+      "sha256": "d173c3e5d61e42e2e3a97226c632fd2ab7cc481fc4e492365b87024ab546daff"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd",
+      "sha256": "3c6709101c6aaa82888df5d8795c33f9e857196790eb320d9194e64be2b6bdd8"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd",
+      "sha256": "0b364451dc36a48dd6dae0f3b6ada05fd9b71e5208211f8ee5537d7e51a587e2"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd",
+      "sha256": "e2abacbb9a55ce1365f8961bc1b1395bbc811e512b111000d8c333f98458dece"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd",
+      "sha256": "0ef4bb354ff44b923564c4ddbdda5987919d220225129ec94614a618ceafc281"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd",
+      "sha256": "0d103b99a4a8652f8871552a69d42d2a3760ac6a5e3ef02d979c4273257ff6a4"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd",
+      "sha256": "9c085407751b9061c1f996f6c39ce58451be22a8d334f09175f0e89e42736285"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd",
+      "sha256": "bc92e36ccd233722d4c5869bec71ddc7b12e2df56059942cce5a39065cc9c368"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd",
+      "sha256": "7b5b7413e2c895b1e148e82e292a117d53c7ec65b0696c992edca57b61b4a74b"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd",
+      "sha256": "3213ef1631606250f5010b42cad7ef716f7c59426367798e33c374c0ec391d3a"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd",
+      "sha256": "12264f3c03d738311cd9237d212f1c07479e70f0cbe1ae725d29b36539aef637"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd",
+      "sha256": "beffeed56945c22a77440122c8bdc426f3fcbe7f3b12ea0976c770d1f8d54578"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd",
+      "sha256": "f5ee623b08b6a66935e5aced2f5d8ad0fc71bf9e8e833cd490150c0fa94b8763"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd",
+      "sha256": "585bedc1313b40888dcc544cb74cd939a105ee674f3b1d3aa1cc6d34f70ff155"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd",
+      "sha256": "133c9f64a5c5d573b78d0a474122b22506d8eadb5e063f67cdbbb8fa2f161d0e"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd",
+      "sha256": "6bdeb169c3717eb01108853bd9fc5a3750fb1fa5b82abbdd854d49855a40f519"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd",
+      "sha256": "475dcae1e7d1ea46232db6f8481040c15e53a52a3c256831d3df204212b0e831"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd",
+      "sha256": "c2dd9f61f892deae6acd8d20771ea79b12018af25f3bf8d06639c8542d218cfd"
+    },
+    "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd",
+      "sha256": "a539aa2fb154fa50e0f5cc97e6ad7cbc66f8ec3e3746f61ec6a8b0d5d15ecdf2"
+    },
+    "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd",
+      "sha256": "9e0b7209fc69ab11987900404540969976000c5ebe4d4f58c43dc3842886bf3a"
+    },
+    "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd",
+      "sha256": "451958454e8588dfc7cd945981ada142ca06ff3307937f5700df059c2b307fa8"
+    },
+    "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd",
+      "sha256": "6de111e11403f7cd49027400755bae0ea1cabef2815f09bd40a24f0017613b24"
+    },
+    "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd",
+      "sha256": "f565adfef5a502044abc3a9153e157edc25af78304d335994afb958874b15e26"
+    },
+    "skills/docx/scripts/office/schemas/mce/mc.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/mce/mc.xsd",
+      "sha256": "3a37e461ecf5a8670fdec34029703401f8728ab9c96ec1739a6ae58d55212413"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-2010.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-2010.xsd",
+      "sha256": "568b26ee156cb9549aa439ca2158965f77b7c1602b7e0316f40ac6cf586e35f2"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-2012.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-2012.xsd",
+      "sha256": "0fa75578a000439a7988ba0c59fdc69f774bbd416cbacc14d07125b3f686cb74"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-2018.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-2018.xsd",
+      "sha256": "be0ff793a22dd31384650c3a4da14c2fa8062751c2e97b0e5ee852bda13c60ad"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-cex-2018.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-cex-2018.xsd",
+      "sha256": "fddc2b880cabb9005aebbc7e783e53c19fec1c03df7d0e2f2076a33a0fdfd081"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-cid-2016.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-cid-2016.xsd",
+      "sha256": "127ca209fa73d7cb708449cb355c871867948a96e4a74f7bf5811ef62d17991d"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd",
+      "sha256": "842e7163409c8d74f4d7088a8bc99500d80bc75332681a0980055b08f374a604"
+    },
+    "skills/docx/scripts/office/schemas/microsoft/wml-symex-2015.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/schemas/microsoft/wml-symex-2015.xsd",
+      "sha256": "16f6f8072249f431370723c2cd8974672e0d9c897e00e97dd918079df934871b"
+    },
+    "skills/docx/scripts/office/soffice.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/soffice.py",
+      "sha256": "bcfa227707681ffbecc0f0af5c4e7155407b3baaf5cec5cdd41387c97cdd40c7"
+    },
+    "skills/docx/scripts/office/validate.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/validate.py",
+      "sha256": "8c10ec61d8e880877515019e1fe8fab9a1f590c9e50ed0631418e960aca1e313"
+    },
+    "skills/docx/scripts/office/validators/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/validators/__init__.py",
+      "sha256": "83e0f035c5abea238d3f2c3968afbd511ed022b527b7c9cb60a9434cc34ff987"
+    },
+    "skills/docx/scripts/office/validators/base.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/validators/base.py",
+      "sha256": "6129ec6a4fc0a4aa78af1434f9baa73994cc24d3261afda4e680e00f215cbf3b"
+    },
+    "skills/docx/scripts/office/validators/docx.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/validators/docx.py",
+      "sha256": "7b0f1a23c9cd9ff07187d9d7d359f62317f94a5e389d63fd19766e1688a195a2"
+    },
+    "skills/docx/scripts/office/validators/pptx.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/validators/pptx.py",
+      "sha256": "3a100ec5f00ae183bca67f4aaa8e3e902caee60254e141b8120f32c53d85cee7"
+    },
+    "skills/docx/scripts/office/validators/redlining.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/office/validators/redlining.py",
+      "sha256": "f9c4455adc32b3890d5203d6c25d868d98d7e970bbad76b686f502950737599a"
+    },
+    "skills/docx/scripts/templates/comments.xml": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/templates/comments.xml",
+      "sha256": "a08ba83ee8790ac9e3dc61921f4988f19edd7e06ac09d6f1897a877c1581818d"
+    },
+    "skills/docx/scripts/templates/commentsExtended.xml": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/templates/commentsExtended.xml",
+      "sha256": "544eeecfeceed4b468fff163cd9c366d33641c8b8ab691ce002576197846afe8"
+    },
+    "skills/docx/scripts/templates/commentsExtensible.xml": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/templates/commentsExtensible.xml",
+      "sha256": "bad10b3283e6ad6e7ef6d1ca5169683721ed690ee331282c65df04017e080631"
+    },
+    "skills/docx/scripts/templates/commentsIds.xml": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/templates/commentsIds.xml",
+      "sha256": "db20f9616e004ec42ef736e80c2384e45db0f8d1194d31dc8b37c7d6ecdd6420"
+    },
+    "skills/docx/scripts/templates/people.xml": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/docx/scripts/templates/people.xml",
+      "sha256": "056f63aa1197fd8c9dda980c9f1b9ff016fd5fa4a462df8aec5f384f39d23e37"
+    },
+    "skills/frontend-design/LICENSE.txt": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/frontend-design/LICENSE.txt",
+      "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+    },
+    "skills/frontend-design/SKILL.md": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/frontend-design/SKILL.md",
+      "sha256": "d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3"
+    },
+    "skills/headroom/SKILL.md": {
+      "source": "headroom",
+      "upstream_path": "skills/headroom/SKILL.md",
+      "sha256": "75d8348ff7ef38f7c2697ecfc406c7c2f6264ecc043ade8b1e95a7234b9bda32"
+    },
+    "skills/i-have-adhd/SKILL.md": {
+      "source": "i-have-adhd",
+      "upstream_path": "skills/i-have-adhd/SKILL.md",
+      "sha256": "88955c019bbb1419ff4b49dbb1f80a867467de6233d7865af2e06a7d7b76c7d3"
+    },
+    "skills/i-have-adhd/agents/gemini.toml": {
+      "source": "i-have-adhd",
+      "upstream_path": "skills/i-have-adhd/agents/gemini.toml",
+      "sha256": "e1a26c1b9f5772f8321f914407a0b1dfee47c20aa32fbb8c76e7b1d72a05f449"
+    },
+    "skills/i-have-adhd/agents/openai.yaml": {
+      "source": "i-have-adhd",
+      "upstream_path": "skills/i-have-adhd/agents/openai.yaml",
+      "sha256": "2c51291283dcefdca43ca6b0c08172f225c7c26a9783ec444d6bdfa51ca96f8f"
+    },
+    "skills/markitdown/SKILL.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/SKILL.md",
+      "sha256": "8c165c18ceaddc9367dd74f65fd60e42c1c3de9d180828ae1ff09a001af42339"
+    },
+    "skills/markitdown/references/api_reference.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/api_reference.md",
+      "sha256": "79936dc3cc52c3954a1326e995edd43d97d1b03d3bb4d867ca861fe1a31a3f4f"
+    },
+    "skills/markitdown/references/cloud_and_ocr.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/cloud_and_ocr.md",
+      "sha256": "b6699e835f96e3a6e97d12a1a66871a68c38cbcadf9bf0e28f694d4edfadc319"
+    },
+    "skills/markitdown/references/file_formats.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/file_formats.md",
+      "sha256": "58cc49fa63cff5ea8fd73fc7915a43d2ab822c3b338976758a933919cf0acf7e"
+    },
+    "skills/markitdown/references/mcp_and_plugins.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/mcp_and_plugins.md",
+      "sha256": "98a97fd541b1abe8edb694d8c6af73797664251d9a89c731a54ef7d216ca8e39"
+    },
+    "skills/markitdown/references/migration.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/migration.md",
+      "sha256": "b2966652252d265165809f37d14db136f03ae8469dd604760a08d02f85d11de8"
+    },
+    "skills/markitdown/references/security.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/security.md",
+      "sha256": "42d01ddb6fdf601647b605b485353c8080c2d22fc45429ceb6cc302636a9fd0b"
+    },
+    "skills/markitdown/references/workflows.md": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/references/workflows.md",
+      "sha256": "06f81ea6888626acd667af314f7faa2ee45fd29c7d371049bd3ca9a876e934b6"
+    },
+    "skills/markitdown/scripts/batch_convert.py": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/scripts/batch_convert.py",
+      "sha256": "13e64df33ae0c66ebf1ca71e1650de98a4bc4491d429be9067991f1fb7aa9f4f"
+    },
+    "skills/markitdown/scripts/convert_literature.py": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/scripts/convert_literature.py",
+      "sha256": "6c28a9b005a252bcfbab4e1a637129f7be30f9f154bb7bb5adb67cf5361b0aed"
+    },
+    "skills/markitdown/scripts/inspect_installation.py": {
+      "source": "scientific-agent-skills",
+      "upstream_path": "skills/markitdown/scripts/inspect_installation.py",
+      "sha256": "4b5443c518a7d4f73bc23f0394fe3232581bcfd467f230b6c866212e20e199ce"
+    },
+    "skills/penetration-testing-with-strix/SKILL.md": {
+      "source": "strix",
+      "upstream_path": "skills/penetration-testing-with-strix/SKILL.md",
+      "sha256": "d70bc1c9fc5c4557ae072467731eed0ff755a25d3e3aff958dc7d4a1ab615915"
+    },
+    "skills/ponytail/SKILL.md": {
+      "source": "ponytail",
+      "upstream_path": "skills/ponytail/SKILL.md",
+      "sha256": "9badd22a32e19cb884e46dfa8d3aae82bb81dfa5484105b8b4f0262df823a509"
+    },
+    "skills/pptx/LICENSE.txt": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/LICENSE.txt",
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+    },
+    "skills/pptx/SKILL.md": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/SKILL.md",
+      "sha256": "598c981d93f2173b251f86a4bc94e9fb4e4f5ddaa314ba2dd4eca24b7a07808e"
+    },
+    "skills/pptx/scripts/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "skills/pptx/scripts/add_slide.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/add_slide.py",
+      "sha256": "23a4c66a9f43e651189cbc9f82ba0a8271d19dc8d44cf0c426dda66f7eb6a93a"
+    },
+    "skills/pptx/scripts/apply_theme.js": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/apply_theme.js",
+      "sha256": "e440b33c43f2e707076cb64b57ca926ce886564b115c19ee23ac487bdb1a6259"
+    },
+    "skills/pptx/scripts/clean.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/clean.py",
+      "sha256": "5c808cd4dff7e02661ef3c68b5917f4e25097cc6610c92a3a7df4a6366a5c3c1"
+    },
+    "skills/pptx/scripts/office/helpers/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/helpers/__init__.py",
+      "sha256": "5c456ffc522900399b5f9402f92d66aaf2d9f87655d236c69f60bf07f4fd7c9b"
+    },
+    "skills/pptx/scripts/office/helpers/pptx_chart.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/helpers/pptx_chart.py",
+      "sha256": "aed734e9a6c743ae712fc228c868bf0f6abcfb6a53549eefb19081b15d240fda"
+    },
+    "skills/pptx/scripts/office/helpers/pptx_slide.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/helpers/pptx_slide.py",
+      "sha256": "06fe06953bf038826b85ecc142f4dc9299a37fa0c4e4dd9b00b10486df33524d"
+    },
+    "skills/pptx/scripts/office/helpers/pptx_theme.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/helpers/pptx_theme.py",
+      "sha256": "ebb54c56e9c13807f5f98f0cae22d47cdd0162da8525eaa664e3f2c8c8d6bb03"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd",
+      "sha256": "41b93bd8857cc68b1e43be2806a872d736a9bdd6566900062d8fdb57d7bbb354"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd",
+      "sha256": "3fd0586f2637b98bb9886f0e0b67d89e1cc987c2d158cc7deb5f5b9890ced412"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd",
+      "sha256": "29b254ee0d10414a8504b5a08149c7baec35a60d5ff607d6b3f492aa36815f40"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd",
+      "sha256": "5cb76dabd8b97d1e9308a1700b90c20139be4d50792d21a7f09789f5cccd6026"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd",
+      "sha256": "5375417f0f5394b8dd1a7035b9679151f19a6b65df309dec10cfb4a420cb00e9"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd",
+      "sha256": "5d389d42befbebd91945d620242347caecd3367f9a3a7cf8d97949507ae1f53c"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd",
+      "sha256": "b4532b6d258832953fbb3ee4c711f4fe25d3faf46a10644b2505f17010d01e88"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd",
+      "sha256": "bdad416b096b61d37b71603b2c949484f9070c830bdaeba93bf35e15c8900614"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd",
+      "sha256": "d173c3e5d61e42e2e3a97226c632fd2ab7cc481fc4e492365b87024ab546daff"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd",
+      "sha256": "3c6709101c6aaa82888df5d8795c33f9e857196790eb320d9194e64be2b6bdd8"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd",
+      "sha256": "0b364451dc36a48dd6dae0f3b6ada05fd9b71e5208211f8ee5537d7e51a587e2"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd",
+      "sha256": "e2abacbb9a55ce1365f8961bc1b1395bbc811e512b111000d8c333f98458dece"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd",
+      "sha256": "0ef4bb354ff44b923564c4ddbdda5987919d220225129ec94614a618ceafc281"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd",
+      "sha256": "0d103b99a4a8652f8871552a69d42d2a3760ac6a5e3ef02d979c4273257ff6a4"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd",
+      "sha256": "9c085407751b9061c1f996f6c39ce58451be22a8d334f09175f0e89e42736285"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd",
+      "sha256": "bc92e36ccd233722d4c5869bec71ddc7b12e2df56059942cce5a39065cc9c368"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd",
+      "sha256": "7b5b7413e2c895b1e148e82e292a117d53c7ec65b0696c992edca57b61b4a74b"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd",
+      "sha256": "3213ef1631606250f5010b42cad7ef716f7c59426367798e33c374c0ec391d3a"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd",
+      "sha256": "12264f3c03d738311cd9237d212f1c07479e70f0cbe1ae725d29b36539aef637"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd",
+      "sha256": "beffeed56945c22a77440122c8bdc426f3fcbe7f3b12ea0976c770d1f8d54578"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd",
+      "sha256": "f5ee623b08b6a66935e5aced2f5d8ad0fc71bf9e8e833cd490150c0fa94b8763"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd",
+      "sha256": "585bedc1313b40888dcc544cb74cd939a105ee674f3b1d3aa1cc6d34f70ff155"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd",
+      "sha256": "133c9f64a5c5d573b78d0a474122b22506d8eadb5e063f67cdbbb8fa2f161d0e"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd",
+      "sha256": "6bdeb169c3717eb01108853bd9fc5a3750fb1fa5b82abbdd854d49855a40f519"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd",
+      "sha256": "475dcae1e7d1ea46232db6f8481040c15e53a52a3c256831d3df204212b0e831"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd",
+      "sha256": "c2dd9f61f892deae6acd8d20771ea79b12018af25f3bf8d06639c8542d218cfd"
+    },
+    "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd",
+      "sha256": "a539aa2fb154fa50e0f5cc97e6ad7cbc66f8ec3e3746f61ec6a8b0d5d15ecdf2"
+    },
+    "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd",
+      "sha256": "9e0b7209fc69ab11987900404540969976000c5ebe4d4f58c43dc3842886bf3a"
+    },
+    "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd",
+      "sha256": "451958454e8588dfc7cd945981ada142ca06ff3307937f5700df059c2b307fa8"
+    },
+    "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd",
+      "sha256": "6de111e11403f7cd49027400755bae0ea1cabef2815f09bd40a24f0017613b24"
+    },
+    "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd",
+      "sha256": "f565adfef5a502044abc3a9153e157edc25af78304d335994afb958874b15e26"
+    },
+    "skills/pptx/scripts/office/schemas/mce/mc.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/mce/mc.xsd",
+      "sha256": "3a37e461ecf5a8670fdec34029703401f8728ab9c96ec1739a6ae58d55212413"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-2010.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-2010.xsd",
+      "sha256": "568b26ee156cb9549aa439ca2158965f77b7c1602b7e0316f40ac6cf586e35f2"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-2012.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-2012.xsd",
+      "sha256": "0fa75578a000439a7988ba0c59fdc69f774bbd416cbacc14d07125b3f686cb74"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-2018.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-2018.xsd",
+      "sha256": "be0ff793a22dd31384650c3a4da14c2fa8062751c2e97b0e5ee852bda13c60ad"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-cex-2018.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-cex-2018.xsd",
+      "sha256": "fddc2b880cabb9005aebbc7e783e53c19fec1c03df7d0e2f2076a33a0fdfd081"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-cid-2016.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-cid-2016.xsd",
+      "sha256": "127ca209fa73d7cb708449cb355c871867948a96e4a74f7bf5811ef62d17991d"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd",
+      "sha256": "842e7163409c8d74f4d7088a8bc99500d80bc75332681a0980055b08f374a604"
+    },
+    "skills/pptx/scripts/office/schemas/microsoft/wml-symex-2015.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/schemas/microsoft/wml-symex-2015.xsd",
+      "sha256": "16f6f8072249f431370723c2cd8974672e0d9c897e00e97dd918079df934871b"
+    },
+    "skills/pptx/scripts/office/soffice.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/soffice.py",
+      "sha256": "bcfa227707681ffbecc0f0af5c4e7155407b3baaf5cec5cdd41387c97cdd40c7"
+    },
+    "skills/pptx/scripts/office/validate.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/validate.py",
+      "sha256": "8c10ec61d8e880877515019e1fe8fab9a1f590c9e50ed0631418e960aca1e313"
+    },
+    "skills/pptx/scripts/office/validators/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/validators/__init__.py",
+      "sha256": "83e0f035c5abea238d3f2c3968afbd511ed022b527b7c9cb60a9434cc34ff987"
+    },
+    "skills/pptx/scripts/office/validators/base.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/validators/base.py",
+      "sha256": "6129ec6a4fc0a4aa78af1434f9baa73994cc24d3261afda4e680e00f215cbf3b"
+    },
+    "skills/pptx/scripts/office/validators/docx.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/validators/docx.py",
+      "sha256": "7b0f1a23c9cd9ff07187d9d7d359f62317f94a5e389d63fd19766e1688a195a2"
+    },
+    "skills/pptx/scripts/office/validators/pptx.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/validators/pptx.py",
+      "sha256": "3a100ec5f00ae183bca67f4aaa8e3e902caee60254e141b8120f32c53d85cee7"
+    },
+    "skills/pptx/scripts/office/validators/redlining.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/office/validators/redlining.py",
+      "sha256": "f9c4455adc32b3890d5203d6c25d868d98d7e970bbad76b686f502950737599a"
+    },
+    "skills/pptx/scripts/slide_text.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/slide_text.py",
+      "sha256": "0deab09d4ae494411ee893f9c69fffc19fe264a6053990a2f066334c0d88d422"
+    },
+    "skills/pptx/scripts/thumbnail.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/pptx/scripts/thumbnail.py",
+      "sha256": "94ef83a84346aa2d63913de0d42bb2fe902ccdc17bfac6130096ca758381793c"
+    },
+    "skills/skill-inspector/SKILL.md": {
+      "source": "skillspector",
+      "upstream_path": "skills/skill-inspector/SKILL.md",
+      "sha256": "c6101d8ea3303be32ec7efcb59de7821e6aec838cb34d117b931d93c37f34f38"
+    },
+    "skills/turnstile-spin/README.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/README.md",
+      "sha256": "d7a9b38b31941196696d85769289893612264c218f8c6dd9ead1449ef6ba7ec6"
+    },
+    "skills/turnstile-spin/SKILL.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/SKILL.md",
+      "sha256": "077590991a3eb90c362aa380b91e6da334cc6da0001d7a9bc39fed86da13858b"
+    },
+    "skills/turnstile-spin/references/astro.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/astro.md",
+      "sha256": "6e2faeba9bf9ad24c062c6a723dc37c74644e5843dd7a06164999240e83d7a96"
+    },
+    "skills/turnstile-spin/references/hugo.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/hugo.md",
+      "sha256": "5bc91dca7264de9bcb163d4c8e21a20d64afcad7becdd69926f9c7a09d1bb05c"
+    },
+    "skills/turnstile-spin/references/nextjs-app.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/nextjs-app.md",
+      "sha256": "a8e10a569937efd076c3f32f37b48a8083c8c52918c9aa309b770d35d5a03273"
+    },
+    "skills/turnstile-spin/references/nextjs-pages.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/nextjs-pages.md",
+      "sha256": "f6fa729155fa682f6c77b157cbb75492caf172f7451bcc889bc417441a3f02a5"
+    },
+    "skills/turnstile-spin/references/skill-feedback.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/skill-feedback.md",
+      "sha256": "2b5c1b3d1fdc6ec489c2eb9e54951ffaabf6a5db05efaa2bd69f342a44b0afb1"
+    },
+    "skills/turnstile-spin/references/sveltekit.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/sveltekit.md",
+      "sha256": "da8dbe10014a0a94d25c51e80010ffd4fb5f0719caa7226c42b9dacb3ae8933a"
+    },
+    "skills/turnstile-spin/references/vanilla-html.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/references/vanilla-html.md",
+      "sha256": "bb01ca94b0e942c0e329c2fcaf50d0c5ff846f1ae166aa6d654d4c962d48fa9d"
+    },
+    "skills/turnstile-spin/scripts/auth-probe.sh": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/scripts/auth-probe.sh",
+      "sha256": "a54d7ab1f6e6ac98a6aeb45498d7bb3568d173669d2d3a7c6a08b56ed2c20182"
+    },
+    "skills/turnstile-spin/scripts/persist-skill.sh": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/scripts/persist-skill.sh",
+      "sha256": "804081c7460d617b31a7bfc110030bd98c356f5781a8bf46f7d282e531499aa3"
+    },
+    "skills/turnstile-spin/scripts/validate.sh": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/scripts/validate.sh",
+      "sha256": "45af59068104650ac8b247cf2059d985fa17960d9c2f3d867287fc296771de81"
+    },
+    "skills/turnstile-spin/scripts/widget-create.sh": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/scripts/widget-create.sh",
+      "sha256": "ebc3ef13ef99f4f6f93400ce66ffc3848c1913aac0cb0876470c6378cf1d9fed"
+    },
+    "skills/turnstile-spin/tests/test_persist_skill.py": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/tests/test_persist_skill.py",
+      "sha256": "4f056e24454c166c289edac2dc07fb46032bb2b091a8f4cc08f7264be3bdb756"
+    },
+    "skills/turnstile-spin/tests/validation.md": {
+      "source": "turnstile",
+      "upstream_path": "skills/turnstile-spin/tests/validation.md",
+      "sha256": "6c6be1c540997fd1d56973bd11dff92856c4256090886bfe9a385e51058fca53"
+    },
+    "skills/xlsx/LICENSE.txt": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/LICENSE.txt",
+      "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+    },
+    "skills/xlsx/SKILL.md": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/SKILL.md",
+      "sha256": "f32b1c2b5d5d31e02964df110d6489613d9345f86830c118cfe24159d8448ce6"
+    },
+    "skills/xlsx/scripts/office/helpers/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/helpers/__init__.py",
+      "sha256": "5c456ffc522900399b5f9402f92d66aaf2d9f87655d236c69f60bf07f4fd7c9b"
+    },
+    "skills/xlsx/scripts/office/helpers/pptx_chart.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/helpers/pptx_chart.py",
+      "sha256": "aed734e9a6c743ae712fc228c868bf0f6abcfb6a53549eefb19081b15d240fda"
+    },
+    "skills/xlsx/scripts/office/helpers/pptx_slide.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/helpers/pptx_slide.py",
+      "sha256": "06fe06953bf038826b85ecc142f4dc9299a37fa0c4e4dd9b00b10486df33524d"
+    },
+    "skills/xlsx/scripts/office/helpers/pptx_theme.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/helpers/pptx_theme.py",
+      "sha256": "ebb54c56e9c13807f5f98f0cae22d47cdd0162da8525eaa664e3f2c8c8d6bb03"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chart.xsd",
+      "sha256": "41b93bd8857cc68b1e43be2806a872d736a9bdd6566900062d8fdb57d7bbb354"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-chartDrawing.xsd",
+      "sha256": "3fd0586f2637b98bb9886f0e0b67d89e1cc987c2d158cc7deb5f5b9890ced412"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-diagram.xsd",
+      "sha256": "29b254ee0d10414a8504b5a08149c7baec35a60d5ff607d6b3f492aa36815f40"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-lockedCanvas.xsd",
+      "sha256": "5cb76dabd8b97d1e9308a1700b90c20139be4d50792d21a7f09789f5cccd6026"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-main.xsd",
+      "sha256": "5375417f0f5394b8dd1a7035b9679151f19a6b65df309dec10cfb4a420cb00e9"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-picture.xsd",
+      "sha256": "5d389d42befbebd91945d620242347caecd3367f9a3a7cf8d97949507ae1f53c"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-spreadsheetDrawing.xsd",
+      "sha256": "b4532b6d258832953fbb3ee4c711f4fe25d3faf46a10644b2505f17010d01e88"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/dml-wordprocessingDrawing.xsd",
+      "sha256": "bdad416b096b61d37b71603b2c949484f9070c830bdaeba93bf35e15c8900614"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/pml.xsd",
+      "sha256": "d173c3e5d61e42e2e3a97226c632fd2ab7cc481fc4e492365b87024ab546daff"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-additionalCharacteristics.xsd",
+      "sha256": "3c6709101c6aaa82888df5d8795c33f9e857196790eb320d9194e64be2b6bdd8"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-bibliography.xsd",
+      "sha256": "0b364451dc36a48dd6dae0f3b6ada05fd9b71e5208211f8ee5537d7e51a587e2"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-commonSimpleTypes.xsd",
+      "sha256": "e2abacbb9a55ce1365f8961bc1b1395bbc811e512b111000d8c333f98458dece"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlDataProperties.xsd",
+      "sha256": "0ef4bb354ff44b923564c4ddbdda5987919d220225129ec94614a618ceafc281"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-customXmlSchemaProperties.xsd",
+      "sha256": "0d103b99a4a8652f8871552a69d42d2a3760ac6a5e3ef02d979c4273257ff6a4"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesCustom.xsd",
+      "sha256": "9c085407751b9061c1f996f6c39ce58451be22a8d334f09175f0e89e42736285"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesExtended.xsd",
+      "sha256": "bc92e36ccd233722d4c5869bec71ddc7b12e2df56059942cce5a39065cc9c368"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-documentPropertiesVariantTypes.xsd",
+      "sha256": "7b5b7413e2c895b1e148e82e292a117d53c7ec65b0696c992edca57b61b4a74b"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-math.xsd",
+      "sha256": "3213ef1631606250f5010b42cad7ef716f7c59426367798e33c374c0ec391d3a"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/shared-relationshipReference.xsd",
+      "sha256": "12264f3c03d738311cd9237d212f1c07479e70f0cbe1ae725d29b36539aef637"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/sml.xsd",
+      "sha256": "beffeed56945c22a77440122c8bdc426f3fcbe7f3b12ea0976c770d1f8d54578"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-main.xsd",
+      "sha256": "f5ee623b08b6a66935e5aced2f5d8ad0fc71bf9e8e833cd490150c0fa94b8763"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-officeDrawing.xsd",
+      "sha256": "585bedc1313b40888dcc544cb74cd939a105ee674f3b1d3aa1cc6d34f70ff155"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-presentationDrawing.xsd",
+      "sha256": "133c9f64a5c5d573b78d0a474122b22506d8eadb5e063f67cdbbb8fa2f161d0e"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-spreadsheetDrawing.xsd",
+      "sha256": "6bdeb169c3717eb01108853bd9fc5a3750fb1fa5b82abbdd854d49855a40f519"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/vml-wordprocessingDrawing.xsd",
+      "sha256": "475dcae1e7d1ea46232db6f8481040c15e53a52a3c256831d3df204212b0e831"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/wml.xsd",
+      "sha256": "c2dd9f61f892deae6acd8d20771ea79b12018af25f3bf8d06639c8542d218cfd"
+    },
+    "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ISO-IEC29500-4_2016/xml.xsd",
+      "sha256": "a539aa2fb154fa50e0f5cc97e6ad7cbc66f8ec3e3746f61ec6a8b0d5d15ecdf2"
+    },
+    "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-contentTypes.xsd",
+      "sha256": "9e0b7209fc69ab11987900404540969976000c5ebe4d4f58c43dc3842886bf3a"
+    },
+    "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-coreProperties.xsd",
+      "sha256": "451958454e8588dfc7cd945981ada142ca06ff3307937f5700df059c2b307fa8"
+    },
+    "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-digSig.xsd",
+      "sha256": "6de111e11403f7cd49027400755bae0ea1cabef2815f09bd40a24f0017613b24"
+    },
+    "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/ecma/fouth-edition/opc-relationships.xsd",
+      "sha256": "f565adfef5a502044abc3a9153e157edc25af78304d335994afb958874b15e26"
+    },
+    "skills/xlsx/scripts/office/schemas/mce/mc.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/mce/mc.xsd",
+      "sha256": "3a37e461ecf5a8670fdec34029703401f8728ab9c96ec1739a6ae58d55212413"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-2010.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-2010.xsd",
+      "sha256": "568b26ee156cb9549aa439ca2158965f77b7c1602b7e0316f40ac6cf586e35f2"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-2012.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-2012.xsd",
+      "sha256": "0fa75578a000439a7988ba0c59fdc69f774bbd416cbacc14d07125b3f686cb74"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-2018.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-2018.xsd",
+      "sha256": "be0ff793a22dd31384650c3a4da14c2fa8062751c2e97b0e5ee852bda13c60ad"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-cex-2018.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-cex-2018.xsd",
+      "sha256": "fddc2b880cabb9005aebbc7e783e53c19fec1c03df7d0e2f2076a33a0fdfd081"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-cid-2016.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-cid-2016.xsd",
+      "sha256": "127ca209fa73d7cb708449cb355c871867948a96e4a74f7bf5811ef62d17991d"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-sdtdatahash-2020.xsd",
+      "sha256": "842e7163409c8d74f4d7088a8bc99500d80bc75332681a0980055b08f374a604"
+    },
+    "skills/xlsx/scripts/office/schemas/microsoft/wml-symex-2015.xsd": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/schemas/microsoft/wml-symex-2015.xsd",
+      "sha256": "16f6f8072249f431370723c2cd8974672e0d9c897e00e97dd918079df934871b"
+    },
+    "skills/xlsx/scripts/office/soffice.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/soffice.py",
+      "sha256": "bcfa227707681ffbecc0f0af5c4e7155407b3baaf5cec5cdd41387c97cdd40c7"
+    },
+    "skills/xlsx/scripts/office/validate.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/validate.py",
+      "sha256": "8c10ec61d8e880877515019e1fe8fab9a1f590c9e50ed0631418e960aca1e313"
+    },
+    "skills/xlsx/scripts/office/validators/__init__.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/validators/__init__.py",
+      "sha256": "83e0f035c5abea238d3f2c3968afbd511ed022b527b7c9cb60a9434cc34ff987"
+    },
+    "skills/xlsx/scripts/office/validators/base.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/validators/base.py",
+      "sha256": "6129ec6a4fc0a4aa78af1434f9baa73994cc24d3261afda4e680e00f215cbf3b"
+    },
+    "skills/xlsx/scripts/office/validators/docx.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/validators/docx.py",
+      "sha256": "7b0f1a23c9cd9ff07187d9d7d359f62317f94a5e389d63fd19766e1688a195a2"
+    },
+    "skills/xlsx/scripts/office/validators/pptx.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/validators/pptx.py",
+      "sha256": "3a100ec5f00ae183bca67f4aaa8e3e902caee60254e141b8120f32c53d85cee7"
+    },
+    "skills/xlsx/scripts/office/validators/redlining.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/office/validators/redlining.py",
+      "sha256": "f9c4455adc32b3890d5203d6c25d868d98d7e970bbad76b686f502950737599a"
+    },
+    "skills/xlsx/scripts/recalc.py": {
+      "source": "anthropic-skills",
+      "upstream_path": "skills/xlsx/scripts/recalc.py",
+      "sha256": "7265aa4a41f5273596ee5694ce8a4d881c18adafb6203fece769107d08403263"
+    }
+  }
+}
