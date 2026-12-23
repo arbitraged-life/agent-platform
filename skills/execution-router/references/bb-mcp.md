@@ -143,7 +143,7 @@ readback establishes what happened. Never infer safe replay from an empty list.
 | Result | `read`: `thread output ID` |
 | Bounded history | `read`: `thread log ID --limit N` |
 | Questions or permission requests | `read`: `thread interactions list ID`, then `thread interactions show INTERACTION_ID ID` for the selected interaction; confirm both via live `search` and read-only help before use |
-| Steer active work or start a follow-up turn | `run`: `thread tell ID --mode auto --message-file -`, with stdin |
+| Steer active work or start a follow-up turn | `run`: `thread tell ID --mode auto --permission-mode MODE --message-file -`, with stdin, where `MODE` is the thread's already-authorized sandboxed mode; if live help lacks `--permission-mode` or the thread's current mode cannot be confirmed to match, stop and report rather than assume it |
 | Stop this task | `run`: `thread stop ID` |
 
 Answer task questions from existing evidence when authorized. A separate
