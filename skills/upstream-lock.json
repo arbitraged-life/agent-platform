@@ -114,7 +114,7 @@
     },
     "skills/cloudflare-email-service/references/routing.md": {
       "upstream_sha256": "db54ef436d72bfa1454a6da95be6a33b29b94266a1e8d1bffe86ffe0e007565c",
-      "sha256": "efba11c470cb6d6646327551b7fea3dc6e8037fd4d5a49e42ef6d3d7f63dc516"
+      "sha256": "4417f3cb0b7086254cb523812676940405ffa5ab837125cd5428d55289f0f7bd"
     },
     "skills/cloudflare-email-service/references/sending.md": {
       "upstream_sha256": "e7164e0a96c11fcccb0c684695e3c475a81e4f210891b83503bdda392232f47f",
@@ -1472,7 +1472,7 @@
     },
     "skills/cloudflare-email-service/references/routing.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",
-      "sha256": "efba11c470cb6d6646327551b7fea3dc6e8037fd4d5a49e42ef6d3d7f63dc516"
+      "sha256": "4417f3cb0b7086254cb523812676940405ffa5ab837125cd5428d55289f0f7bd"
     },
     "skills/cloudflare-email-service/references/sending.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",

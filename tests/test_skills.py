@@ -60,7 +60,14 @@ class SkillTests(unittest.TestCase):
                              name)
             self.assertNotRegex(boundary, r'(?i)without (explicit )?confirmation', name)
         self.assertIn('real delivery', references['deliverability.md'])
+        self.assertIn('delivery must also name the sender, recipients, message content or '
+                      'approved template, and attachments', references['deliverability.md'])
         self.assertIn('rejecting live inbound email', references['routing.md'])
+        self.assertIn('routing address or rule, destination, and intended routing action',
+                      references['routing.md'])
+        self.assertIn('before rejecting live inbound email with `setReject()`, confirm the '
+                      'affected routing address and the intended rejection behavior',
+                      references['routing.md'])
 
         self.assertIn('does not authorize provider operations or real delivery',
                       catalog['cloudflare-email-service']['description'])
