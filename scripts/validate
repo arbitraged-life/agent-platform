@@ -145,12 +145,13 @@ def validate_skills(root):
     module = runpy.run_path(str(ROOT / 'scripts/skills.py'))
     rows = module['catalog'](root)
     lock = module['verify_upstream'](root)
+    vendor = module['verify_vendor'](root, lock)
     for row in rows:
         text = (root / row['path']).read_text()
         metadata = yaml.safe_load(text.split('---', 2)[1])
         if any(metadata.get(key) != row[key] for key in ['name', 'description']):
             raise ValueError('Skill catalog metadata drift: ' + row['name'])
-    reference_files = set(lock['files']) | {row['path'] for row in rows}
+    reference_files = set(lock['files']) | set(vendor['files']) | {row['path'] for row in rows}
     for name in sorted(reference_files):
         path = root / name
         for target in re.findall(r'\]\(([^)\s]+)\)', path.read_text()):
@@ -220,8 +221,6 @@ def main():
         if has_discoverable_tests(github_scripts):
             subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', '.github/scripts', '-p', 'test_*.py'], check=True, cwd=ROOT)
         subprocess.run([sys.executable, '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_*.py'], check=True, cwd=ROOT)
-        for task in ['test', 'typecheck']:
-            subprocess.run(['npm', 'run', task, '--prefix', 'skills/turnstile-spin/templates/worker'], check=True, cwd=ROOT)
     if args.command in ['ci', 'eval']:
         subprocess.run(['node', 'evals/routing.mjs'], check=True, cwd=ROOT)
 

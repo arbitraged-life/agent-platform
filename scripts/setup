@@ -19,5 +19,4 @@ python3 -m venv .venv || {
   exit 1
 }
 npm ci --ignore-scripts --include=dev
-npm ci --ignore-scripts --include=dev --prefix skills/turnstile-spin/templates/worker
 .venv/bin/python scripts/validate lint
