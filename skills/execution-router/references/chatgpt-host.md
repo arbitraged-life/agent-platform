@@ -9,8 +9,8 @@ tool. ChatGPT and CLI/coding agents are peer surfaces, not authority owners.
 ## Direct actions and host-required delegation
 
 In an ordinary ChatGPT session, an owning connected app is an `owner-tool`
-route for its authorized cloud actions. An authorized Desktop Commander
-connection can be `direct-local` for filesystem, shell, Git, process, build,
+route for its authorized cloud actions. An authorized local-execution
+connector can be `direct-local` for filesystem, shell, Git, process, build,
 test, lint, Docker, and runtime work **when the current host permits direct
 access to that selected device**. Discover the actual connector and its tools
 rather than assuming availability. GitHub's remote contents API cannot safely
@@ -32,10 +32,10 @@ for the separate-task model. A connected coding-agent service such as BB is
 another `delegated-agent` path only when independently permitted by the host
 and authorized for the originating task.
 
-## Desktop Commander transport
+## Local-execution connector transport
 
 Read the consuming installation's trusted transport policy if more than one
-authorized Desktop Commander connection reaches local execution. Follow its
+authorized local-execution connection reaches the device. Follow its
 configured preferred/fallback order **after** choosing `direct-local`; the
 router does not encode a vendor- or machine-specific transport order. Confirm
 the target device independently for the selected connection. Different devices
@@ -57,3 +57,21 @@ no ChatGPT conversation or connected-tool call is automatically a production
 trace. Never upload raw prompts, logs, credentials or unrelated personal data
 by default. Keep source publication, plugin installation and native ChatGPT
 Project instructions as separate rollout states.
+
+## Repository work in a ChatGPT session
+
+For repository work, identify the owning repository and current revision and
+read its root and narrower instructions before planning or writing. Load the
+smallest installed, source-pinned set of skills whose descriptions match the
+task; a plugin snapshot does not replace the owning repository's current
+source, and a published skill is not proof that it is deployed. Discover the
+apps and tools actually available in the session rather than assuming them.
+
+Prompt text does not reproduce pre-tool interception, filesystem sandboxing,
+worktree locks, lifecycle hooks, custom compaction, or tool-output reducers.
+When safe or deterministic enforcement needs a runtime hook, use the owning
+runtime and do not claim written guidance supplies that guarantee. Other
+agents do not inherit ChatGPT's connectors or private context. Do not imply
+that a finished conversation will supervise a background task, and do not
+create memory, tasks, telemetry, or background work unless the request or
+owning policy authorizes it.

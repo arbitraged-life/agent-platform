@@ -15,7 +15,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 LOCKFILES = (
     "package-lock.json",
-    "skills/turnstile-spin/templates/worker/package-lock.json",
 )
 SEVERITIES = ("info", "low", "moderate", "high", "critical")
 

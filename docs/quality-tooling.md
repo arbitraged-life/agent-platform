@@ -2,11 +2,11 @@
 
 ## npm toolchain
 
-The root `packageManager` field pins npm 11.21.2; the Node engine remains `>=24`. npm's [11.21.2 release](https://github.com/npm/cli/releases/tag/v11.21.2) supports that engine range. This toolchain pin is not a project dependency and does not require regenerating either lockfile.
+The root `packageManager` field pins npm 11.21.2; the Node engine remains `>=24`. npm's [11.21.2 release](https://github.com/npm/cli/releases/tag/v11.21.2) supports that engine range. This toolchain pin is not a project dependency and does not require regenerating the lockfile.
 
 The npm 11.21.2 pin was integrated separately in PR #120. Its bundled `undici@6.29.1` is outside the three identified high-severity advisory ranges affecting 11.21.1. The November 13, 2026 registry snapshot also reported moderate advisories for bundled `glob@13.0.6` ([GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)) and `minimatch@10.2.5` ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)). That historical snapshot and the elapsed release-age window are not current security clearance: query current advisories and preserve the repository's release-age and independent-review policy for subsequent updates.
 
-When updating the pin, put the exact npm CLI on `PATH` in an isolated temporary toolchain and confirm `npm --version`; the manifest alone does not switch the executable used by shell scripts or CI. Exercise `npm ci --ignore-scripts --include=dev` at the root and with `--prefix skills/turnstile-spin/templates/worker`, then run `./scripts/validate ci` with the same npm on `PATH` and the validation Python dependencies installed. Preserve both lockfiles and the existing install-script policy. Registry advisory results are evidence for the queried packages, not clearance from every security scanner.
+When updating the pin, put the exact npm CLI on `PATH` in an isolated temporary toolchain and confirm `npm --version`; the manifest alone does not switch the executable used by shell scripts or CI. Exercise `npm ci --ignore-scripts --include=dev` at the root, then run `./scripts/validate ci` with the same npm on `PATH` and the validation Python dependencies installed. Preserve the lockfile and the existing install-script policy. Registry advisory results are evidence for the queried packages, not clearance from every security scanner.
 
 ## Knip
 
