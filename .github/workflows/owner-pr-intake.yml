@@ -1,0 +1,87 @@
+name: Owner PR intake
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, closed, ready_for_review, converted_to_draft, labeled, unlabeled, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+  check_run:
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Owner PR number to inspect
+        type: string
+        required: true
+      head:
+        description: Expected full PR head SHA
+        type: string
+        required: true
+permissions:
+  contents: read
+  checks: read
+  pull-requests: read
+  statuses: read
+jobs:
+  observe:
+    if: >-
+      ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') &&
+       github.event.pull_request.base.ref == 'main' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.event.pull_request.user.login == github.repository_owner) ||
+      (github.event_name == 'check_run' && github.event.check_run.app.id == 10562 &&
+       github.event.check_run.name == 'Mergify Merge Protections') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Harden Runner
+        if: ${{ github.event.repository.private == false }}
+        uses: step-security/harden-runner@e14015d583714f6e62063499dc959a02595150a1 # v2.21.1
+        with:
+          egress-policy: audit
+      - name: Load the trusted base, never the PR branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout: scripts/pr
+      - name: Withhold observations from an unaccepted workflow revision
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          workflow=.github/workflows/owner-pr-intake.yml
+          accepted=$(git ls-tree --format='%(objectname)' HEAD -- "$workflow")
+          running=$(gh api "repos/$GITHUB_REPOSITORY/contents/$workflow?ref=$GITHUB_WORKFLOW_SHA" --jq .sha)
+          if [[ -n "$accepted" && "$accepted" == "$running" ]]; then
+            echo 'accepted=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Observation withheld: the running workflow differs from the trusted base.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Test read-only rules access when the policy itself is under review
+        if: steps.policy.outputs.accepted != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --silent "repos/$GITHUB_REPOSITORY/rules/branches/main?per_page=1"
+      - name: Observe live gates without dispatching a worker
+        if: steps.policy.outputs.accepted == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha || github.event.check_run.head_sha || inputs.head }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.number }}
+        shell: bash
+        run: |
+          args=(intake --repo "$GITHUB_REPOSITORY" --author "$GITHUB_REPOSITORY_OWNER" --head "$EVENT_HEAD")
+          if [[ -n "$PR_NUMBER" ]]; then args+=(--number "$PR_NUMBER"); fi
+          python3 -I scripts/pr/lifecycle.py "${args[@]}" > "$RUNNER_TEMP/owner-pr-intake.json"
+          cat "$RUNNER_TEMP/owner-pr-intake.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the event observation (not a merge receipt)
+        if: steps.policy.outputs.accepted == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owner-pr-intake-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/owner-pr-intake.json
+          if-no-files-found: error
+          retention-days: 7

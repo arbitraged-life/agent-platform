@@ -135,6 +135,7 @@ class GhClient:
 SNAPSHOT_QUERY = """
 query Lifecycle($owner:String!, $name:String!, $number:Int!, $cursor:String) {
   repository(owner:$owner, name:$name) {
+    squashMergeAllowed mergeCommitAllowed
     defaultBranchRef {
       name target { oid }
       branchProtectionRule {
@@ -210,6 +211,7 @@ def snapshot(client, repository, number):
         data = client.graphql(SNAPSHOT_QUERY, {"owner": owner, "name": name, "number": number, "cursor": cursor})
         repo = data["repository"]
         current = {"defaultBranchRef": repo["defaultBranchRef"],
+                   "allow_squash_merge": repo["squashMergeAllowed"], "allow_merge_commit": repo["mergeCommitAllowed"],
                    "id": repo["pullRequest"]["id"], "reviewDecision": repo["pullRequest"]["reviewDecision"]}
         if initial is None:
             initial = current
@@ -382,7 +384,8 @@ def inspect_pr(client, repository, number, author, *, merge_method=None):
     validate_target(repository, number, author)
     try:
         require(merge_method is None or merge_method in {"squash", "merge"}, "unsupported merge method")
-        return _inspect_pr(client, repository, number, author, merge_method)
+        state, _ = _inspect_pr(client, repository, number, author, merge_method)
+        return state
     except (KeyError, TypeError, ValueError, AttributeError) as error:
         raise Refusal("missing or malformed authoritative GitHub data") from error
 
@@ -456,8 +459,12 @@ def _inspect_pr(client, repository, number, author, merge_method):
         classic["requiresLastPushApproval"] = last_push
     methods = set()
     for method, setting in (("squash", "allow_squash_merge"), ("merge", "allow_merge_commit")):
-        require(type(repo.get(setting)) is bool, "unreadable repository merge methods")
-        if repo[setting] and (merge_method is None or merge_method == method):
+        # Read-only tokens can lack these two REST fields. GraphQL exposes
+        # explicit repository policy; never substitute a permissive default.
+        allowed = meta[setting]
+        require(type(allowed) is bool and (setting not in repo or repo[setting] is allowed),
+                "unreadable or inconsistent repository merge methods")
+        if allowed and (merge_method is None or merge_method == method):
             methods.add(method)
     required, approvals, stale, decision_required = rule_requirements(
         rules, classic, blockers, methods)
@@ -493,7 +500,7 @@ def _inspect_pr(client, repository, number, author, merge_method):
             "unresolved_threads": unresolved, "blocking_reviews": blocking, "auto_merge": pr["auto_merge"],
             "eligible": not blockers, "blockers": blockers, "pending_checks": pending,
             "dispatchable": not dispatch_blockers,
-            "dispatch_blockers": sorted(set(dispatch_blockers))}
+            "dispatch_blockers": sorted(set(dispatch_blockers))}, pr
 
 
 def scan_prs(client, repository, author, limit=30):
@@ -506,6 +513,60 @@ def scan_prs(client, repository, author, limit=30):
         if pr["user"].get("login", "").casefold() == author.casefold():
             selected.append(inspect_pr(client, repository, pr["number"], author))
     return {"repository": repository, "author": author, "pull_requests": selected}
+
+
+def associated_owner_head(pr, repository, author, head):
+    if pr["state"] != "open" or pr["head"]["sha"] != head:
+        return False
+    source = pr["head"]["repo"]
+    if not source or source["full_name"].casefold() != repository.casefold():
+        return False
+    return pr["user"]["login"].casefold() == author.casefold()
+
+
+def intake_scope(pr):
+    return (pr["head"]["sha"], (pr["head"]["repo"] or {}).get("full_name"), pr["base"]["ref"],
+            pr["base"]["repo"]["full_name"], pr["user"]["login"], pr["draft"], pr["state"],
+            frozenset(label["name"].casefold() for label in pr["labels"]))
+
+
+def intake_disposition(state):
+    if set(state["dispatch_blockers"]) - {"pending_checks"}:
+        return "withheld"
+    if "pending_checks" in state["dispatch_blockers"]:
+        return "await_checks"
+    if state["unresolved_threads"]:
+        return "inspect_discussions"
+    return "await_independent_review" if state["eligible"] else "inspect_gates"
+
+
+def observe_head(client, repository, number, author, head):
+    validate_target(repository, number, author)
+    state, initial_pr = _inspect_pr(client, repository, number, author, None)
+    root = f"repos/{repository}"
+    if (state["head"] != head or
+            intake_scope(client.api(f"{root}/pulls/{number}")) != intake_scope(initial_pr) or
+            client.api(f"{root}/git/ref/heads/main")["object"]["sha"] != state["base"]):
+        return {"number": number, "disposition": "superseded"}
+    # Never forward PR text, filenames, check names or comments as instructions.
+    return {"number": number, "head": head, "base": state["base"], "disposition": intake_disposition(state),
+            "dispatch_blockers": state["dispatch_blockers"], "unresolved_discussions": len(state["unresolved_threads"])}
+
+
+def hosted_intake(client, repository, author, head, number=None):
+    """Read-only observations, not permission to spend, publish or merge."""
+    validate_target(repository, number if number is not None else 1, author)
+    require(isinstance(head, str) and SHA.fullmatch(head), "event head must be a full SHA")
+    if number is None:
+        # A check's commit association alone does not establish current PR scope.
+        associated = pages(client, f"repos/{repository}/commits/{head}/pulls")
+        numbers = sorted({pr["number"] for pr in associated
+                          if associated_owner_head(pr, repository, author, head)})
+    else:
+        numbers = [number]
+
+    observations = [observe_head(client, repository, n, author, head) for n in numbers]
+    return {"schema_version": 1, "repository": repository, "event_head": head, "observations": observations}
 
 
 def scoped_revision(client, repository, number, author, head, base):
@@ -863,7 +924,7 @@ def main(argv=None):
     try:
         parser = JsonParser(description=__doc__)
         commands = parser.add_subparsers(dest="action", required=True, parser_class=JsonParser)
-        for action in ("scan", "inspect", "verify", "publish", "mutate", "merge"):
+        for action in ("scan", "intake", "inspect", "verify", "publish", "mutate", "merge"):
             command = commands.add_parser(action)
             command.add_argument("--repo", required=True)
             command.add_argument("--author", required=True)
@@ -871,9 +932,10 @@ def main(argv=None):
                 command.add_argument("--limit", type=int, default=30,
                                      help="Open-PR page size (1..100); scan all pages within the API bound")
             else:
-                command.add_argument("--number", type=int, required=True)
-            if action in {"verify", "publish", "mutate", "merge"}:
+                command.add_argument("--number", type=int, required=action != "intake")
+            if action in {"intake", "verify", "publish", "mutate", "merge"}:
                 command.add_argument("--head", required=True)
+            if action in {"verify", "publish", "mutate", "merge"}:
                 command.add_argument("--base", required=True)
             if action in {"mutate", "merge"}:
                 command.add_argument("--evidence", required=action == "merge")
@@ -890,6 +952,8 @@ def main(argv=None):
         client = GhClient()
         if args.action == "scan":
             result = scan_prs(client, args.repo, args.author, args.limit)
+        elif args.action == "intake":
+            result = hosted_intake(client, args.repo, args.author, args.head, args.number)
         elif args.action == "inspect":
             result = inspect_pr(client, args.repo, args.number, args.author)
         elif args.action == "verify":
