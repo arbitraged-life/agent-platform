@@ -82,7 +82,7 @@ Before running or installing an Agents SDK package:
 
 If a package is absent, stop and ask the user to approve those immutable selections before changing dependencies. Do not install omitted versions or resolve a floating tag. Once the reviewed lock has been installed, `npm ls agents --depth=0` may be used to confirm the base package; chat agents additionally require lock entries for `@cloudflare/ai-chat`, `ai`, and `@ai-sdk/react`.
 
-The same gate applies to every package named in the bundled `references/` files: treat their package-install and auto-download command lines as the package names to look up, not as commands to run, and add each one only through the reviewed lock.
+The same gate applies to every package named in the bundled `references/` files: treat their package-install and auto-download command lines as the package names to look up, not as commands to run, and add each one only through the reviewed lock. After that lock is installed, invoke the corresponding reviewed project-local binary instead of an auto-download command (for example, `./node_modules/.bin/wrangler types` or `./node_modules/.bin/web-push generate-vapid-keys`).
 
 ## Wrangler Configuration
 
