@@ -30,6 +30,22 @@ selected installation's trusted policy for paths, transports, accounts and
 profiles. Preserve source, installed runtime and task-state distinctions;
 verify before claiming completion.
 
+Reassess immediately when authorized research, planning or diagnosis becomes
+implementation, when repeated edit/test/debug/review/CI loops or isolation are
+expected, a small fix grows, the user cannot supervise synchronous work, or
+handoff is explicit. Expected work beyond about five minutes is a planning
+heuristic, not a timer, hard threshold or permission grant. Keep bounded source
+edits, direct app actions and read-only checks direct; sustained work should use
+an available authorized independently resumable executor. Choose local execution
+for device/private-runtime or local-harness dependencies and an authorized saved
+hosted environment for portable repository-only work when actual availability
+or preference favors it. Being away does not prove the local host is offline.
+Reuse the existing task and exclusive owner, reconcile in-flight or ambiguous
+effects before transfer and stop competing controller writes after handoff.
+Retain real task IDs and independently verify returned artifacts. Without a safe
+executor, finish bounded preparation and report the blocker. Preserve native task,
+merge, deployment, spending, sensitive-operation, credential and security gates.
+
 A research-only project remains research-only unless the current request
 explicitly authorizes a bounded action. Future agents must establish their own
 purpose and authority; this overlay is not standing access to every connector.
