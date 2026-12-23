@@ -80,7 +80,8 @@ class HookCanaryTests(unittest.TestCase):
             self.assertEqual(response(args, io.BytesIO(valid)), {})
         limit = module["MAX_INPUT"]
         self.assertEqual(limit, 64 * 1024, "documented maximum input size")
-        self.assertIn("systemMessage", response(["claude", "Stop"], io.BytesIO(valid.ljust(limit))))
+        self.assertEqual(response(["claude", "Stop"], io.BytesIO(valid.ljust(limit))),
+                         {"systemMessage": "agent-platform canary / claude / Stop"})
         oversized = io.BytesIO(valid.ljust(limit * 2))
         self.assertEqual(response(["claude", "Stop"], oversized), {})
         self.assertEqual(oversized.tell(), limit + 1)
