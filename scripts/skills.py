@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -82,14 +83,69 @@ def verify_upstream(root=ROOT):
     return lock
 
 
+def verify_vendor(root=ROOT, upstream=None):
+    """Check skills/vendor-lock.json: one pinned commit per source, exact file inventory and hashes."""
+    path = root / 'skills/vendor-lock.json'
+    if not path.exists():
+        return {'sources': {}, 'files': {}}
+    lock = json.loads(path.read_text())
+    if type(lock.get('schema_version')) is not int or lock['schema_version'] != 1 or set(lock) != {
+            'schema_version', 'sources', 'files'}:
+        raise ValueError('Unsupported vendor skill lock')
+    validate_source = runpy.run_path(str(ROOT / 'scripts/skill_vendor.py'))['validate_source']
+    rows = {row['name']: row for row in catalog(root)}
+    upstream_skills = set((upstream or verify_upstream(root))['skills'])
+    owner = {}
+    for source_id, source in lock['sources'].items():
+        validate_source(source_id, source)
+        for local, row in source['license_files'].items():
+            if sha(contained_file(root, local)) != row['sha256']:
+                raise ValueError('Vendored license changed: ' + local)
+        for name in source['skills']:
+            if name in owner or name in upstream_skills:
+                raise ValueError('Skill vendored from more than one source: ' + name)
+            owner[name] = source_id
+    for name, hashes in lock['files'].items():
+        if set(hashes) != {'source', 'upstream_path', 'sha256'}:
+            raise ValueError('Unknown or missing vendor file field: ' + name)
+        parts = name.split('/')
+        source_id = hashes['source']
+        if len(parts) < 3 or parts[0] != 'skills' or owner.get(parts[1]) != source_id:
+            raise ValueError('Vendored file outside its source skills: ' + name)
+        folder = lock['sources'][source_id]['skills'][parts[1]]
+        if hashes['upstream_path'] != folder + '/' + '/'.join(parts[2:]):
+            raise ValueError('Vendored file does not map to its upstream path: ' + name)
+        if sha(contained_file(root, name)) != hashes['sha256']:
+            raise ValueError('Vendored skill content changed without a lock update: ' + name)
+    actual = {str(p.relative_to(root)) for name in owner
+              for p in (root / 'skills' / name).rglob('*') if p.is_file() or p.is_symlink()}
+    if actual != set(lock['files']):
+        raise ValueError('Vendored skill file inventory changed')
+    for name, source_id in owner.items():
+        row = rows.get(name)
+        if row is None:
+            raise ValueError('Vendored skill missing from catalog: ' + name)
+        source = lock['sources'][source_id]
+        licensed = set(source['license_files']) | {
+            f for f, h in lock['files'].items() if f.startswith(f'skills/{name}/') and
+            f.rsplit('/', 1)[-1].upper().startswith('LICENSE')}
+        if row['license'] not in licensed:
+            raise ValueError('Vendored skill must cite its upstream license: ' + name)
+    for row in rows.values():
+        if row['name'] not in owner and row['license'] in {
+                f for src in lock['sources'].values() for f in src['license_files']}:
+            raise ValueError('Catalog cites a vendored license for an unvendored skill: ' + row['name'])
+    return lock
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['list', 'validate'], nargs='?', default='list')
     args = parser.parse_args()
     rows = catalog()
     if args.command == 'validate':
-        verify_upstream()
-        print('Skill catalog, upstream file hashes, overlays, and licensing passed.')
+        verify_vendor(ROOT, verify_upstream())
+        print('Skill catalog, upstream and vendored file hashes, overlays, and licensing passed.')
     else:
         print(json.dumps(rows, indent=2))
 

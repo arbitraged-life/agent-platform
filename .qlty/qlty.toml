@@ -29,6 +29,22 @@ exclude_patterns = [
   "**/templates/**",
   "**/testdata/**",
   "**/vendor/**",
+  # Vendored upstream skills (skills/vendor-lock.json): third-party code kept byte-identical
+  # to its pinned source and checked by scripts/skills.py verify_vendor.
+  "skills/acquire-codebase-knowledge/**",
+  "skills/caveman/**",
+  "skills/codeql/**",
+  "skills/docx/**",
+  "skills/frontend-design/**",
+  "skills/headroom/**",
+  "skills/i-have-adhd/**",
+  "skills/markitdown/**",
+  "skills/penetration-testing-with-strix/**",
+  "skills/ponytail/**",
+  "skills/pptx/**",
+  "skills/skill-inspector/**",
+  "skills/turnstile-spin/**",
+  "skills/xlsx/**",
 ]
 
 test_patterns = [
