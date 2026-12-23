@@ -33,6 +33,11 @@ class CheckCommandTest(unittest.TestCase):
             "git status --short",
             "git commit -m 'fix: no verify mentioned -n in message'",
             "git commit -am 'msg'",
+            "git commit -m '- new guard tests'",
+            "git commit -m '--no-verify is blocked now'",
+            "git commit --message=-n",
+            "git merge -m '--no-verify' feature/x",
+            "git push -o ci.skip origin feature/x",
             "git push -u origin feature/x",
             "git push --force-with-lease origin feature/x",
             "npm test --prefix config && git diff",
@@ -67,6 +72,10 @@ class CheckCommandTest(unittest.TestCase):
             "nice -n 5 git push origin main",
             "git push origin 'refs/heads/*:refs/heads/*'",
             "git push origin :",
+            "git push --repo origin main",
+            "git push --repo=origin main",
+            "git switch main && git push origin HEAD",
+            "git checkout main; git push",
             "git config core.hooksPath /dev/null",
             "git config --unset core.hooksPath",
         ):
@@ -89,7 +98,13 @@ class CheckCommandTest(unittest.TestCase):
         self.assertFalse(self.blocked("git push"))
 
     def test_stage_all_follows_repository_policy(self):
-        for command in ("git add -A", "git add --all", "git add ."):
+        for command in (
+            "git add -A",
+            "git add --all",
+            "git add .",
+            "git add -vA",
+            "git add -- .",
+        ):
             with self.subTest(command=command):
                 self.assertEqual(self.blocked(command), guard.FORBID_STAGE_ALL)
         self.assertFalse(self.blocked("git add scripts/agent_guard.py"))

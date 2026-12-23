@@ -65,8 +65,40 @@ WRAPPER_VALUE_OPTIONS = {
     "command": frozenset(),
     "nohup": frozenset(),
 }
-# git commit short options whose value follows in the same cluster or next token.
-COMMIT_VALUE_SHORTS = frozenset("mFCcSut")
+# Per subcommand: (short options taking the next token, short options taking
+# an attached value, long options taking a value), so values are not flags.
+OPTION_SPECS = {
+    "commit": (
+        "mFCct",
+        "Su",
+        frozenset(
+            {
+                "--message",
+                "--file",
+                "--reuse-message",
+                "--reedit-message",
+                "--template",
+                "--author",
+                "--date",
+                "--fixup",
+                "--squash",
+                "--cleanup",
+                "--trailer",
+                "--pathspec-from-file",
+            }
+        ),
+    ),
+    "push": (
+        "o",
+        "",
+        frozenset({"--repo", "--push-option", "--receive-pack", "--exec"}),
+    ),
+    "default": ("mFsX", "S", frozenset({"--message", "--file", "--strategy"})),
+}
+EVERY_REF_REASON = (
+    "Pushing every branch can update a protected branch; push one feature branch."
+)
+BRANCH_CHANGING_COMMANDS = frozenset({"checkout", "switch", "rebase", "bisect"})
 
 
 def segments(command: str) -> list[list[str]]:
@@ -153,53 +185,76 @@ def current_branch(location: list[str], cwd: str | None) -> str | None:
     return result.stdout.strip() or None
 
 
-def commit_skips_hooks(args: list[str]) -> bool:
-    for arg in args:
+def split_options(
+    args: list[str], spec: tuple[str, str, frozenset[str]]
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """Split subcommand args into flags, positionals and long-option values.
+
+    ``spec`` is (short options taking the next token, short options taking an
+    attached value, long options taking a value), so option values such as a
+    commit message are never read as flags.
+    """
+    next_shorts, attached_shorts, value_longs = spec
+    flags: list[str] = []
+    positional: list[str] = []
+    values: dict[str, str] = {}
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        index += 1
         if arg == "--":
+            positional += args[index:]
             break
-        if arg.startswith("-") and not arg.startswith("--"):
-            for flag in arg[1:]:
-                if flag == "n":
-                    return True
-                if flag in COMMIT_VALUE_SHORTS:
+        if arg.startswith("--"):
+            name, equals, value = arg.partition("=")
+            flags.append(name)
+            if name in value_longs and not equals and index < len(args):
+                value = args[index]
+                index += 1
+            values[name] = value
+        elif arg.startswith("-") and len(arg) > 1:
+            for position, flag in enumerate(arg[1:], start=2):
+                flags.append("-" + flag)
+                if flag in next_shorts:
+                    index += position == len(arg)  # value is the next token
                     break
-    return False
+                if flag in attached_shorts:
+                    break
+        else:
+            positional.append(arg)
+    return flags, positional, values
 
 
 def push_targets(
-    args: list[str], location: list[str], cwd: str | None
-) -> tuple[list[str], bool]:
-    """Destination branches of a push, and whether it pushes every ref."""
-    positional: list[str] = []
-    every_ref = False
-    skip_next = False
-    for arg in args:
-        if skip_next:
-            skip_next = False
-            continue
-        if arg in {"--all", "--mirror", "--branches"}:
-            every_ref = True
-        elif arg in {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}:
-            skip_next = True
-        elif not arg.startswith("-"):
-            positional.append(arg)
-    refspecs = positional[1:]
-    if not refspecs:
-        branch = current_branch(location, cwd)
-        return ([branch] if branch else []), every_ref
+    args: list[str], location: list[str], cwd: str | None, branch_known: bool
+) -> tuple[list[str], str | None]:
+    """Destination branches of a push, or a reason to block it outright."""
+    flags, positional, _ = split_options(args, OPTION_SPECS["push"])
+    if {"--all", "--mirror", "--branches"} & set(flags):
+        return [], EVERY_REF_REASON
+    refspecs = positional if "--repo" in flags else positional[1:]
     targets = []
-    for refspec in refspecs:
+    for refspec in refspecs or ["HEAD"]:
         destination = refspec.lstrip("+").rsplit(":", 1)[-1]
         if refspec in {":", "+:"} or "*" in destination:
-            every_ref = True  # matching or wildcard refspecs can reach main
+            return [], EVERY_REF_REASON  # matching or wildcard refspecs reach main
         if destination == "HEAD":
+            if not branch_known:
+                return [], (
+                    "An earlier command here can change the current branch; "
+                    "run the push as its own command."
+                )
             destination = current_branch(location, cwd) or destination
         targets.append(destination.removeprefix("refs/heads/"))
-    return targets, every_ref
+    return targets, None
 
 
 def check_git(
-    options: list[str], subcommand: str | None, args: list[str], cwd: str | None = None
+    options: list[str],
+    subcommand: str | None,
+    args: list[str],
+    cwd: str | None = None,
+    branch_known: bool = True,
 ) -> str | None:
     lowered = [option.lower() for option in options]
     for option in lowered:
@@ -209,18 +264,21 @@ def check_git(
         return None
     if subcommand == "config" and changes_hooks_path(args):
         return "Changing core.hooksPath turns off the repository's git hooks."
-    if subcommand in NO_VERIFY_COMMANDS and "--no-verify" in args:
+    spec = OPTION_SPECS.get(subcommand, OPTION_SPECS["default"])
+    flags, positional, _ = split_options(args, spec)
+    if subcommand in NO_VERIFY_COMMANDS and "--no-verify" in flags:
         return "--no-verify skips the repository's git hooks; fix what the hook reports instead."
-    if subcommand == "commit" and commit_skips_hooks(args):
+    if subcommand == "commit" and "-n" in flags:
         return "git commit -n skips the repository's git hooks; fix what the hook reports instead."
     if subcommand == "push":
-        targets, every_ref = push_targets(args, location_options(options), cwd)
-        if every_ref:
-            return "Pushing every branch can update a protected branch; push one feature branch."
+        location = location_options(options)
+        targets, reason = push_targets(args, location, cwd, branch_known)
+        if reason:
+            return reason
         protected = sorted(set(targets) & PROTECTED_BRANCHES)
         if protected:
             return f"Pushing to {', '.join(protected)} is blocked; push a branch and open a PR."
-    stages_all = any(arg in {"-A", "--all", ".", ":/", "*"} for arg in args)
+    stages_all = {"-A", "--all"} & set(flags) or {".", ":/", "*"} & set(positional)
     if subcommand == "add" and FORBID_STAGE_ALL and stages_all:
         return "Stage intended paths by name; the tree is usually dirty, so never stage everything."
     return None
@@ -240,6 +298,7 @@ def check_command(command: str) -> str | None:
     except ValueError:
         return None
     cwd: str | None = None
+    branch_known = True
     for tokens in parsed:
         if tokens[0] == "cd" and len(tokens) > 1:
             cwd = os.path.join(cwd or os.getcwd(), os.path.expanduser(tokens[1]))
@@ -247,9 +306,11 @@ def check_command(command: str) -> str | None:
         call = git_call(tokens)
         if call is None:
             continue
-        reason = check_git(*call, cwd=cwd)
+        reason = check_git(*call, cwd=cwd, branch_known=branch_known)
         if reason:
             return reason
+        if call[1] in BRANCH_CHANGING_COMMANDS:
+            branch_known = False
     return None
 
 
