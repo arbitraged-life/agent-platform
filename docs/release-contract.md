@@ -52,9 +52,14 @@ ancestor without following symlinks before acceptance. CLI callers retain the
 descriptor captured during destination validation, rather than reopening a
 potentially replaced path. Every pre-existing path component must have an
 authorized UID and GID; a foreign-owned private directory is rejected even when
-a privileged installer can traverse it. Group/other-writable ancestors are
-accepted only with sticky-directory semantics, as with system `/tmp`, and the
-installation root itself must not be group/world writable.
+a privileged installer can traverse it. One exception: a root-owned ancestor
+with no group or other write bit is accepted whatever its group, because only
+root can change it (macOS `/Users` is `root:admin`, so home-directory installs
+such as `~/.local/share/agent-platform` work). The installation root itself and
+any group/other-writable ancestor still need an authorized UID and GID.
+Group/other-writable ancestors are accepted only with sticky-directory
+semantics, as with system `/tmp`, and the installation root itself must not be
+group/world writable.
 New install roots use a caller-selected mode: 0700 by default, or 0750 or
 0755 for cross-account consumers, under a restrictive umask; temporary staging
 remains private (0700) through validation, then adopts the selected consumer

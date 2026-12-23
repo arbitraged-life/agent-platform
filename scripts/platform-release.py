@@ -283,8 +283,13 @@ def _require_trusted_install_owner(metadata, trusted_owners, entry):
 
 
 def _validate_install_directory(metadata, trusted_owners, *, destination_root):
-    _require_trusted_install_owner(metadata, trusted_owners, 'installation path')
     writable = metadata.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    # Only root can change a root-owned ancestor that grants no group or other
+    # write bit, so its group adds no namespace writer (macOS /Users is
+    # root:admin). The destination root and writable ancestors keep the
+    # explicit UID/GID pair check.
+    if destination_root or metadata.st_uid != 0 or writable:
+        _require_trusted_install_owner(metadata, trusted_owners, 'installation path')
     if destination_root and writable:
         raise ValueError('Unsafe writable release installation directory')
     if not destination_root and writable and not metadata.st_mode & stat.S_ISVTX:

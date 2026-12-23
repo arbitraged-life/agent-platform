@@ -580,6 +580,59 @@ class ReleaseTests(unittest.TestCase):
                         destination, create=False, expected_owner=foreign_owner)
                     os.close(fd)
 
+    def test_root_owned_ancestor_group_is_trusted_only_without_group_or_other_writers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # The destination walk never follows links (macOS /var -> /private/var).
+            root = Path(os.path.realpath(tmp))
+            ancestor = root / 'system-ancestor'
+            destination = ancestor / 'installed'
+            destination.mkdir(parents=True)
+            ancestor.chmod(0o755)
+            identity = ancestor.stat()
+            foreign_uid, foreign_gid = os.geteuid() + 10000, os.getegid() + 10000
+            original_fstat = release.os.fstat
+
+            def ancestor_fstat(uid, extra_mode=0):
+                def fake_fstat(fd):
+                    metadata = original_fstat(fd)
+                    if ((metadata.st_dev, metadata.st_ino) ==
+                            (identity.st_dev, identity.st_ino)):
+                        values = list(metadata)
+                        values[0] |= extra_mode
+                        values[4], values[5] = uid, foreign_gid
+                        return os.stat_result(values)
+                    return metadata
+                return fake_fstat
+
+            # Like macOS /Users (root:admin 0755): only root can change it.
+            with patch.object(release.os, 'fstat', side_effect=ancestor_fstat(0)):
+                os.close(release._open_install_destination(destination, create=False))
+            refused = {
+                'root-owned group-writable sticky ancestor':
+                    ancestor_fstat(0, stat.S_IWGRP | stat.S_ISVTX),
+                'non-root foreign-owned ancestor': ancestor_fstat(foreign_uid),
+            }
+            for name, fake_fstat in refused.items():
+                with self.subTest(name), patch.object(
+                        release.os, 'fstat', side_effect=fake_fstat):
+                    with self.assertRaisesRegex(ValueError, 'Untrusted owner'):
+                        release._open_install_destination(destination, create=False)
+            # The installation root itself still needs an authorized UID/GID pair.
+            destination_identity = destination.stat()
+
+            def root_owned_destination(fd):
+                metadata = original_fstat(fd)
+                if ((metadata.st_dev, metadata.st_ino) ==
+                        (destination_identity.st_dev, destination_identity.st_ino)):
+                    values = list(metadata)
+                    values[4], values[5] = 0, foreign_gid
+                    return os.stat_result(values)
+                return metadata
+
+            with patch.object(release.os, 'fstat', side_effect=root_owned_destination):
+                with self.assertRaisesRegex(ValueError, 'Untrusted owner'):
+                    release._open_install_destination(destination, create=False)
+
     def test_cli_requires_expected_owner_uid_and_gid_together(self):
         base = ['platform-release.py', 'verify', '--bundle', 'missing.tar',
                 '--lock', 'missing.json', '--expected-lock-sha256', '0' * 64,
