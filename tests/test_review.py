@@ -52,6 +52,13 @@ class ReviewContracts(unittest.TestCase):
         self.assertEqual(packed, [])
         self.assertEqual(omitted[0]['reason'], 'file-exceeds-budget')
 
+    def test_deletion_only_file_has_no_reportable_coverage(self):
+        diff = ('diff --git a/access.py b/access.py\n--- a/access.py\n+++ b/access.py\n'
+                '@@ -1 +0,0 @@\n-require_authorization()\n')
+        packed, omitted = chunks(segments(diff), 24000, 8)
+        self.assertEqual(packed, [])
+        self.assertEqual(omitted, [{'path': 'access.py', 'reason': 'no-reportable-lines'}])
+
     def test_synthesis_preserves_distinct_evidence(self):
         base = {'path': 'a', 'line': 1, 'severity': 'low', 'title': 'Bug', 'body': 'Evidence'}
         result = combine([base, {**base, 'severity': 'high'}, {**base, 'body': 'Different evidence'}])
@@ -123,6 +130,20 @@ class ReviewExecution(unittest.TestCase):
             return {'choices': [{'finish_reason': 'stop', 'message': {'content': '{"findings": []}'}}]}
         result = review(diff, self.config(), environ={'FIRST_KEY': 'synthetic'}, requester=requester)
         self.assertEqual(result['status'], 'complete')
+
+    def test_deletion_only_response_cannot_claim_complete_coverage(self):
+        diff = ('diff --git a/access.py b/access.py\n--- a/access.py\n+++ b/access.py\n'
+                '@@ -1 +0,0 @@\n-require_authorization()\n')
+        calls = []
+        def requester(*args):
+            calls.append(args)
+            return {'choices': [{'finish_reason': 'stop', 'message': {'content': '{"findings": []}'}}]}
+        result = review(diff, self.config(), environ={'FIRST_KEY': 'synthetic'},
+                        requester=requester)
+        self.assertEqual(calls, [])
+        self.assertEqual(result['status'], 'unavailable')
+        self.assertEqual(result['reviewed_files'], [])
+        self.assertEqual(result['omitted'], [{'path': 'access.py', 'reason': 'no-reportable-lines'}])
 
     def test_coverage_survives_publication_failure_without_private_text(self):
         result = {'status': 'complete', 'findings': [], 'reviewed_files': ['private-path'],
