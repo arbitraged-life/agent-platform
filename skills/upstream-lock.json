@@ -18,7 +18,7 @@
   "files": {
     "skills/agents-sdk/SKILL.md": {
       "upstream_sha256": "a05244d3cfb23330daff956ec28a990241f5dbbe489cd7fd6489c8f76bb60877",
-      "sha256": "a05244d3cfb23330daff956ec28a990241f5dbbe489cd7fd6489c8f76bb60877"
+      "sha256": "810c35c9044854e354e7975015165e51f32a159f5498af13bb564fd6b3911ca4"
     },
     "skills/agents-sdk/references/browse-the-web.md": {
       "upstream_sha256": "e35b6627eee0bcd0f86e264ad0973aa5c364a5bd3ec14838ad36217faf47c841",
@@ -98,27 +98,27 @@
     },
     "skills/cloudflare-email-service/SKILL.md": {
       "upstream_sha256": "a62531900a08f9f6c352061d42e8b10a35009f5e1c6f91bbf18752feedad5a79",
-      "sha256": "a39db32111960c7e4344a550edb819a5a2532edfc83972cac5740d64c71a0a5c"
+      "sha256": "bb42aba50f6ac1d48068802ab0ebeae452a73a89be16ac5446865c45de3fdbed"
     },
     "skills/cloudflare-email-service/references/cli-and-mcp.md": {
       "upstream_sha256": "906aa333331e080a275a4ba3d4c342281b655afcef25a2081d197a396a3da913",
-      "sha256": "906aa333331e080a275a4ba3d4c342281b655afcef25a2081d197a396a3da913"
+      "sha256": "67865ce294f425d5d6b3766e697f44287dc982acf3d97fb3f30ee3653b18197a"
     },
     "skills/cloudflare-email-service/references/deliverability.md": {
       "upstream_sha256": "174ff9cafe8e87c98faf2e25b30acb8889cd108caabe55b71c0db2bcb23077a7",
-      "sha256": "174ff9cafe8e87c98faf2e25b30acb8889cd108caabe55b71c0db2bcb23077a7"
+      "sha256": "ff9b1db6906dfbcd044c15f67141b0065dbd44aec95e8022e6d48d62ede48af7"
     },
     "skills/cloudflare-email-service/references/rest-api.md": {
       "upstream_sha256": "edc9da52397ed70db9a0a520d5d7d075d6acd396fd8637e34c6dc1252a3303e7",
-      "sha256": "edc9da52397ed70db9a0a520d5d7d075d6acd396fd8637e34c6dc1252a3303e7"
+      "sha256": "f32ecacea9b4293381fd87270183a57d3dd95ae66cf6ca0ccffa8fc614bd4548"
     },
     "skills/cloudflare-email-service/references/routing.md": {
       "upstream_sha256": "db54ef436d72bfa1454a6da95be6a33b29b94266a1e8d1bffe86ffe0e007565c",
-      "sha256": "db54ef436d72bfa1454a6da95be6a33b29b94266a1e8d1bffe86ffe0e007565c"
+      "sha256": "512fca8e163c18705a35867df7f0ee05a1c32004abe045e431a7063783cf889e"
     },
     "skills/cloudflare-email-service/references/sending.md": {
       "upstream_sha256": "e7164e0a96c11fcccb0c684695e3c475a81e4f210891b83503bdda392232f47f",
-      "sha256": "e7164e0a96c11fcccb0c684695e3c475a81e4f210891b83503bdda392232f47f"
+      "sha256": "c9c8d5f1ef93894c120dcb3b8a837b8748399895f70004bbc026c28902b74dcc"
     },
     "skills/cloudflare/SKILL.md": {
       "upstream_sha256": "99be50a67ea1dbae086af3f2bac668c38dd57f71b25ed11f754827a7f206a89d",
@@ -1094,7 +1094,7 @@
     },
     "skills/cloudflare/references/tunnel/api.md": {
       "upstream_sha256": "698055870e668a0827b8bbb83d9016b093e22e4a95f4aabeaca7ef2e0d1e099f",
-      "sha256": "698055870e668a0827b8bbb83d9016b093e22e4a95f4aabeaca7ef2e0d1e099f"
+      "sha256": "b3dd80a6e0958fdb2c28070a72d2685325d99ce0493b4ee31afe8592e7c991de"
     },
     "skills/cloudflare/references/tunnel/configuration.md": {
       "upstream_sha256": "41c67b8a19309f3d626f8ad94bc0d4748be63ad311c220c73f76faaabde461ec",
@@ -1110,7 +1110,7 @@
     },
     "skills/cloudflare/references/tunnel/patterns.md": {
       "upstream_sha256": "696d5fe99640934a94b6facb6e3198d93dc38bfac3c3324fd817e47f620bc40d",
-      "sha256": "696d5fe99640934a94b6facb6e3198d93dc38bfac3c3324fd817e47f620bc40d"
+      "sha256": "d175b808c2d4c13ba4a85adb821792767f1ec8f0fec2704ff5e9016c40b9b751"
     },
     "skills/cloudflare/references/turn/README.md": {
       "upstream_sha256": "9b1e36931f40b1faf3c8f24f89acb12c4f4223de0afc83e6b8de636f4730d542",
@@ -1418,7 +1418,7 @@
     },
     "skills/sandbox-sdk/SKILL.md": {
       "upstream_sha256": "0f3501e6510921401be3f54bcb24d2a432a1b5c63af8f719eded3a087ad88ea9",
-      "sha256": "0f3501e6510921401be3f54bcb24d2a432a1b5c63af8f719eded3a087ad88ea9"
+      "sha256": "fe7fef2598eb5271c2c9c1d5a19513c77c00c50f171acd9146f0925d66359b41"
     },
     "skills/sandbox-sdk/references/api-quick-ref.md": {
       "upstream_sha256": "a4e33b6a4543aff84a4cee75fb6b3b26bf96340c7026266a5fc4df3aa699f08c",
@@ -1430,7 +1430,7 @@
     },
     "skills/web-perf/SKILL.md": {
       "upstream_sha256": "94c5cb37766676a8321a82861d2ac1072d3dd0ef612f0c946792014ad48fb0c2",
-      "sha256": "94c5cb37766676a8321a82861d2ac1072d3dd0ef612f0c946792014ad48fb0c2"
+      "sha256": "71f6736abf86bff8df1dcc4c8550631afeabc4ee231e6de5fba896ba61d0d4f2"
     },
     "skills/workers-best-practices/SKILL.md": {
       "upstream_sha256": "099432ff265ff6080327ef0b392c118b835d2a5bda98a7de07e1afd115ed6458",
@@ -1446,17 +1446,41 @@
     },
     "skills/wrangler/SKILL.md": {
       "upstream_sha256": "42abe11ba6c0cb0c135deed1d591d844838fe0b61fc8c6d675a832435508a61b",
-      "sha256": "42abe11ba6c0cb0c135deed1d591d844838fe0b61fc8c6d675a832435508a61b"
+      "sha256": "bdb40ccc129bcb615d4757a10b2e2de6f01e6d7393be7ee8d9ccad58a62e7c4c"
     }
   },
   "overlays": {
+    "skills/agents-sdk/SKILL.md": {
+      "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
+      "sha256": "810c35c9044854e354e7975015165e51f32a159f5498af13bb564fd6b3911ca4"
+    },
     "skills/cloudflare/SKILL.md": {
       "reason": "Preserve specific-skill routing",
       "sha256": "6d79e9626c2579fcfe9564ffee084534413a35623a0719126ec106a4d610ff41"
     },
     "skills/cloudflare-email-service/SKILL.md": {
-      "reason": "Use canonical Agents documentation link",
-      "sha256": "a39db32111960c7e4344a550edb819a5a2532edfc83972cac5740d64c71a0a5c"
+      "reason": "Use canonical Agents documentation link and separate code guidance from effect-specific provider authorization",
+      "sha256": "bb42aba50f6ac1d48068802ab0ebeae452a73a89be16ac5446865c45de3fdbed"
+    },
+    "skills/cloudflare-email-service/references/cli-and-mcp.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "67865ce294f425d5d6b3766e697f44287dc982acf3d97fb3f30ee3653b18197a"
+    },
+    "skills/cloudflare-email-service/references/deliverability.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "ff9b1db6906dfbcd044c15f67141b0065dbd44aec95e8022e6d48d62ede48af7"
+    },
+    "skills/cloudflare-email-service/references/rest-api.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "f32ecacea9b4293381fd87270183a57d3dd95ae66cf6ca0ccffa8fc614bd4548"
+    },
+    "skills/cloudflare-email-service/references/routing.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "512fca8e163c18705a35867df7f0ee05a1c32004abe045e431a7063783cf889e"
+    },
+    "skills/cloudflare-email-service/references/sending.md": {
+      "reason": "Separate operational examples from effect-specific provider authorization",
+      "sha256": "c9c8d5f1ef93894c120dcb3b8a837b8748399895f70004bbc026c28902b74dcc"
     },
     "skills/cloudflare/references/durable-objects/README.md": {
       "reason": "Repair upstream link to absent WebSockets directory using bundled API reference",
@@ -1486,9 +1510,29 @@
       "reason": "Replace credential-shaped documentation examples with environment references or explicit non-secret placeholders",
       "sha256": "4bbd7643f3d651f9f3d0a83b1b4d59688b41fefb4dc5f40ef474493a6b25bf0c"
     },
+    "skills/cloudflare/references/tunnel/api.md": {
+      "reason": "Require reviewed immutable cloudflared image digests before exposing tunnel credentials",
+      "sha256": "b3dd80a6e0958fdb2c28070a72d2685325d99ce0493b4ee31afe8592e7c991de"
+    },
+    "skills/cloudflare/references/tunnel/patterns.md": {
+      "reason": "Require reviewed immutable cloudflared image digests before exposing tunnel credentials",
+      "sha256": "d175b808c2d4c13ba4a85adb821792767f1ec8f0fec2704ff5e9016c40b9b751"
+    },
+    "skills/sandbox-sdk/SKILL.md": {
+      "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
+      "sha256": "fe7fef2598eb5271c2c9c1d5a19513c77c00c50f171acd9146f0925d66359b41"
+    },
+    "skills/web-perf/SKILL.md": {
+      "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
+      "sha256": "71f6736abf86bff8df1dcc4c8550631afeabc4ee231e6de5fba896ba61d0d4f2"
+    },
     "skills/workers-best-practices/references/rules.md": {
       "reason": "Replace credential-shaped documentation examples with environment references or explicit non-secret placeholders",
       "sha256": "4963ba95c61894c791011bf75e1c6943fdf25aab7181b59881cf45c8388537fb"
+    },
+    "skills/wrangler/SKILL.md": {
+      "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
+      "sha256": "bdb40ccc129bcb615d4757a10b2e2de6f01e6d7393be7ee8d9ccad58a62e7c4c"
     }
   }
 }
