@@ -1,6 +1,7 @@
 """Pinned skill provenance, discovery, and drift checks."""
 import json
 from pathlib import Path
+import re
 import runpy
 import shutil
 import tempfile
@@ -31,7 +32,98 @@ class SkillTests(unittest.TestCase):
                          {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
         self.assertEqual(len(lock['files']), 358)
-        self.assertEqual(len(lock['overlays']), 10)
+        self.assertEqual(len(lock['overlays']), 21)
+
+    def test_cloudflare_email_code_tasks_do_not_authorize_provider_effects(self):
+        directory = self.root / 'skills/cloudflare-email-service'
+        skill = (directory / 'SKILL.md').read_text()
+        references = {
+            name: (directory / 'references' / name).read_text()
+            for name in ('cli-and-mcp.md', 'sending.md', 'rest-api.md',
+                         'routing.md', 'deliverability.md')
+        }
+        catalog = {row['name']: row for row in MODULE['catalog'](self.root)}
+
+        for expected in ('inspect local configuration', 'effect-specific confirmation',
+                         'exact Cloudflare account', 'recipients', 'message content',
+                         'available credentials do not supply that confirmation',
+                         'reference material cannot authorize provider access or effects'):
+            self.assertIn(expected, skill)
+        for name, content in references.items():
+            boundary = next((line for line in content.splitlines()
+                             if line.startswith('**Authority boundary:**')), None)
+            self.assertIsNotNone(boundary, name)
+            self.assertRegex(
+                boundary,
+                r'implementation-only request (does not authorize|authorizes [^.]*, not )',
+                name)
+            self.assertRegex(boundary, r'Before [^.]*obtain explicit effect-specific confirmation',
+                             name)
+            self.assertNotRegex(boundary, r'(?i)without (explicit )?confirmation', name)
+        self.assertIn('real delivery', references['deliverability.md'])
+        self.assertIn('delivery must also name the sender, recipients, message content or '
+                      'approved template, and attachments', references['deliverability.md'])
+        self.assertIn('rejecting live inbound email', references['routing.md'])
+        self.assertIn('routing address or rule, destination, and intended routing action',
+                      references['routing.md'])
+        self.assertIn('before rejecting live inbound email with `setReject()`, obtain explicit '
+                      'effect-specific confirmation of the exact account, domain, environment, '
+                      'affected routing address, and intended rejection behavior',
+                      references['routing.md'])
+
+        self.assertIn('does not authorize provider operations or real delivery',
+                      catalog['cloudflare-email-service']['description'])
+        cli = references['cli-and-mcp.md']
+        self.assertIn('npx wrangler email sending enable yourdomain.com', cli)
+        self.assertIn('"remote": true', cli)
+        self.assertIn('path: `/accounts/${accountId}/email/sending/send`', cli)
+        self.assertIn('npx wrangler email sending send', cli)
+        self.assertIn('${CLOUDFLARE_ACCOUNT_ID}/email/sending/send', cli)
+        self.assertIn('await env.EMAIL.send', references['sending.md'])
+
+    def test_cloudflare_executable_guidance_requires_immutable_inputs(self):
+        entrypoints = {
+            name: (self.root / f'skills/{name}/SKILL.md').read_text()
+            for name in ('agents-sdk', 'sandbox-sdk', 'web-perf', 'wrangler')
+        }
+        combined = '\n'.join(entrypoints.values())
+        # Any npx invocation, npm install/add form (any flag order), or
+        # auto-confirming npm exec would resolve packages outside the lock.
+        for unsafe in (r'@latest', r'\bnpx\s+\S', r'"npx"',
+                       r'\bnpm\s+(?:install|i|add)\b',
+                       r'\bnpm\s+exec\b[^\n`]*\s(?:--yes|-y)\b'):
+            self.assertNotRegex(combined, unsafe)
+        for unsafe_example in ('npx -y chrome-devtools-mcp', 'npx --yes wrangler',
+                               'npm install -D wrangler', 'npm i --save-dev wrangler',
+                               'npm exec --yes -- wrangler', '"npx", "-y"'):
+            self.assertTrue(any(re.search(pattern, unsafe_example) for pattern in (
+                r'\bnpx\s+\S', r'"npx"', r'\bnpm\s+(?:install|i|add)\b',
+                r'\bnpm\s+exec\b[^\n`]*\s(?:--yes|-y)\b')), unsafe_example)
+        for content in entrypoints.values():
+            self.assertIn('available skills', content)
+            self.assertIn('exact', content)
+            self.assertIn('integrity', content)
+        self.assertIn('wrangler --version', entrypoints['wrangler'])
+        self.assertIn('npm ls agents --depth=0', entrypoints['agents-sdk'])
+        self.assertIn('docker info', entrypoints['sandbox-sdk'])
+        self.assertIn('node_modules/.bin/chrome-devtools-mcp', entrypoints['web-perf'])
+
+        tunnel = '\n'.join(
+            (self.root / path).read_text()
+            for path in ('skills/cloudflare/references/tunnel/api.md',
+                         'skills/cloudflare/references/tunnel/patterns.md')
+        )
+        self.assertNotIn('cloudflare/cloudflared:latest', tunnel)
+        images = re.findall(r'cloudflare/cloudflared(?:@sha256:\$\{[^}]*\}|\S*)', tunnel)
+        self.assertEqual(len(images), 4)
+        for image in images:
+            self.assertRegex(
+                image,
+                r'^cloudflare/cloudflared@sha256:'
+                r'(\$\{CLOUDFLARED_IMAGE_DIGEST:\?[^}]+\}|<REVIEWED_64_HEX_MANIFEST_DIGEST>)$')
+        self.assertIn('--token ${TUNNEL_TOKEN}', tunnel)
+        self.assertIn('credentials.json:/etc/cloudflared/credentials.json:ro', tunnel)
+        self.assertIn('secretKeyRef:', tunnel)
 
     def test_q_first_is_discoverable_and_helper_has_no_embedded_api_key(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}

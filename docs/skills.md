@@ -67,7 +67,9 @@ any scripts, before merging: a pinned commit is provenance, not a security revie
 
 **Cloudflare skill upstream drift** runs Mondays at 08:17 UTC. It compares the
 locked commit with upstream HEAD using a complete Git tree diff in a temporary
-bare repository. It never checks out upstream content or changes the skills.
+bare repository. Before reporting drift, bounded Git object reads authenticate
+every recorded original file hash and the retained license hash against bytes at
+the locked commit. It never checks out upstream content or changes the skills.
 New, changed, renamed or removed files in imported skill groups are in scope,
 as are local overlay paths and the upstream `LICENSE`. The report counts every
 change and shows up to 30 paths, with license and overlay changes first.

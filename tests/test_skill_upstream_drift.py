@@ -1,5 +1,6 @@
 """Offline, deterministic git fixtures for the read-only upstream drift check."""
 import copy
+import hashlib
 import html
 import importlib.util
 import json
@@ -38,14 +39,29 @@ class GitFixtures(unittest.TestCase):
         self.write("skills/unimported/SKILL.md", "unimported\n")
         self.write("LICENSE", "fixture license\n")
         self.base = self.commit()
+        skill_hash = hashlib.sha256(("imported\n" * 20).encode()).hexdigest()
+        local_skill_hash = hashlib.sha256(b"reviewed local overlay\n").hexdigest()
+        reference_hash = hashlib.sha256(b"reference\n").hexdigest()
         self.lock = {
             "schema_version": 1,
             "repository": drift.UPSTREAM,
             "commit": self.base,
             "skills": ["agents-sdk"],
             "license_path": "licenses/cloudflare-skills-LICENSE",
-            "files": {"skills/agents-sdk/SKILL.md": {}, "skills/agents-sdk/reference.md": {}},
-            "overlays": {"skills/agents-sdk/SKILL.md": {"reason": "local routing"}},
+            "license_sha256": hashlib.sha256(b"fixture license\n").hexdigest(),
+            "files": {
+                "skills/agents-sdk/SKILL.md": {
+                    "upstream_sha256": skill_hash,
+                    "sha256": local_skill_hash,
+                },
+                "skills/agents-sdk/reference.md": {
+                    "upstream_sha256": reference_hash,
+                    "sha256": reference_hash,
+                },
+            },
+            "overlays": {"skills/agents-sdk/SKILL.md": {
+                "reason": "local routing", "sha256": local_skill_hash,
+            }},
         }
 
     def git(self, *args):
@@ -73,6 +89,20 @@ class GitFixtures(unittest.TestCase):
         report = self.report()
         self.assertFalse(report["drift"])
         self.assertEqual(report["count"], 0)
+
+    def test_forged_local_and_upstream_hashes_fail(self):
+        lock = copy.deepcopy(self.lock)
+        forged = hashlib.sha256(b"forged imported instructions\n").hexdigest()
+        lock["files"]["skills/agents-sdk/reference.md"].update(
+            sha256=forged, upstream_sha256=forged)
+        with self.assertRaisesRegex(ValueError, "Pinned upstream content hash does not match lock"):
+            drift.inspect(lock, self.root / ".git", self.base)
+
+    def test_forged_retained_license_hash_fails(self):
+        lock = copy.deepcopy(self.lock)
+        lock["license_sha256"] = hashlib.sha256(b"forged license\n").hexdigest()
+        with self.assertRaisesRegex(ValueError, "Pinned upstream license hash does not match lock"):
+            drift.inspect(lock, self.root / ".git", self.base)
 
     def test_imported_edit_add_delete_overlay_and_license(self):
         self.write("skills/agents-sdk/SKILL.md", "changed overlay upstream\n")
