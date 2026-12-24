@@ -156,6 +156,14 @@ class CheckCommandTest(unittest.TestCase):
         aliases["alias.loop"] = "loop"
         self.assertTrue(self.blocked("git loop"))
 
+    def test_tag_only_push_ignores_push_default(self):
+        self.config.side_effect = lambda location, cwd, key: (
+            "matching" if key == "push.default" else None
+        )
+        self.assertFalse(self.blocked("git push --tags origin"))
+        self.assertTrue(self.blocked("git push origin"))
+        self.assertTrue(self.blocked("git push --tags origin main"))
+
     def test_alias_payload_runs_in_the_tracked_directory(self):
         def in_sub(cwd):
             return bool(cwd) and cwd.endswith("/sub")

@@ -564,6 +564,8 @@ def push_targets(
     if any(pushes_every_ref(flag) for flag in flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
+    if not refspecs and "--tags" in flags:
+        return [], None  # git pushes refs/tags/* only, not configured branches
     if not refspecs:
         if "--repo" in flags:
             remote = values.get("--repo") or None
