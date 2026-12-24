@@ -32,6 +32,11 @@ class CheckCommandTest(unittest.TestCase):
         config = mock.patch.object(guard, "git_config_get", return_value=None)
         self.addCleanup(config.stop)
         self.config = config.start()
+        toplevel = mock.patch.object(
+            guard, "git_toplevel", side_effect=lambda location, cwd: cwd
+        )
+        self.addCleanup(toplevel.stop)
+        self.toplevel = toplevel.start()
 
     def blocked(self, command):
         return guard.check_command(command) is not None
@@ -157,6 +162,13 @@ class CheckCommandTest(unittest.TestCase):
             "alias.p": "switch main",
         }.get(key)
         self.assertTrue(self.blocked("git p && git push origin HEAD"))
+        self.assertTrue(
+            self.blocked("git rebase -x 'git switch main' -x 'git push origin HEAD' x")
+        )
+        self.assertTrue(self.blocked("git --git-dir=/other/.git ship"))
+        self.toplevel.side_effect = lambda location, cwd: "/other"
+        self.assertFalse(self.blocked("git -C /other ship"))
+        self.assertEqual(self.branch.call_args.args[1], "/other")
         self.assertTrue(self.blocked("git switch main && git ship"))
         self.assertTrue(
             self.blocked('echo "$(git switch main)" && git push origin HEAD')

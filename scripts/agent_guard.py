@@ -308,6 +308,35 @@ def current_branch(location: list[str], cwd: str | None) -> str | None:
     return result.stdout.strip() or None
 
 
+def git_toplevel(location: list[str], cwd: str | None) -> str | None:
+    """The worktree top that git runs shell aliases and rebase --exec from."""
+    try:
+        result = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell
+            ["git", *location, "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() or None
+
+
+def payload_state(
+    location: list[str], cwds: list[str | None], branch_known: bool
+) -> dict:
+    """Starting state for a command git runs for us: a shell alias or rebase --exec.
+
+    git runs it from the selected worktree's top, and with --git-dir or
+    --work-tree it exports that repository, so HEAD there is treated as unknown.
+    """
+    tops = [git_toplevel(location, cwd) or cwd for cwd in cwds]
+    exported = any(o.startswith(("--git-dir", "--work-tree")) for o in location)
+    return {"cwds": tops, "branch_known": branch_known and not exported}
+
+
 def git_config_get(location: list[str], cwd: str | None, key: str) -> str | None:
     """One git config value, or None when unset or unreadable."""
     try:
@@ -507,7 +536,7 @@ def check_git(
         if alias and alias.startswith("!"):  # git appends the call's arguments
             return check_command(
                 " ".join([alias[1:], *map(shlex.quote, args)]),
-                {"cwds": list(cwds), "branch_known": branch_known},
+                payload_state(location, cwds, branch_known),
             )
         if alias:
             try:
@@ -524,10 +553,9 @@ def check_git(
                     depth + 1,
                 )
     if subcommand == "rebase":
-        for payload in exec_payloads(args):
-            reason = check_command(
-                payload, {"cwds": list(cwds), "branch_known": branch_known}
-            )
+        nested = payload_state(location, cwds, branch_known)
+        for payload in exec_payloads(args):  # one shared state, run in order
+            reason = check_command(payload, nested)
             if reason:
                 return reason
     if subcommand == "config" and changes_hooks_path(args):
