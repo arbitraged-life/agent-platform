@@ -183,6 +183,13 @@ class CheckCommandTest(unittest.TestCase):
             "alias.p": "switch main",
         }.get(key)
         self.assertTrue(self.blocked("git p && git push origin HEAD"))
+        for command in (
+            "git for-each-repo --config=x switch main && git push origin HEAD",
+            "git for-each-repo --config x push origin HEAD",
+            "git for-each-repo --config=x -- push origin main",
+        ):
+            self.assertTrue(self.blocked(command))
+        self.assertFalse(self.blocked("git for-each-repo --config=x fetch"))
         for read in ("for-each-ref", "rev-list HEAD", "ls-tree HEAD"):
             self.assertFalse(self.blocked(f"git {read} && git push origin HEAD"))
         self.assertTrue(

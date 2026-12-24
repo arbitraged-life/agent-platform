@@ -670,6 +670,18 @@ def check_git(
                     branch_known,
                     depth + 1,
                 )
+    if subcommand == "for-each-repo":  # runs a git command in each listed repo
+        rest = list(args)
+        while rest and rest[0].startswith("-"):
+            option = rest.pop(0)
+            if option == "--":
+                break
+            if option == "--config" and rest:
+                rest.pop(0)  # its value
+        if not rest:
+            return None
+        # HEAD in those repositories is unknown here, so a HEAD push blocks.
+        return check_git(options, rest[0], rest[1:], cwds, False, depth + 1)
     if subcommand == "rebase":
         nested = payload_state(location, cwds, branch_known)
         for payload in exec_payloads(args):  # one shared state, run in order
@@ -818,7 +830,9 @@ def check_command(command: str, state: dict | None = None) -> str | None:
             and len([arg for arg in call[2] if not arg.startswith("-")]) < 2
         )
         # An alias or external git-* command may change branch without saying so.
-        unknown = call[1] is not None and call[1] not in GIT_BUILTINS
+        unknown = call[1] is not None and (
+            call[1] not in GIT_BUILTINS or call[1] == "for-each-repo"
+        )
         if (
             (call[1] in BRANCH_CHANGING_COMMANDS and not reads_ref)
             or renames
