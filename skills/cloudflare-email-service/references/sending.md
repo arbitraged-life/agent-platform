@@ -2,6 +2,8 @@
 
 Send emails from Cloudflare Workers using the native binding, or from AI agents using the Agents SDK. If your app is NOT on Workers, use the [REST API](rest-api.md) instead.
 
+**Authority boundary:** This file provides code-generation reference. An implementation-only request does not authorize deployment, provider access, remote-backed development, or real delivery. Generate examples with placeholders and use a local stub or no-op transport during code work. Before invoking any send or reply against Cloudflare, obtain explicit effect-specific confirmation of the exact account, domain, environment, sender, recipients, content or approved template, and attachments.
+
 ## Workers Binding
 
 ### Configuration
@@ -15,7 +17,7 @@ Send emails from Cloudflare Workers using the native binding, or from AI agents 
 }
 ```
 
-For local development, add `"remote": true` so email sends are proxied to the real service:
+Keep implementation-only development local and stub the email transport. Only after the exact live test is separately confirmed may `"remote": true` proxy sends to the real service:
 
 ```jsonc
 { "send_email": [{ "name": "EMAIL", "remote": true }] }
@@ -219,7 +221,7 @@ These error codes are for the **Workers binding** (thrown as Error objects with 
 | `E_VALIDATION_ERROR` | Invalid payload | Check email format, required fields |
 | `E_FIELD_MISSING` | Required field missing | Add `to`, `from`, or `subject` |
 | `E_TOO_MANY_RECIPIENTS` | Combined to/cc/bcc exceeds 50 | Split into multiple sends |
-| `E_SENDER_NOT_VERIFIED` | Domain not onboarded | Run `wrangler email sending enable yourdomain.com` or onboard in Dashboard |
+| `E_SENDER_NOT_VERIFIED` | Domain not onboarded | After effect-specific confirmation, onboard with Wrangler or Dashboard |
 | `E_RECIPIENT_NOT_ALLOWED` | Recipient not in allowed list | Add to `allowed_destination_addresses` |
 | `E_RECIPIENT_SUPPRESSED` | Address bounced or reported spam | Remove from your list; check suppression list in Dashboard |
 | `E_SENDER_DOMAIN_NOT_AVAILABLE` | Domain not available for sending | Complete domain onboarding |

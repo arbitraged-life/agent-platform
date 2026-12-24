@@ -2,6 +2,8 @@
 
 Send emails via HTTP requests from any application. If your app runs on Cloudflare Workers, use the [Workers binding](sending.md) instead — simpler and more performant.
 
+**Authority boundary:** These requests are code-generation reference and perform real delivery when executed with credentials. An implementation-only request authorizes producing code with placeholders, not using an account or token. Before any request is executed, obtain explicit effect-specific confirmation of the exact account, domain, environment, sender, recipients, message content or approved template, and attachments.
+
 For the full OpenAPI specification, refer to the [Email Sending API reference](https://developers.cloudflare.com/api/resources/email_sending/methods/send).
 
 ## Endpoint

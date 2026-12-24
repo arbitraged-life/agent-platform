@@ -3,6 +3,8 @@ name: wrangler
 description: Cloudflare Workers CLI for deploying, developing, and managing Workers, KV, R2, D1, Vectorize, Hyperdrive, Workers AI, Containers, Queues, Workflows, Pipelines, and Secrets Store. Load before running wrangler commands to ensure correct syntax and best practices. Biases towards retrieval from Cloudflare docs over pre-trained knowledge.
 ---
 
+<!-- Modified by Agent Platform. Upstream revision and changes: ../upstream-lock.json -->
+
 # Wrangler CLI
 
 Your knowledge of Wrangler CLI flags, config fields, and subcommands may be outdated. **Prefer retrieval over pre-training** for any Wrangler task.
@@ -17,19 +19,17 @@ Fetch the **latest** information before writing or reviewing Wrangler commands a
 | Wrangler config schema | `node_modules/wrangler/config-schema.json` | Config fields, binding shapes, allowed values |
 | Cloudflare docs | Search tool or `https://developers.cloudflare.com/workers/` | API reference, compatibility dates/flags |
 
-## FIRST: Check if Wrangler is installed, and if not, install it
+## FIRST: Discover Wrangler and its lock evidence
 
-Check if Wrangler is installed by running:
+Before running or installing Wrangler:
 
-```bash
-wrangler --version  # Requires v4.x+
-```
+1. Inspect executable resolution with `command -v wrangler`, `type -a wrangler`, and `ls -l ./node_modules/.bin/wrangler`; do not launch an unknown executable to identify it.
+2. Inspect the project manifests and lock for an exact Wrangler version and integrity, and inspect the host's available skills without installing another skill.
+3. Run Wrangler only when the selected executable matches that reviewed project receipt.
 
-If Wrangler is not installed, you should install it by running:
+If Wrangler is absent, stop and ask the user to approve an exact package version and expected integrity from an existing reviewed lock or independently trusted release receipt before changing dependencies. Do not use a floating distribution tag, an omitted version, or an `npx` auto-download. Once the reviewed lock has been installed, run `./node_modules/.bin/wrangler --version` and require v4.x or newer.
 
-```bash
-npm install -D wrangler@latest
-```
+The `wrangler` commands below mean that reviewed project-local binary: invoke it as `./node_modules/.bin/wrangler` (or `npm exec --no -- wrangler`, which never downloads) unless `command -v wrangler` already resolves to it.
 
 Wherever possible, you should use Wrangler instead of manually constructing API requests.
 
@@ -46,10 +46,10 @@ Wherever possible, you should use Wrangler instead of manually constructing API 
 
 ```bash
 # Initialize new project
-npx wrangler init my-worker
+wrangler init my-worker
 
-# Or with a framework
-npx create-cloudflare@latest my-app
+# Or with a separately approved, lock-pinned create-cloudflare dependency
+./node_modules/.bin/create-cloudflare my-app
 ```
 
 ## Quick Reference: Core Commands
@@ -850,9 +850,7 @@ wrangler tail --format json
 
 ### Local Testing with Vitest
 
-```bash
-npm install -D @cloudflare/vitest-pool-workers vitest
-```
+Add exact, user-approved versions of `@cloudflare/vitest-pool-workers` and `vitest` to the reviewed project lock before using them.
 
 `vitest.config.ts`:
 ```typescript
@@ -887,7 +885,7 @@ curl http://localhost:8787/__scheduled
 
 | Issue | Solution |
 |-------|----------|
-| `command not found: wrangler` | Install: `npm install -D wrangler` |
+| `command not found: wrangler` | Follow the discovery and reviewed-lock process above; do not auto-install it |
 | Auth errors | Run `wrangler login` |
 | Startup time limit exceeded | Run `wrangler check startup` to profile startup and generate CPU profiles |
 | Type errors after config change | Run `wrangler types` |

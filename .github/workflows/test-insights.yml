@@ -57,6 +57,12 @@ jobs:
         if: github.event_name == 'schedule'
         with:
           python-version: '3.14.9'
+      - name: Allow unprivileged user namespaces for router containment tests
+        if: needs.insights-config.outputs.available == 'true'
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Run Node tests with JUnit
         id: tests
         if: needs.insights-config.outputs.available == 'true'

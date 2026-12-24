@@ -30,6 +30,22 @@ test('publisher uses atomic expectedHeadOid rather than a force push', async () 
   assert.deepEqual(request.variables.input.fileChanges.deletions,[{path:'src/old.js'}]);
   assert.equal(Buffer.from(request.variables.input.fileChanges.additions[0].contents,'base64').toString(),'fixed');
 });
+test('thread mutations confirm resolution and unresolution states',async()=>{
+  const requests=[];
+  const api=new GitHubClient('token',async (url,init)=>{
+    const request=JSON.parse(init.body);requests.push(request);
+    const unresolving=request.query.includes('unresolveReviewThread');
+    return Response.json({data:unresolving?{unresolveReviewThread:{thread:{id:'T1',isResolved:false}}}:
+      {resolveReviewThread:{thread:{id:'T1',isResolved:true}}}});
+  });
+  await api.resolve('T1');await api.unresolve('T1');
+  assert.deepEqual(requests.map(request=>request.variables.id),['T1','T1']);
+  assert.match(requests[0].query,/resolveReviewThread/);assert.match(requests[1].query,/unresolveReviewThread/);
+  const failedResolve=new GitHubClient('token',async()=>Response.json({data:{resolveReviewThread:{thread:{id:'T1',isResolved:false}}}}));
+  await assert.rejects(()=>failedResolve.resolve('T1'),/not confirmed/);
+  const failedUnresolve=new GitHubClient('token',async()=>Response.json({data:{unresolveReviewThread:{thread:{id:'T1',isResolved:true}}}}));
+  await assert.rejects(()=>failedUnresolve.unresolve('T1'),/not confirmed/);
+});
 test('API and GraphQL errors fail closed', async () => {
   const denied=new GitHubClient('token',async ()=>new Response('sensitive diagnostic',{status:403}));
   await assert.rejects(()=>denied.rest('/repos/owner/repo'),/403/);

@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../../upstream-lock.json -->
+
 # Tunnel API
 
 ## Cloudflare API Access
@@ -147,12 +149,15 @@ cloudflared service install <TOKEN>
 ```
 
 ### Via Token
+
+Resolve an exact cloudflared release and review its 64-hex manifest digest before setting `CLOUDFLARED_IMAGE_DIGEST`. The required expansion below fails before a token is exposed when no digest is supplied.
+
 ```bash
 # Run with token (no config file needed)
 cloudflared tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
 
-# Docker
-docker run cloudflare/cloudflared:latest tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+# Docker (immutable reviewed image)
+docker run cloudflare/cloudflared@sha256:${CLOUDFLARED_IMAGE_DIGEST:?Set a reviewed 64-hex manifest digest} tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
 ```
 
 ### Get Tunnel Token (TypeScript)

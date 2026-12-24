@@ -19,7 +19,7 @@ function fixture({before=1,after=0,agentCode=0}={}) {
     throw new Error(`Unexpected API call ${method} ${path}`);
   },all:async()=>structuredClone(records),threads:async()=>structuredClone([thread]),checks:async()=>checks,
     publish:async(repo,branch,sha)=>{assert.equal(sha,pr.head.sha);published++;pr.head.sha='b'.repeat(40);return{oid:pr.head.sha};},
-    resolve:async()=>{thread.isResolved=true;}};
+    resolve:async()=>{thread.isResolved=true;},unresolve:async()=>{thread.isResolved=false;}};
   let passes=0;
   const executor={prepare:async()=>({}),verify:async()=>({syntax:0,regression:passes++?after:before}),
     run:async()=>{agentCalls++;return{code:agentCode};},changes:async()=>[{path:'src/a.js',type:'file',content:'fixed'}],cleanup:async()=>{}};
@@ -150,6 +150,30 @@ test('publication stops when selected feedback is resolved, truncated, or expand
   }
 });
 
+test('post-publication authorization changes require human reconciliation',async()=>{
+  for(const change of ['hold','reply']) {
+    const f=fixture(),publish=f.api.publish;
+    f.api.publish=async(...args)=>{
+      const commit=await publish(...args);
+      if(change==='hold')f.pr.labels=[{name:'review-remediation:hold'}];
+      else f.thread.comments.push({id:777,user:{id:77,login:'participant',type:'User'},body:'Still broken',updated_at:'later'});
+      return commit;
+    };
+    const result=await remediate({...f,number:7,apply:true});
+    assert.equal(result.status,'reconciliation-required');assert.equal(result.stage,'reconcile-publish');
+    assert.deepEqual(f.counts(),{published:1,agentCalls:1});
+    const record=unseal((await f.api.all())[0].body,f.api.signingKeys).data;
+    assert.equal(record.status,'reconciliation-required');assert.equal(record.publishedSha,f.pr.head.sha);
+  }
+});
+
+test('publication permits the repaired thread to become outdated',async()=>{
+  const f=fixture(),publish=f.api.publish;
+  f.api.publish=async(...args)=>{const commit=await publish(...args);f.thread.isOutdated=true;return commit;};
+  const result=await remediate({...f,number:7,apply:true});
+  assert.equal(result.status,'pending-ci');assert.equal(result.publishedSha,f.pr.head.sha);
+});
+
 test('authenticated resolution receipt recovers a failed ledger update without resolving twice',async()=>{
   const f=fixture();await remediate({...f,number:7,apply:true});f.green();
   const rest=f.api.rest,resolve=f.api.resolve;
@@ -177,6 +201,85 @@ test('finalization stays pending until required checks pass',async()=>{
   await finalize({...f,number:7});assert.equal(f.thread.isResolved,false);
   f.api.checks=checks;f.green();
   await finalize({...f,number:7});assert.equal(f.thread.isResolved,true);
+});
+
+test('post-resolution state changes are reverted before proof completion',async()=>{
+  for(const change of ['hold','reply','head']) {
+    const f=fixture();await remediate({...f,number:7,apply:true});f.green();
+    const resolve=f.api.resolve;let unresolutions=0;
+    f.api.resolve=async()=>{
+      await resolve();
+      if(change==='hold')f.pr.labels=[{name:'review-remediation:hold'}];
+      if(change==='reply')f.thread.comments.push({id:778,user:{id:77,login:'participant',type:'User'},body:'Not fixed',updated_at:'later'});
+      if(change==='head')f.pr.head.sha='c'.repeat(40);
+    };
+    f.api.unresolve=async()=>{unresolutions++;f.thread.isResolved=false;};
+    const result=await finalize({...f,number:7});
+    assert.equal(result.status,'pending-or-unverified');assert.equal(result.resolved,0);
+    assert.equal(unresolutions,1);assert.equal(f.thread.isResolved,false);
+    const record=unseal((await f.api.all())[0].body,f.api.signingKeys).data;
+    assert.equal(record.status,'pending-ci');assert.equal(record.proofs[0].resolved,undefined);
+  }
+});
+
+test('failed stale-resolution recovery requires human reconciliation',async()=>{
+  const f=fixture();await remediate({...f,number:7,apply:true});f.green();
+  const resolve=f.api.resolve;
+  f.api.resolve=async()=>{await resolve();f.pr.draft=true;};
+  f.api.unresolve=async()=>{throw new Error('unresolution unavailable');};
+  const result=await finalize({...f,number:7});
+  assert.equal(result.status,'reconciliation-required');assert.equal(result.resolved,0);
+  const record=unseal((await f.api.all())[0].body,f.api.signingKeys).data;
+  assert.equal(record.status,'reconciliation-required');
+  assert.equal(record.proofs[0].resolution,'reconciliation-required');
+});
+
+test('recovered resolutions are reverted when authorization changed before recovery',async()=>{
+  for(const unresolvable of [false,true]) {
+    const f=fixture();await remediate({...f,number:7,apply:true});f.green();
+    const rest=f.api.rest;let unavailable=true,unresolutions=0;
+    f.api.rest=async(path,method,body)=>{
+      if(method==='POST' && path.endsWith('/replies'))f.thread.comments.push({id:444,user:{id:99},body:body.body});
+      if(method==='PATCH' && f.thread.isResolved && unavailable)throw new Error('ledger unavailable');
+      return rest(path,method,body);
+    };
+    await assert.rejects(()=>finalize({...f,number:7}),/ledger unavailable/);
+    assert.equal(f.thread.isResolved,true);unavailable=false;
+    f.thread.comments.push({id:779,user:{id:77,login:'participant',type:'User'},body:'Not fixed',updated_at:'later'});
+    f.api.unresolve=async()=>{unresolutions++;if(unresolvable)throw new Error('unresolution unavailable');f.thread.isResolved=false;};
+    const result=await finalize({...f,number:7});
+    assert.equal(unresolutions,1);assert.equal(result.resolved,0);
+    const record=unseal((await f.api.all())[0].body,f.api.signingKeys).data;
+    assert.equal(record.proofs[0].resolved,undefined);
+    if(unresolvable) {
+      assert.equal(result.status,'reconciliation-required');assert.equal(record.status,'reconciliation-required');
+      assert.equal(record.proofs[0].resolution,'reconciliation-required');
+    } else {
+      assert.equal(result.status,'pending-or-unverified');assert.equal(f.thread.isResolved,false);
+      assert.equal(record.status,'pending-ci');
+    }
+  }
+});
+
+test('ambiguous resolution and failed rereads are rolled back and surfaced',async()=>{
+  for(const failure of ['resolve','reread']) {
+    const f=fixture();await remediate({...f,number:7,apply:true});f.green();
+    const resolve=f.api.resolve,threads=f.api.threads;let unresolutions=0;
+    f.api.resolve=async()=>{
+      await resolve();
+      if(failure==='resolve') {
+        f.thread.comments.push({id:780,user:{id:77,login:'participant',type:'User'},body:'Not fixed',updated_at:'later'});
+        throw new Error('resolution timed out');
+      }
+      f.api.threads=async()=>{throw new Error('threads unavailable');};
+    };
+    f.api.unresolve=async()=>{unresolutions++;f.thread.isResolved=false;};
+    await assert.rejects(()=>finalize({...f,number:7}),failure==='resolve'?/resolution timed out/:/threads unavailable/);
+    f.api.threads=threads;
+    assert.equal(unresolutions,1);assert.equal(f.thread.isResolved,false);
+    const record=unseal((await f.api.all())[0].body,f.api.signingKeys).data;
+    assert.equal(record.status,'pending-ci');assert.equal(record.proofs[0].resolved,undefined);
+  }
 });
 
 test('one verifier result cannot establish proofs for multiple review threads',async()=>{
