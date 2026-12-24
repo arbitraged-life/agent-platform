@@ -29,6 +29,9 @@ class CheckCommandTest(unittest.TestCase):
         )
         self.addCleanup(configured.stop)
         self.configured = configured.start()
+        config = mock.patch.object(guard, "git_config_get", return_value=None)
+        self.addCleanup(config.stop)
+        self.config = config.start()
 
     def blocked(self, command):
         return guard.check_command(command) is not None
@@ -103,6 +106,59 @@ class CheckCommandTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assertTrue(self.blocked(command))
+
+    def test_blocks_indirect_and_disguised_bypasses(self):
+        for command in (
+            "git push \\\n  origin main",
+            "if true; then git push origin main; fi",
+            "git push origin ma'in'",
+            "bash -lc 'git push origin main'",
+            "git rebase --exec='git push origin main' feature/x",
+            "git rebase -x 'git push origin main' feature/x",
+            "git commit --no-ver -m x",
+            "git push --rep=origin main",
+            "git push origin main:",
+            'git push origin "$TARGET"',
+            (
+                "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath "
+                "GIT_CONFIG_VALUE_0=/dev/null git commit -m x"
+            ),
+            "export GIT_CONFIG_KEY_0=core.hooksPath",
+            "git config --remove-section core",
+            "git config core.hooksPath get",
+            "git symbolic-ref HEAD refs/heads/main && git push origin HEAD",
+            "bash -c 'git switch main' && git push",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.blocked(command))
+
+    def test_git_alias_is_checked_as_its_expansion(self):
+        aliases = {"alias.p": "push origin main", "alias.sh": "!git push origin main"}
+        self.config.side_effect = lambda location, cwd, key: aliases.get(key)
+        self.assertTrue(self.blocked("git p"))
+        self.assertTrue(self.blocked("git sh"))
+        aliases["alias.p"] = "push origin feature/x"
+        self.assertFalse(self.blocked("git p"))
+
+    def test_push_default_modes(self):
+        values = {"push.default": "matching"}
+        self.config.side_effect = lambda location, cwd, key: values.get(key)
+        self.assertTrue(self.blocked("git push"))
+        values.update(
+            {"push.default": "upstream", "branch.feature/x.merge": "refs/heads/main"}
+        )
+        self.assertTrue(self.blocked("git push"))
+        values["branch.feature/x.merge"] = "refs/heads/feature/x"
+        self.assertFalse(self.blocked("git push"))
+
+    def test_unknown_branch_or_uncertain_cd_fails_closed(self):
+        self.branch.return_value = None
+        self.assertTrue(self.blocked("git push origin HEAD"))
+        self.branch.side_effect = lambda location, cwd: (
+            "main" if cwd is None else "feature/x"
+        )
+        self.assertTrue(self.blocked("true || cd sub; git push origin HEAD"))
+        self.assertTrue(self.blocked("(cd sub; true); git push"))
 
     def test_bare_push_uses_configured_push_refspec(self):
         self.configured.return_value = ["HEAD:refs/heads/main"]
@@ -235,6 +291,25 @@ class StdinBoundTest(unittest.TestCase):
         with mock.patch.object(stream, "read", wraps=stream.read) as read:
             self.assertIsNone(guard.hook_command(stream))
         read.assert_called_once_with(guard.MAX_STDIN + 1)
+
+
+class GitConfigReadTest(unittest.TestCase):
+    """Reads real git config, without the mocks above."""
+
+    def test_configured_push_refspecs_reads_git_config(self):
+        with tempfile.TemporaryDirectory() as root:
+            subprocess.run(["git", "init", "-q", root], check=True)  # nosec B603 B607
+            subprocess.run(  # nosec B603 B607
+                ["git", "-C", root, "config", "remote.up.push", "HEAD:refs/heads/main"],
+                check=True,
+            )
+            self.assertEqual(
+                guard.configured_push_refspecs([], root, "up"), ["HEAD:refs/heads/main"]
+            )
+            self.assertEqual(
+                guard.configured_push_refspecs([], root, None), ["HEAD:refs/heads/main"]
+            )
+            self.assertEqual(guard.configured_push_refspecs([], root, "origin"), [])
 
 
 if __name__ == "__main__":
