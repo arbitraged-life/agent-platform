@@ -1,0 +1,59 @@
+{
+  "name": "agent-platform",
+  "description": "Skills from arbitraged-life/agent-platform, as two plugins so the review set can be added on its own.",
+  "owner": {
+    "name": "arbitraged-life",
+    "url": "https://github.com/arbitraged-life"
+  },
+  "plugins": [
+    {
+      "name": "review-skills",
+      "source": "./",
+      "strict": false,
+      "description": "Whole-codebase review: a report-only desloppify health scan and architecture deepening, with the skills the latter calls.",
+      "skills": [
+        "./skills/codebase-design",
+        "./skills/desloppify",
+        "./skills/domain-modeling",
+        "./skills/grilling",
+        "./skills/improve-codebase-architecture"
+      ]
+    },
+    {
+      "name": "platform-skills",
+      "source": "./",
+      "strict": false,
+      "description": "The rest of the Agent Platform skill catalog. Skip any skill you already have from its vendor's own plugin.",
+      "skills": [
+        "./skills/acquire-codebase-knowledge",
+        "./skills/agents-sdk",
+        "./skills/caveman",
+        "./skills/cloudflare",
+        "./skills/cloudflare-email-service",
+        "./skills/codeql",
+        "./skills/docx",
+        "./skills/durable-objects",
+        "./skills/execution-router",
+        "./skills/frontend-design",
+        "./skills/headroom",
+        "./skills/i-have-adhd",
+        "./skills/markitdown",
+        "./skills/penetration-testing-with-strix",
+        "./skills/ponytail",
+        "./skills/pptx",
+        "./skills/q-first-pr-review",
+        "./skills/repository-migration",
+        "./skills/research-router",
+        "./skills/sandbox-sdk",
+        "./skills/shopping-research",
+        "./skills/skill-inspector",
+        "./skills/status-report",
+        "./skills/turnstile-spin",
+        "./skills/web-perf",
+        "./skills/workers-best-practices",
+        "./skills/wrangler",
+        "./skills/xlsx"
+      ]
+    }
+  ]
+}

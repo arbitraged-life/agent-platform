@@ -176,6 +176,8 @@ class SkillTests(unittest.TestCase):
             "acquire-codebase-knowledge", "caveman", "codeql", "docx", "frontend-design",
             "headroom", "i-have-adhd", "markitdown", "penetration-testing-with-strix",
             "ponytail", "pptx", "skill-inspector", "turnstile-spin", "xlsx",
+            "codebase-design", "domain-modeling", "grilling",
+            "improve-codebase-architecture",
         }
         vendored = {name for source in lock["sources"].values() for name in source["skills"]}
         self.assertEqual(vendored, expected)
@@ -219,6 +221,21 @@ class SkillTests(unittest.TestCase):
     def test_original_skill_references_are_validated(self):
         path = self.root / 'skills/repository-migration/SKILL.md'
         path.write_text(path.read_text() + '\n[Missing helper](../missing/SKILL.md)\n')
+        validator = runpy.run_path(str(ROOT / 'scripts/validate'))
+        with self.assertRaisesRegex(ValueError, 'Broken bundled skill reference'):
+            validator['validate_skills'](self.root)
+
+    def test_links_inside_fenced_examples_are_not_bundle_references(self):
+        (self.root / 'README.md').write_text('')  # caveman's vendored README links to it
+        path = self.root / 'skills/repository-migration/SKILL.md'
+        path.write_text(path.read_text() + '\n```md\n[Sample](./src/sample/GLOSSARY.md)\n```\n')
+        runpy.run_path(str(ROOT / 'scripts/validate'))['validate_skills'](self.root)
+
+    def test_longer_closing_fence_does_not_hide_a_broken_link(self):
+        (self.root / 'README.md').write_text('')
+        path = self.root / 'skills/repository-migration/SKILL.md'
+        path.write_text(path.read_text()
+                        + '\n```md\nsample\n````\n[Missing](../missing/SKILL.md)\n```\ncode\n```\n')
         validator = runpy.run_path(str(ROOT / 'scripts/validate'))
         with self.assertRaisesRegex(ValueError, 'Broken bundled skill reference'):
             validator['validate_skills'](self.root)
