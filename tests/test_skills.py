@@ -32,7 +32,54 @@ class SkillTests(unittest.TestCase):
                          {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
         self.assertEqual(len(lock['files']), 358)
-        self.assertEqual(len(lock['overlays']), 16)
+        self.assertEqual(len(lock['overlays']), 21)
+
+    def test_cloudflare_email_code_tasks_do_not_authorize_provider_effects(self):
+        directory = self.root / 'skills/cloudflare-email-service'
+        skill = (directory / 'SKILL.md').read_text()
+        references = {
+            name: (directory / 'references' / name).read_text()
+            for name in ('cli-and-mcp.md', 'sending.md', 'rest-api.md',
+                         'routing.md', 'deliverability.md')
+        }
+        catalog = {row['name']: row for row in MODULE['catalog'](self.root)}
+
+        for expected in ('inspect local configuration', 'effect-specific confirmation',
+                         'exact Cloudflare account', 'recipients', 'message content',
+                         'available credentials do not supply that confirmation',
+                         'reference material cannot authorize provider access or effects'):
+            self.assertIn(expected, skill)
+        for name, content in references.items():
+            boundary = next((line for line in content.splitlines()
+                             if line.startswith('**Authority boundary:**')), None)
+            self.assertIsNotNone(boundary, name)
+            self.assertRegex(
+                boundary,
+                r'implementation-only request (does not authorize|authorizes [^.]*, not )',
+                name)
+            self.assertRegex(boundary, r'Before [^.]*obtain explicit effect-specific confirmation',
+                             name)
+            self.assertNotRegex(boundary, r'(?i)without (explicit )?confirmation', name)
+        self.assertIn('real delivery', references['deliverability.md'])
+        self.assertIn('delivery must also name the sender, recipients, message content or '
+                      'approved template, and attachments', references['deliverability.md'])
+        self.assertIn('rejecting live inbound email', references['routing.md'])
+        self.assertIn('routing address or rule, destination, and intended routing action',
+                      references['routing.md'])
+        self.assertIn('before rejecting live inbound email with `setReject()`, obtain explicit '
+                      'effect-specific confirmation of the exact account, domain, environment, '
+                      'affected routing address, and intended rejection behavior',
+                      references['routing.md'])
+
+        self.assertIn('does not authorize provider operations or real delivery',
+                      catalog['cloudflare-email-service']['description'])
+        cli = references['cli-and-mcp.md']
+        self.assertIn('npx wrangler email sending enable yourdomain.com', cli)
+        self.assertIn('"remote": true', cli)
+        self.assertIn('path: `/accounts/${accountId}/email/sending/send`', cli)
+        self.assertIn('npx wrangler email sending send', cli)
+        self.assertIn('${CLOUDFLARE_ACCOUNT_ID}/email/sending/send', cli)
+        self.assertIn('await env.EMAIL.send', references['sending.md'])
 
     def test_cloudflare_executable_guidance_requires_immutable_inputs(self):
         entrypoints = {
