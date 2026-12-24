@@ -347,8 +347,8 @@ export async function workspaceFingerprint(workspace,stateDir) {
  } catch(error) {budget.check();throw error;}
  finally {budget.close();}
 }
-export async function doctorProfile(profile) {
+export async function doctorProfile(profile, expectedIdentity) {
  check(profile.adapter==='codex','This profile is handoff-only; no validated launch adapter');
- const adapter=await codexAdapter.doctor(profile,exec,cleanEnvironment);
+ const adapter=await codexAdapter.doctor(profile,exec,cleanEnvironment,expectedIdentity);
  return {...adapter,...await processSupervisor.doctor(profile,exec,cleanEnvironment)};
 }
