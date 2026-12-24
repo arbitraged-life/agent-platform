@@ -1,16 +1,18 @@
+import { createReadStream } from 'node:fs';
 import { readFile, realpath, stat, lstat, readlink, opendir } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { codexAdapter } from './codex.mjs';
+import { codexAdapter, processSupervisor } from './codex.mjs';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 export const exec = promisify(execFile);
 const REASONS = new Set(['missing-capability','execution-lifecycle','local-harness','explicit-user-choice']);
 const ACTIONS = new Set(['read','edit','test']);
 const TASK_FIELDS = new Set(['schema_version','task_id','project','objective','workspace','profile','actions','source_write_authorized','delegation_reason','delegation_detail','acceptance_criteria','references','parent_run_id','review_context']);
+const FINGERPRINT_LIMITS=Object.freeze({milliseconds:30000,entries:300000,fileBytes:1024*1024*1024,metadataBytes:32*1024*1024});
 function check(ok, message) { if (!ok) throw new Error(message); }
 function canonical(value) {
  if (Array.isArray(value)) return value.map(canonical);
@@ -48,26 +50,81 @@ function nulPaths(bytes) {
 export async function executableIdentity(profile) {
  return profile.adapter==='codex'?codexAdapter.executableIdentity(profile):null;
 }
-async function* trackedEntries(workspace) {
- const child=spawn('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'ls-files','--cached','--stage','-z'],{env:cleanEnvironment(),stdio:['ignore','pipe','ignore']});
- let error,remaining=Buffer.alloc(0),timedOut=false;
+function fingerprintBudget() {
+ const controller=new AbortController(),deadlineError=new Error('Workspace fingerprint exceeded its 30 second deadline; use a smaller worktree');
+ const deadlineAt=Date.now()+FINGERPRINT_LIMITS.milliseconds;
+ const timer=setTimeout(()=>controller.abort(deadlineError),FINGERPRINT_LIMITS.milliseconds);
+ let entries=0,fileBytes=0,metadataBytes=0;
+ const checkDeadline=()=>{if(!controller.signal.aborted && Date.now()>=deadlineAt)controller.abort(deadlineError);if(controller.signal.aborted)throw deadlineError;};
+ const add=(value,amount,limit,message)=>{checkDeadline();check(Number.isSafeInteger(amount)&&amount>=0,'Invalid workspace fingerprint accounting');const next=value+amount;check(next<=limit,message);return next;};
+ return {
+  signal:controller.signal,
+  check:checkDeadline,
+  entry(){entries=add(entries,1,FINGERPRINT_LIMITS.entries,'Workspace fingerprint exceeds aggregate entry limit; use a smaller worktree');},
+  fileBytes(amount){fileBytes=add(fileBytes,amount,FINGERPRINT_LIMITS.fileBytes,'Workspace fingerprint exceeds aggregate file byte limit; use a smaller worktree');},
+  metadataBytes(amount){metadataBytes=add(metadataBytes,amount,FINGERPRINT_LIMITS.metadataBytes,'Workspace fingerprint exceeds aggregate Git metadata limit; use a smaller worktree');},
+  async wait(promise) {
+   // Observe late rejections even when the deadline wins or has already passed.
+   promise=Promise.resolve(promise);promise.catch(()=>{});
+   checkDeadline();let abort;
+   const deadline=new Promise((_,reject)=>{abort=()=>reject(deadlineError);controller.signal.addEventListener('abort',abort,{once:true});if(controller.signal.aborted)abort();});
+   try{const result=await Promise.race([promise,deadline]);checkDeadline();return result;}
+   catch(error){checkDeadline();throw error;}
+   finally{controller.signal.removeEventListener('abort',abort);}
+  },
+  close(){clearTimeout(timer);if(!controller.signal.aborted)controller.abort();}
+ };
+}
+async function* fingerprintDirectory(directory,budget) {
+ const opening=opendir(directory,{encoding:'buffer'});let handle;
+ // A handle that opens after the deadline is closed instead of leaking.
+ try{handle=await budget.wait(opening);}
+ catch(error){void opening.then(late=>late.close(),()=>{}).catch(()=>{});throw error;}
+ try {
+  for(;;) {
+   const entry=await budget.wait(handle.read());
+   if(entry===null)return;
+   budget.entry();yield entry;
+  }
+ } finally {
+  const closing=handle.close();
+  if(budget.signal.aborted)void closing.catch(()=>{});
+  else await budget.wait(closing);
+ }
+}
+async function hashFile(filename,budget) {
+ const hash=createHash('sha256');
+ try {
+  for await(const chunk of createReadStream(filename,{signal:budget.signal})) {
+   budget.fileBytes(chunk.length);hash.update(chunk);
+  }
+ } catch(error) {budget.check();throw error;}
+ budget.check();return hash.digest('hex');
+}
+async function* trackedEntries(workspace,budget) {
+ budget.check();
+ const child=spawn('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'ls-files','--cached','--stage','-z'],{env:cleanEnvironment(),stdio:['ignore','pipe','ignore'],signal:budget.signal,killSignal:'SIGKILL'});
+ let error,remaining=[],remainingBytes=0;
  child.on('error',e=>{error=e;});
  const completion=new Promise(resolve=>child.once('close',(code,signal)=>resolve({code,signal})));
- const timer=setTimeout(()=>{timedOut=true;child.kill();},15000);
  try {
   for await(const chunk of child.stdout) {
+   budget.metadataBytes(chunk.length);
    let start=0,index;
    while((index=chunk.indexOf(0,start))!==-1) {
-    yield remaining.length?Buffer.concat([remaining,chunk.subarray(start,index)]):chunk.subarray(start,index);
-    remaining=Buffer.alloc(0);start=index+1;
+    const fragment=chunk.subarray(start,index);
+    if(remaining.length) {
+     remaining.push(fragment);yield Buffer.concat(remaining,remainingBytes+fragment.length);
+     remaining=[];remainingBytes=0;
+    } else yield fragment;
+    start=index+1;
    }
-   if(start<chunk.length)remaining=Buffer.concat([remaining,chunk.subarray(start)]);
+   if(start<chunk.length){const fragment=chunk.subarray(start);remaining.push(fragment);remainingBytes+=fragment.length;}
   }
   const exit=await completion;
-  check(!error && !timedOut && exit.code===0 && remaining.length===0,'Failed to stream tracked Git metadata');
+  budget.check();check(!error && exit.code===0 && remainingBytes===0,'Failed to stream tracked Git metadata');
  } finally {
-  clearTimeout(timer);
-  if(child.exitCode===null && child.signalCode===null)child.kill();
+  if(child.exitCode===null && child.signalCode===null)child.kill('SIGKILL');
  }
 }
 export function routeTask(facts={}) {
@@ -184,104 +241,114 @@ export async function resolveProfile(policy, task, {historicalReturned=false}={}
  return {profile,workspace};
 }
 export async function workspaceFingerprint(workspace,stateDir) {
- const options={timeout:15000,maxBuffer:4*1024*1024,env:cleanEnvironment(),encoding:'buffer'};
- const commands=[['rev-parse','HEAD'],['ls-files','--others','--exclude-standard','-z'],['ls-files','--others','--ignored','--exclude-standard','-z'],['rev-parse','--symbolic-full-name','HEAD'],['rev-parse','--absolute-git-dir']];
- const output=await Promise.all(commands.map(a=>exec('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,...a],options).then(r=>r.stdout)));
- const state=stateDir && await canonicalPath(stateDir);
- const protectedState=state && contained(workspace,state)?state:null;
- const stateRelative=protectedState && path.relative(workspace,protectedState);
- const excludedState=stateRelative && await exec('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'check-ignore','-q','--',`${stateRelative}${path.sep}`],options).then(()=>protectedState,error=>{if(error.code===1)return null;throw error;});
- const gitMetadata=await canonicalPath(path.join(workspace,'.git'));
- const outsideState=name=>!excludedState || !contained(excludedState,path.resolve(workspace,name));
- const ignored=nulPaths(output[2]).filter(outsideState);
- const untracked=nulPaths(output[1]).filter(outsideState);
- check(untracked.length+ignored.length<=512,'Too many untracked or ignored files; use a smaller worktree');
- const emptyDirs=[],directories=[[workspace,'']],scannedDirs=new Set();let visitedEntries=0;
- while(directories.length) {
-  const [dir,relative]=directories.pop();let hasEntries=false;
-  scannedDirs.add(await realpath(dir));
-  for await(const entry of await opendir(dir,{encoding:'buffer'})) {
-   check(++visitedEntries<=100000,'Too many directory entries; use a smaller worktree');
-   const name=decodeGitPath(entry.name);
-   if(!relative && name==='.git')continue;
-   if(!entry.isDirectory()){hasEntries=true;continue;}
-   const child=path.join(dir,name);
-   if(excludedState && contained(excludedState,child))continue;
-   hasEntries=true;
-   directories.push([child,path.join(relative,name)]);
+ const budget=fingerprintBudget();
+ try {
+  const options={maxBuffer:4*1024*1024,env:cleanEnvironment(),encoding:'buffer',signal:budget.signal,killSignal:'SIGKILL'};
+  const commands=[['rev-parse','HEAD'],['ls-files','--others','--exclude-standard','-z'],['ls-files','--others','--ignored','--exclude-standard','-z'],['rev-parse','--symbolic-full-name','HEAD'],['rev-parse','--absolute-git-dir']];
+  const output=await budget.wait(Promise.all(commands.map(a=>exec('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,...a],options).then(r=>r.stdout))));
+  budget.metadataBytes(output.reduce((total,item)=>total+item.length,0));
+  const state=stateDir && await budget.wait(canonicalPath(stateDir));
+  const protectedState=state && contained(workspace,state)?state:null;
+  const stateRelative=protectedState && path.relative(workspace,protectedState);
+  const excludedState=stateRelative && await budget.wait(exec('git',['-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',workspace,'check-ignore','-q','--',`${stateRelative}${path.sep}`],options).then(()=>protectedState,error=>{if(error.code===1)return null;throw error;}));
+  const gitMetadata=await budget.wait(canonicalPath(path.join(workspace,'.git')));
+  const outsideState=name=>!excludedState || !contained(excludedState,path.resolve(workspace,name));
+  const ignored=nulPaths(output[2]).filter(outsideState);
+  const untracked=nulPaths(output[1]).filter(outsideState);
+  check(untracked.length+ignored.length<=512,'Too many untracked or ignored files; use a smaller worktree');
+  const emptyDirs=[],directories=[[workspace,'']],scannedDirs=new Set();let visitedEntries=0;
+  while(directories.length) {
+   const [dir,relative]=directories.pop();let hasEntries=false;
+   scannedDirs.add(await budget.wait(realpath(dir)));
+   for await(const entry of fingerprintDirectory(dir,budget)) {
+    check(++visitedEntries<=100000,'Too many directory entries; use a smaller worktree');
+    const name=decodeGitPath(entry.name);
+    if(!relative && name==='.git')continue;
+    if(!entry.isDirectory()){hasEntries=true;continue;}
+    const child=path.join(dir,name);
+    if(excludedState && contained(excludedState,child))continue;
+    hasEntries=true;
+    directories.push([child,path.join(relative,name)]);
+   }
+   if(relative && !hasEntries)emptyDirs.push(relative);
+   check(emptyDirs.length<=512,'Too many empty directories; use a smaller worktree');
   }
-  if(relative && !hasEntries)emptyDirs.push(relative);
-  check(emptyDirs.length<=512,'Too many empty directories; use a smaller worktree');
- }
- emptyDirs.sort();
- const hashes=[],fingerprintedFiles=new Set(),links=[];
- for(const name of [...untracked,...ignored]) {
-  const file=path.join(workspace,name),linkInfo=await lstat(file);
-  const target=linkInfo.isSymbolicLink()?await readlink(file):null;
-  const resolved=await realpath(file);
-  check(contained(workspace,resolved),`Untracked or ignored symlink points outside workspace: ${name}`);
-  const info=await stat(file);
-  check(info.isFile()&&info.size<=10*1024*1024,`Unsupported untracked or ignored file: ${name}`);
-  check(info.nlink===1,`Hard-linked untracked or ignored file: ${name}`);
-  if(target!==null)links.push([name,resolved]);
-  else fingerprintedFiles.add(resolved);
-  hashes.push([name,info.mode&0o111,digest(await readFile(file)),...(target===null?[]:[target,resolved])]);
- }
- const tracked=[];
- // Finish Git transport before file hashing, which must not consume its deadline.
- for await(const entry of trackedEntries(workspace))tracked.push(entry);
- for(let index=0;index<tracked.length;index++) {
-  const entry=tracked[index],split=entry.indexOf(9);
-  check(split>0,'Malformed tracked Git metadata');
-  const mode=entry.subarray(0,split).toString('ascii'),name=decodeGitPath(entry.subarray(split+1));
-  check(!mode.startsWith('160000 '),`Submodule worktrees are unsupported: ${name}`);
-  const file=path.join(workspace,name);
-  let info;try{info=await lstat(file);}catch(error){if(error.code!=='ENOENT')throw error;}
-  if(!info){tracked[index]=[mode,name,'missing'];continue;}
-  if(info.isSymbolicLink()) {
-   const resolved=await realpath(file);
-   check(contained(workspace,resolved),`Tracked symlink points outside workspace: ${name}`);
-   links.push([name,resolved]);
-   tracked[index]=[mode,name,'symlink',await readlink(file),resolved];
-  } else {
-   check(info.isFile()&&info.size<=10*1024*1024,`Unsupported tracked file: ${name}`);
-   check(info.nlink===1,`Hard-linked tracked file: ${name}`);
-   const resolved=await realpath(file);
-   check(contained(workspace,resolved),`Tracked file points outside workspace: ${name}`);
-   fingerprintedFiles.add(resolved);
-   tracked[index]=[mode,name,info.mode&0o111,digest(await readFile(file))];
+  emptyDirs.sort();
+  const hashes=[],fingerprintedFiles=new Set(),links=[];
+  for(const name of [...untracked,...ignored]) {
+   budget.entry();
+   const file=path.join(workspace,name),linkInfo=await budget.wait(lstat(file));
+   const target=linkInfo.isSymbolicLink()?await budget.wait(readlink(file)):null;
+   const resolved=await budget.wait(realpath(file));
+   check(contained(workspace,resolved),`Untracked or ignored symlink points outside workspace: ${name}`);
+   const info=await budget.wait(stat(file));
+   check(info.isFile()&&info.size<=10*1024*1024,`Unsupported untracked or ignored file: ${name}`);
+   check(info.nlink===1,`Hard-linked untracked or ignored file: ${name}`);
+   if(target!==null)links.push([name,resolved]);
+   else fingerprintedFiles.add(resolved);
+   hashes.push([name,info.mode&0o111,await budget.wait(hashFile(file,budget)),...(target===null?[]:[target,resolved])]);
   }
- }
- // A directory alias is allowed only when its canonical tree was separately
- // visited and every descendant is a regular file whose bytes were hashed.
- // Nested links and special files remain unsupported; never follow a new alias
- // into private state or Git metadata. Regular-file symlinks keep prior rules.
- async function coveredDirectory(target) {
-  if(!scannedDirs.has(target) || (protectedState && contained(target,protectedState)) || contained(target,gitMetadata))return false;
-  const pending=[target];let inspected=0;
-  while(pending.length) {
-   const dir=pending.pop();
-   if(!scannedDirs.has(dir))return false;
-   for await(const entry of await opendir(dir,{encoding:'buffer'})) {
-    check(++inspected<=100000,'Too many directory symlink target entries');
-    const child=path.join(dir,decodeGitPath(entry.name));
-    if((protectedState && (contained(protectedState,child) || contained(child,protectedState))) || contained(gitMetadata,child))return false;
-    if(entry.isDirectory())pending.push(child);
-    else if(!entry.isFile() || !fingerprintedFiles.has(child))return false;
+  const tracked=[];
+  for await(const entry of trackedEntries(workspace,budget)) {
+   budget.entry();
+   const split=entry.indexOf(9);
+   check(split>0,'Malformed tracked Git metadata');
+   const mode=entry.subarray(0,split).toString('ascii'),name=decodeGitPath(entry.subarray(split+1));
+   check(!mode.startsWith('160000 '),`Submodule worktrees are unsupported: ${name}`);
+   const file=path.join(workspace,name);
+   let info;try{info=await budget.wait(lstat(file));}catch(error){if(error.code!=='ENOENT')throw error;}
+   if(!info){tracked.push([mode,name,'missing']);continue;}
+   if(info.isSymbolicLink()) {
+    const resolved=await budget.wait(realpath(file));
+    check(contained(workspace,resolved),`Tracked symlink points outside workspace: ${name}`);
+    links.push([name,resolved]);
+    tracked.push([mode,name,'symlink',await budget.wait(readlink(file)),resolved]);
+   } else {
+    check(info.isFile()&&info.size<=10*1024*1024,`Unsupported tracked file: ${name}`);
+    check(info.nlink===1,`Hard-linked tracked file: ${name}`);
+    const resolved=await budget.wait(realpath(file));
+    check(contained(workspace,resolved),`Tracked file points outside workspace: ${name}`);
+    fingerprintedFiles.add(resolved);
+    tracked.push([mode,name,info.mode&0o111,await budget.wait(hashFile(file,budget))]);
    }
   }
-  return true;
- }
- for(const [name,resolved] of links) {
-  const safeTarget=(!protectedState || !contained(protectedState,resolved)) && !contained(gitMetadata,resolved);
-  const type=await stat(resolved);
-  const covered=type.isFile()?fingerprintedFiles.has(resolved):type.isDirectory() && await coveredDirectory(resolved);
-  check(safeTarget && covered,`Symlink target is excluded or not independently fingerprinted: ${name}`);
- }
- const head=output[0].toString('ascii').trim(),ref=output[3].toString('base64'),gitDir=output[4].toString('base64');
- return {head,digest:digest({head,ref,gitDir,tracked,untracked:hashes,emptyDirs})};
+  // A directory alias is allowed only when its canonical tree was separately
+  // visited and every descendant is a regular file whose bytes were hashed.
+  // Successful canonical validations are shared by every alias and still
+  // consume the same aggregate budget as all other fingerprint work.
+  const coveredDirectories=new Set();
+  async function coveredDirectory(target) {
+   if(coveredDirectories.has(target))return true;
+   if(!scannedDirs.has(target) || (protectedState && contained(target,protectedState)) || contained(target,gitMetadata))return false;
+   const pending=[target],validated=[];
+   while(pending.length) {
+    const dir=pending.pop();
+    if(coveredDirectories.has(dir))continue;
+    if(!scannedDirs.has(dir))return false;
+    validated.push(dir);
+    for await(const entry of fingerprintDirectory(dir,budget)) {
+     const child=path.join(dir,decodeGitPath(entry.name));
+     if((protectedState && (contained(protectedState,child) || contained(child,protectedState))) || contained(gitMetadata,child))return false;
+     if(entry.isDirectory())pending.push(child);
+     else if(!entry.isFile() || !fingerprintedFiles.has(child))return false;
+    }
+   }
+   for(const dir of validated)coveredDirectories.add(dir);
+   return true;
+  }
+  for(const [name,resolved] of links) {
+   const safeTarget=(!protectedState || !contained(protectedState,resolved)) && !contained(gitMetadata,resolved);
+   const type=await budget.wait(stat(resolved));
+   const covered=type.isFile()?fingerprintedFiles.has(resolved):type.isDirectory() && await coveredDirectory(resolved);
+   check(safeTarget && covered,`Symlink target is excluded or not independently fingerprinted: ${name}`);
+  }
+  const head=output[0].toString('ascii').trim(),ref=output[3].toString('base64'),gitDir=output[4].toString('base64');
+  budget.check();const result={head,digest:digest({head,ref,gitDir,tracked,untracked:hashes,emptyDirs})};budget.check();return result;
+ } catch(error) {budget.check();throw error;}
+ finally {budget.close();}
 }
 export async function doctorProfile(profile) {
  check(profile.adapter==='codex','This profile is handoff-only; no validated launch adapter');
- return codexAdapter.doctor(profile,exec,cleanEnvironment);
+ const adapter=await codexAdapter.doctor(profile,exec,cleanEnvironment);
+ return {...adapter,...await processSupervisor.doctor(profile,exec,cleanEnvironment)};
 }
