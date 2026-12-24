@@ -151,6 +151,15 @@ class CheckCommandTest(unittest.TestCase):
         aliases["alias.loop"] = "loop"
         self.assertTrue(self.blocked("git loop"))
 
+    def test_alias_and_rebase_exec_keep_branch_state(self):
+        self.config.side_effect = lambda location, cwd, key: (
+            "!git push origin HEAD" if key == "alias.ship" else None
+        )
+        self.assertTrue(self.blocked("git switch main && git ship"))
+        self.assertTrue(
+            self.blocked("git switch main && git rebase -x 'git push origin HEAD' x")
+        )
+
     def test_shell_alias_loop_blocks_instead_of_crashing(self):
         self.config.side_effect = lambda location, cwd, key: (
             "!git loop" if key == "alias.loop" else None

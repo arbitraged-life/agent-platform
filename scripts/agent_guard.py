@@ -505,7 +505,10 @@ def check_git(
     if subcommand not in GIT_BUILTINS:
         alias = git_config_get(location, cwds[-1], f"alias.{subcommand}")
         if alias and alias.startswith("!"):  # git appends the call's arguments
-            return check_command(" ".join([alias[1:], *map(shlex.quote, args)]))
+            return check_command(
+                " ".join([alias[1:], *map(shlex.quote, args)]),
+                {"cwds": list(cwds), "branch_known": branch_known},
+            )
         if alias:
             try:
                 expanded = shlex.split(alias)
@@ -522,7 +525,9 @@ def check_git(
                 )
     if subcommand == "rebase":
         for payload in exec_payloads(args):
-            reason = check_command(payload)
+            reason = check_command(
+                payload, {"cwds": list(cwds), "branch_known": branch_known}
+            )
             if reason:
                 return reason
     if subcommand == "config" and changes_hooks_path(args):
