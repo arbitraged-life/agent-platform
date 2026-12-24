@@ -175,6 +175,8 @@ class CheckCommandTest(unittest.TestCase):
             "alias.p": "switch main",
         }.get(key)
         self.assertTrue(self.blocked("git p && git push origin HEAD"))
+        for read in ("for-each-ref", "rev-list HEAD", "ls-tree HEAD"):
+            self.assertFalse(self.blocked(f"git {read} && git push origin HEAD"))
         self.assertTrue(
             self.blocked("git rebase -x 'git switch main' -x 'git push origin HEAD' x")
         )
