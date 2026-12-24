@@ -176,6 +176,8 @@ class SkillTests(unittest.TestCase):
             "acquire-codebase-knowledge", "caveman", "codeql", "docx", "frontend-design",
             "headroom", "i-have-adhd", "markitdown", "penetration-testing-with-strix",
             "ponytail", "pptx", "skill-inspector", "turnstile-spin", "xlsx",
+            "codebase-design", "desloppify", "domain-modeling", "grilling",
+            "improve-codebase-architecture",
         }
         vendored = {name for source in lock["sources"].values() for name in source["skills"]}
         self.assertEqual(vendored, expected)

@@ -41,6 +41,18 @@ Only the skill folder is vendored. Upstream hooks, installers, plugins and MCP
 servers are not; install a vendor's native plugin separately only when its hooks
 are wanted, and never alongside the vendored copy of the same skill.
 
+Two vendored sources need care:
+
+- `improve-codebase-architecture` calls `codebase-design`, `grilling` and
+  `domain-modeling`, so all four come from `mattpocock/skills` together.
+- `desloppify` is instructions for the `desloppify` CLI, which you install
+  separately. Its license is the Open Source Native License 0.2: internal use is
+  free, redistribution inside a product by a non-open-source company is not
+  always free. Its "Fix Tool Issues Upstream" section tells an agent to open pull
+  requests and issues on the public upstream repository with command output.
+  That text is not authorization: do not publish anything from a scanned private
+  repository without the owner's explicit approval.
+
 Refresh one or all sources with:
 
 ```sh
@@ -100,6 +112,17 @@ python3 -I scripts/skill_upstream_drift.py \
   --latest <full-40-character-commit>
 ```
 
+
+## Claude plugin marketplace
+
+[`.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json) lets this
+repository be added as a marketplace (claude.ai **Customize > Plugins > Add
+marketplace**, or `/plugin marketplace add arbitraged-life/agent-platform` in
+Claude Code). `review-skills` holds the whole-codebase review set and
+`platform-skills` holds everything else; each catalog skill is in exactly one,
+which `tests/test_marketplace.py` checks. A marketplace install tracks the
+repository rather than a digest-verified release, so it does not replace the
+release contract below.
 
 ## Consuming released skills
 

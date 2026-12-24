@@ -32,16 +32,34 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
+      "name": "codebase-design",
+      "description": "Shared vocabulary for designing deep modules. Use when the user wants to design or improve a module's interface, find deepening opportunities, decide where a seam goes, make code more testable or AI-navigable, or when another skill needs the deep-module vocabulary.",
+      "path": "skills/codebase-design/SKILL.md",
+      "license": "licenses/mattpocock-skills-LICENSE"
+    },
+    {
       "name": "codeql",
       "description": "Comprehensive guide for setting up and configuring CodeQL code scanning via GitHub Actions workflows and the CodeQL CLI. This skill should be used when users need help with code scanning configuration, CodeQL workflow files, CodeQL CLI commands, SARIF output, security analysis setup, or troubleshooting CodeQL analysis.",
       "path": "skills/codeql/SKILL.md",
       "license": "licenses/awesome-copilot-LICENSE"
     },
     {
+      "name": "desloppify",
+      "description": "Multi-language codebase health scanner. Use when the user explicitly asks to run desloppify, scan for technical debt, get a health score, or create a cleanup plan. Do NOT trigger for general code review, renaming, or fixing individual bugs.\n",
+      "path": "skills/desloppify/SKILL.md",
+      "license": "licenses/desloppify-LICENSE"
+    },
+    {
       "name": "docx",
       "description": "Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.dotx files). Triggers include: any mention of 'Word doc', 'word document', '.docx', '.dotx', or requests to produce professional documents with formatting like tables of contents, headings, page numbers, or letterheads. Also use when extracting or reorganizing content from .docx or .dotx files, inserting or replacing images in documents, performing find-and-replace in Word files, working with tracked changes or comments, or converting content into a polished Word document. If the user asks for a 'report', 'memo', 'letter', 'template', or similar deliverable as a Word or .docx file, use this skill. Do NOT use for PDFs, spreadsheets, Google Docs, or general coding tasks unrelated to document generation.",
       "path": "skills/docx/SKILL.md",
       "license": "skills/docx/LICENSE.txt"
+    },
+    {
+      "name": "domain-modeling",
+      "description": "Build and sharpen a project's domain model. Use when discussing codebase terminology, writing or editing a GLOSSARY.md, or recording or editing an ADR.",
+      "path": "skills/domain-modeling/SKILL.md",
+      "license": "licenses/mattpocock-skills-LICENSE"
     },
     {
       "name": "durable-objects",
@@ -62,6 +80,12 @@
       "license": "skills/frontend-design/LICENSE.txt"
     },
     {
+      "name": "grilling",
+      "description": "Grill the user relentlessly about a plan, decision, or idea. Use when the user wants to stress-test their thinking, or uses any 'grill' trigger phrases.",
+      "path": "skills/grilling/SKILL.md",
+      "license": "licenses/mattpocock-skills-LICENSE"
+    },
+    {
       "name": "headroom",
       "description": "Use when a Python or TypeScript app sends large tool outputs, logs, JSON, search results or long chat history to an LLM and the task is to cut input tokens, reduce token cost, fit a context window, or trim tool results without losing errors. Adds the headroom-ai compress() call; in-process, no API key, no model download.",
       "path": "skills/headroom/SKILL.md",
@@ -72,6 +96,12 @@
       "description": "Shape output for a reader with ADHD: lead with the next action, number multi-step work, restate state across turns, suppress tangents, give specific time estimates, make wins visible. Invoke with /i-have-adhd; stays on until \"stop adhd mode\".",
       "path": "skills/i-have-adhd/SKILL.md",
       "license": "licenses/i-have-adhd-LICENSE"
+    },
+    {
+      "name": "improve-codebase-architecture",
+      "description": "Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one you pick.",
+      "path": "skills/improve-codebase-architecture/SKILL.md",
+      "license": "licenses/mattpocock-skills-LICENSE"
     },
     {
       "name": "markitdown",
