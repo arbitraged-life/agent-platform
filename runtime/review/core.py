@@ -81,6 +81,9 @@ def chunks(parts, max_chars, max_chunks):
         if part['binary'] or not part['path'] or len(part['text']) > max_chars:
             omitted.append({'path': part['path'], 'reason': 'binary-or-unsupported' if part['binary'] or not part['path'] else 'file-exceeds-budget'})
             continue
+        if not part['added']:
+            omitted.append({'path': part['path'], 'reason': 'no-reportable-lines'})
+            continue
         if packed and len(packed[-1]['diff']) + len(part['text']) <= max_chars:
             packed[-1]['diff'] += part['text']
             packed[-1]['files'].append(part['path'])

@@ -70,6 +70,15 @@ never dispatch host-bound work from an unverified result. Source publication
 does not establish this installed capability. The routing contract does not
 itself authorize a launch or bypass task, policy, or approval checks.
 
+V2 availability describes eligibility for the exact operation. A trusted host
+adapter applies the consumer's locality preference before calling `routeTask`.
+For example, a cloud-first adapter passes `local_available: false` for
+portable work even with a reachable local shell. An authorized managed task
+with an independent edit/test loop supplies `delegate_available: true` and a
+concrete delegation reason. Reserve `host_delegation_required` for a boundary
+the host actually enforces. Provider and environment selection stay with the
+adapter. See the [host procedure](../skills/execution-router/references/chatgpt-host.md#selecting-an-engineering-environment).
+
 ## Ownership
 
 - `skills/execution-router/`: portable workflow and contract.
@@ -203,16 +212,17 @@ state is fingerprinted and its own run records invalidate launch. Writable
 profiles require state outside their writable worktree.
 For nested in-workspace state, preparation creates its parent directories
 before fingerprinting so the first launch does not invalidate its own approval.
-Git tracked-file metadata is streamed rather than limited by `execFile`'s
-4 MiB output buffer, but the entire index and file contents still require
-available memory; reading the
-tracked Git metadata must complete within 15 seconds. Tracked-file hashing
-starts after that Git process finishes and does not consume its transport deadline.
-Repositories with more than 512 untracked/ignored files or empty directories,
-more than 100,000 scanned directory entries, tracked/untracked/ignored inputs
-over 10 MiB, or unreadable/dangling symlinks cannot be prepared: use a smaller
-worktree instead of silently accepting
-an incomplete fingerprint. Preparation and launch recheck the fingerprint;
+Git metadata transport, directory traversal, alias validation, and streamed
+file hashing share one 30-second fingerprint deadline; Git metadata processes
+still running at the deadline are killed with `SIGKILL`. Fingerprinting rejects
+more than 32 MiB of Git metadata, 1 GiB of aggregate file contents, or 300,000
+aggregate work entries; the existing 100,000-entry physical directory-scan
+limit also remains. Each successfully validated canonical directory target is
+reused for later aliases instead of being traversed again. Repositories with
+more than 512 untracked/ignored files or empty directories,
+tracked/untracked/ignored inputs over 10 MiB, or unreadable/dangling symlinks
+cannot be prepared: use a smaller worktree instead of silently accepting an
+incomplete fingerprint. Preparation and launch recheck the fingerprint;
 launch repeats the worktree and protected-branch checks under the workspace
 lock after doctor and immediately before spawning. Concurrent filesystem
 changes after the final check require operational inspection; this is not a
