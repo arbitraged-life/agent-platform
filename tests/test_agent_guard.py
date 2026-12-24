@@ -156,6 +156,17 @@ class CheckCommandTest(unittest.TestCase):
         aliases["alias.loop"] = "loop"
         self.assertTrue(self.blocked("git loop"))
 
+    def test_alias_payload_runs_in_the_tracked_directory(self):
+        in_sub = lambda cwd: bool(cwd) and cwd.endswith("/sub")
+        self.config.side_effect = lambda location, cwd, key: (
+            "!git push origin HEAD" if key == "alias.ship" and in_sub(cwd) else None
+        )
+        self.branch.side_effect = lambda location, cwd: (
+            "main" if in_sub(cwd) else "feature/x"
+        )
+        self.assertFalse(self.blocked("git ship"))
+        self.assertTrue(self.blocked("cd /repo/sub && git ship"))
+
     def test_alias_and_rebase_exec_keep_branch_state(self):
         self.config.side_effect = lambda location, cwd, key: {
             "alias.ship": "!git push origin HEAD",
