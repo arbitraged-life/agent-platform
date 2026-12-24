@@ -671,7 +671,13 @@ def check_command(command: str, state: dict | None = None) -> str | None:
             call[1] == "symbolic-ref"
             and len([arg for arg in call[2] if not arg.startswith("-")]) < 2
         )
-        if (call[1] in BRANCH_CHANGING_COMMANDS and not reads_ref) or renames:
+        # An alias or external git-* command may change branch without saying so.
+        unknown = call[1] is not None and call[1] not in GIT_BUILTINS
+        if (
+            (call[1] in BRANCH_CHANGING_COMMANDS and not reads_ref)
+            or renames
+            or unknown
+        ):
             state["branch_known"] = False
     return None
 
