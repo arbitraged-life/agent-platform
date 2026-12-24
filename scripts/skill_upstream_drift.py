@@ -4,6 +4,7 @@
 Only Git objects are fetched. Upstream files are never checked out or executed.
 """
 import argparse
+import hashlib
 import http.client
 import json
 import os
@@ -22,9 +23,13 @@ TARGET = "arbitraged-life/agent-platform"
 BOT = "github-actions[bot]"
 TITLE = "Cloudflare imported skills: upstream drift"
 MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+MAX_PINNED_FILES = 1000
+MAX_PINNED_FILE_BYTES = 2 * 1024 * 1024
+MAX_PINNED_TOTAL_BYTES = 32 * 1024 * 1024
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 
 
-def git(git_dir, *args):
+def git(git_dir, *args, input_bytes=None):
     executable = shutil.which("git")
     if executable is None:
         raise FileNotFoundError("Git executable not found on PATH")
@@ -33,16 +38,92 @@ def git(git_dir, *args):
     if git_dir is not None:
         command.append(f"--git-dir={git_dir}")
     # qlty-ignore(bandit:B603): Resolved Git, fixed subcommands, validated commit IDs and a constant upstream URL; argv only, no shell.
-    return subprocess.check_output(command + list(args), timeout=180,
+    return subprocess.check_output(command + list(args), input=input_bytes, timeout=180,
                                    env=dict(os.environ, GIT_TERMINAL_PROMPT="0"))
+
+
+def tree_entries(raw):
+    """Parse the complete recursive ls-tree output without interpreting paths."""
+    if not raw:
+        return {}
+    fields = raw.split(b"\0")
+    if fields.pop() != b"":
+        raise ValueError("Truncated pinned upstream tree")
+    entries = {}
+    for field in fields:
+        try:
+            metadata, path_bytes = field.split(b"\t", 1)
+        except ValueError:
+            raise ValueError("Malformed pinned upstream tree entry") from None
+        parts = metadata.split()
+        if (len(parts) != 4 or not re.fullmatch(rb"[0-7]{6}", parts[0])
+                or parts[1] not in {b"blob", b"commit"}
+                or not re.fullmatch(rb"[0-9a-f]{40}", parts[2])
+                or (parts[1] == b"blob" and not parts[3].isdigit())
+                or (parts[1] == b"commit" and parts[3] != b"-")):
+            raise ValueError("Malformed pinned upstream tree entry")
+        path = path_bytes.decode("utf-8", "surrogateescape")
+        if not path or path in entries:
+            raise ValueError("Malformed pinned upstream tree paths")
+        entries[path] = (parts[0].decode(), parts[1].decode(), parts[2].decode(),
+                         None if parts[3] == b"-" else int(parts[3]))
+    return entries
+
+
+def authenticate_pinned_content(lock, git_dir, entries):
+    """Bind contributor-editable lock hashes to bytes in the pinned Git tree."""
+    files = lock.get("files")
+    if not isinstance(files, dict) or not files or len(files) > MAX_PINNED_FILES:
+        raise ValueError("Invalid pinned upstream file inventory")
+    targets = [("LICENSE", lock.get("license_sha256"), "license")]
+    for path, hashes in sorted(files.items()):
+        if not isinstance(path, str) or not isinstance(hashes, dict):
+            raise ValueError("Invalid pinned upstream file hash")
+        targets.append((path, hashes.get("upstream_sha256"), "content"))
+
+    blobs = []
+    total = 0
+    for path, expected, label in targets:
+        if not isinstance(expected, str) or not SHA256.fullmatch(expected):
+            raise ValueError(f"Invalid pinned upstream {label} hash")
+        entry = entries.get(path)
+        if entry is None:
+            raise ValueError("Lock paths no longer map to the pinned upstream tree")
+        mode, kind, object_id, size = entry
+        if mode not in {"100644", "100755"} or kind != "blob" or size is None:
+            raise ValueError("Pinned upstream path is not a regular file: " + path)
+        if size > MAX_PINNED_FILE_BYTES:
+            raise ValueError("Pinned upstream file exceeds its size limit: " + path)
+        total += size
+        if total > MAX_PINNED_TOTAL_BYTES:
+            raise ValueError("Pinned upstream content exceeds its total size limit")
+        blobs.append((path, expected, label, object_id, size))
+
+    request = b"".join((blob[3] + "\n").encode("ascii") for blob in blobs)
+    response = git(git_dir, "cat-file", "--batch", input_bytes=request)
+    offset = 0
+    for path, expected, label, object_id, size in blobs:
+        header_end = response.find(b"\n", offset)
+        header = f"{object_id} blob {size}".encode("ascii")
+        if header_end < 0 or response[offset:header_end] != header:
+            raise ValueError("Malformed pinned upstream blob response")
+        start = header_end + 1
+        end = start + size
+        if end >= len(response) or response[end:end + 1] != b"\n":
+            raise ValueError("Truncated pinned upstream blob response")
+        if hashlib.sha256(response[start:end]).hexdigest() != expected:
+            raise ValueError(f"Pinned upstream {label} hash does not match lock: {path}")
+        offset = end + 1
+    if offset != len(response):
+        raise ValueError("Unexpected pinned upstream blob response")
 
 
 def inspect(lock, git_dir, latest):
     base = REPORT["validate_lock"](lock)
     latest = REPORT["commit"](latest)
-    inventory = set(git(git_dir, "ls-tree", "-r", "-z", "--name-only", base).decode(
-        "utf-8", "surrogateescape").rstrip("\0").split("\0"))
-    REPORT["validate_inventory"](lock, inventory)
+    entries = tree_entries(git(git_dir, "ls-tree", "-r", "-z", "--long", base))
+    REPORT["validate_inventory"](lock, set(entries))
+    authenticate_pinned_content(lock, git_dir, entries)
     changes = REPORT["parse_diff"](git(
         git_dir, "diff", "--raw", "-z", "--no-abbrev", "--find-renames=50%",
         "-l0", "--no-ext-diff", "--no-textconv", base, latest, "--"))

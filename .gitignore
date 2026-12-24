@@ -13,3 +13,10 @@ node_modules/
 # Project-local links created by the optional Claude Code frozen restore
 /.claude/skills/skillevaluator
 /.claude/skills/turborepo
+
+# Per-user provider overrides, credentials and disposable worktrees
+/CLAUDE.local.md
+/.claude/.credentials.json
+/.claude/settings.local.json
+/.claude/worktrees/
+/.codex/auth.json
