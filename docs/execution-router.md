@@ -161,8 +161,21 @@ prepared digest. Codex-specific executable identity, subscription login
 checks, fixed argv (including sandbox, no user configuration, no network
 access in workspace-write mode, and no approval prompts) live in the concrete
 Codex adapter. Manual profiles remain handoff-only and cannot launch.
-`doctor` checks Codex CLI flags and subscription authentication but does not
-make a model request. `run` is supervised while the launcher process is
+An opt-in `claude` profile requires `sandbox: "read-only"`, `actions: ["read"]`,
+an executable and an absolute `quota_file` outside the reviewed repository.
+The trusted consumer supplies JSON with `provider: "claude"`, ISO `observed_at`
+with an explicit timezone and numeric `used_percent` (highest applicable window).
+Quota paths are canonicalized before checking containment and opening the file;
+symlinked paths into the reviewed repository are refused. Launch requires a
+snapshot less than five minutes old and usage below 95%. Restricted Claude Code
+uses first-party Pro login, Sonnet and Read/Glob/Grep only. Managed policy still
+applies; this is not OS isolation or a provider-side spending cap. Disable paid
+extra usage on the account. No automatic retry or provider switch.
+`doctor` checks CLI flags and subscription authentication but does not
+make a model request. The Claude readiness check conservatively requires exact
+option names in `--help`; the upstream CLI can hide supported flags, so some
+otherwise compatible versions are refused. This is a readiness limitation, not
+proof that an omitted flag is unsupported. `run` is supervised while the launcher process is
 alive; it is not a new daemon or scheduler. Cancellation is a request to that
 supervisor, not a facility to kill an arbitrary PID.
 

@@ -8,6 +8,8 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { routeTask, validateTask, loadPolicy, resolveProfile, cleanEnvironment, digest, doctorProfile, executableIdentity, VERSION } from '../../runtime/execution-router/policy.mjs';
 import { prepare, runPrepared, inspect, requestCancel, acceptResult } from '../../runtime/execution-router/dispatch.mjs';
+import { claudeEnvironment, doctorClaude, requireClaudeQuota } from '../../runtime/execution-router/claude.mjs';
+// Fixture subprocesses use execFile with argv, never a shell.
 import { processSupervisor } from '../../runtime/execution-router/codex.mjs';
 const exec = promisify(execFile);
 const fixtureRoots=new Set();
@@ -35,6 +37,107 @@ async function fixture(mode='success') {
  await writeFile(policyPath,JSON.stringify(data));
  return {root,workspace,policyPath,data,policy:await loadPolicy(policyPath)};
 }
+async function claudeFixture(result={type:'result',subtype:'success',is_error:false,result:'review complete'},output=JSON.stringify(result)) {
+ const f=await fixture(),bin=path.join(f.root,'claude'),quota=path.join(await realpath(f.root),'usage.json');
+ const profile={adapter:'claude',executable:bin,quota_file:quota,sandbox:'read-only',actions:['read'],max_seconds:10};
+ f.data.profiles.specialist=profile;
+ await writeFile(f.policyPath,JSON.stringify(f.data));
+ await writeFile(bin,`#!/usr/bin/env node
+ const args=process.argv.slice(2),fs=require('node:fs');
+ if(args.includes('--help'))console.log('--restricted --safe-mode --strict-mcp-config --no-session-persistence --tools --permission-mode --output-format --model --print');
+ else if(args.includes('auth'))console.log(JSON.stringify({loggedIn:true,authMethod:fs.existsSync('bad-login')?'api_key':'claude.ai',apiProvider:'firstParty',subscriptionType:'pro'}));
+ else {
+  const expected=['--restricted','--safe-mode','--strict-mcp-config','--print','--model','sonnet','--no-session-persistence','--permission-mode','dontAsk','--tools','Read,Glob,Grep','--output-format','json'];
+  if(JSON.stringify(args)!==JSON.stringify(expected)||['ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','CLAUDE_API_KEY'].some(key=>process.env[key]!==undefined))process.exit(2);
+  console.log(${JSON.stringify(output)});
+ }`,{mode:0o700});
+ return {...f,quota,policy:await loadPolicy(f.policyPath)};
+}
+test('Claude Pro requires approval, current quota and first-party login before restricted dispatch',async()=>{
+ const f=await claudeFixture(),{policy,quota}=f,p=await prepare(policy,packet(f.workspace,{profile:'specialist'}));
+ const launch=()=>runPrepared(policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'fixture approval'});
+ await assert.rejects(()=>runPrepared(policy,'router-test'),/Explicit approval/);
+ const usage=(age,used)=>writeFile(quota,JSON.stringify({provider:'claude',observed_at:new Date(Date.now()-age).toISOString(),used_percent:used}));
+ await usage(600000,10);await assert.rejects(launch,/quota/);
+ await usage(0,95);await assert.rejects(launch,/quota/);
+ await usage(0,25);
+ await writeFile(path.join(f.root,'bad-login'),'');
+ await assert.rejects(launch,/subscription/);
+ await unlink(path.join(f.root,'bad-login'));
+ assert.equal((await launch()).status,'returned');
+ assert.equal(await readFile(path.join(path.dirname(p.handoff_path),'agent-final.txt'),'utf8'),'review complete');
+});
+test('Claude quota canonicalizes external paths and rejects workspace paths including root',async()=>{
+ const f=await fixture(),root=await realpath(f.root),workspace=await realpath(f.workspace);
+ const quota=path.join(root,'usage.json');
+ await writeFile(quota,JSON.stringify({provider:'claude',observed_at:new Date().toISOString(),used_percent:25}),{mode:0o600});
+ await mkdir(path.join(root,'alias'));
+ await symlink(root,path.join(root,'linked'));
+ await requireClaudeQuota(path.join(root,'linked','usage.json'),workspace);
+ await requireClaudeQuota(root+'/alias/../usage.json',workspace);
+ await requireClaudeQuota(quota,workspace);
+ await assert.rejects(()=>requireClaudeQuota(quota,path.parse(workspace).root),/quota unavailable/);
+ const inside=path.join(workspace,'usage.json');
+ await writeFile(inside,await readFile(quota),{mode:0o600});
+ await assert.rejects(()=>requireClaudeQuota(inside,workspace),/quota unavailable/);
+ const linkPath=path.join(root,'inside-link.json');
+ await symlink(inside,linkPath);
+ await assert.rejects(()=>requireClaudeQuota(linkPath,workspace),/quota unavailable/);
+ await chmod(quota,0o666);
+ await assert.rejects(()=>requireClaudeQuota(quota,workspace),/quota unavailable/);
+});
+test('Claude quota rejects non-ISO and invalid calendar timestamps',async()=>{
+ const f=await fixture(),quota=path.join(await realpath(f.root),'usage.json'),workspace=await realpath(f.workspace);
+ const check=async observed_at=>{
+  await writeFile(quota,JSON.stringify({provider:'claude',observed_at,used_percent:25}),{mode:0o600});
+  return requireClaudeQuota(quota,workspace);
+ };
+ await check(new Date().toISOString());
+ await check(new Date().toISOString().replace('Z','+00:00'));
+ await assert.rejects(()=>check(new Date().toUTCString()),/timestamp/);
+ await assert.rejects(()=>check(new Date().toISOString().slice(0,-1)),/timestamp/);
+ await assert.rejects(()=>check('2026-02-30T00:00:00Z'),/calendar date/);
+ await assert.rejects(()=>check('2026-12-13T24:00:00Z'),/timestamp/);
+});
+test('Claude doctor rejects flag prefixes instead of treating them as capabilities',async()=>{
+ const profile={executable:'/fixture/claude',sandbox:'read-only'};
+ const help='--restricted --safe-mode --strict-mcp-config --print --model --no-session-persistence --permission-mode --tools --output-format';
+ const auth={loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty',subscriptionType:'pro'};
+ for(const flag of help.split(' ')){
+  let calls=0;
+  await assert.rejects(()=>doctorClaude(profile,async()=>{calls++;return {stdout:help.replace(flag,flag+'-unsupported')};},{}),/Restricted Claude/);
+  assert.equal(calls,1);
+ }
+ const calls=[];
+ await doctorClaude(profile,async(_file,args)=>{calls.push(args);return {stdout:args.includes('--help')?help:JSON.stringify(auth)};},{});
+ assert.deepEqual(calls,[['--help'],['--restricted','--safe-mode','--strict-mcp-config','auth','status','--json']]);
+});
+test('Claude environment drops all inherited Anthropic credential variants',()=>{
+ const clean=cleanEnvironment({PATH:'/usr/bin',ANTHROPIC_API_KEY:'fixture-api',ANTHROPIC_AUTH_TOKEN:'fixture-token',CLAUDE_API_KEY:'fixture-key'});
+ const env=claudeEnvironment(clean);
+ for(const key of ['ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','CLAUDE_API_KEY'])assert.equal(Object.hasOwn(env,key),false);
+});
+test('Claude environment omits unset login identity variables',()=>{
+ const saved={USER:process.env.USER,LOGNAME:process.env.LOGNAME};
+ delete process.env.USER;delete process.env.LOGNAME;
+ try{const env=claudeEnvironment({PATH:'/usr/bin'});assert.equal(Object.hasOwn(env,'USER'),false);assert.equal(Object.hasOwn(env,'LOGNAME'),false);}
+ finally{for(const [key,value] of Object.entries(saved))if(value!==undefined)process.env[key]=value;}
+});
+for(const [output,error] of [
+ [JSON.stringify({type:'result',subtype:'error',is_error:true,result:'provider failed'}),'Claude did not return a successful result'],
+ ['null','Claude did not return a successful result'],
+ ['invalid-output-fixture','Claude output is not valid JSON'],
+])test('Claude result failure retains a safe cause: '+output,async()=>{
+ const f=await claudeFixture(undefined,output);
+ await writeFile(f.quota,JSON.stringify({provider:'claude',observed_at:new Date().toISOString(),used_percent:25}),{mode:0o600});
+ const p=await prepare(f.policy,packet(f.workspace,{profile:'specialist'}));
+ const result=await runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'fixture approval'});
+ assert.equal(result.status,'failed');
+ assert.equal(result.error,error);
+ const state=await inspect(f.policy,'router-test');
+ assert.equal(state.error,result.error);
+ assert.equal(state.verified,false);
+});
 test('owner-native capability wins over unnecessary delegation',()=>assert.equal(routeTask({native_available:true,local_available:true}).route,'chatgpt-native'));
 test('local files use Desktop Commander directly',()=>assert.equal(routeTask({local_available:true}).route,'chatgpt-local'));
 test('complexity alone does not create a handoff',()=>assert.equal(routeTask({local_available:true,complexity:'high'}).route,'chatgpt-local'));

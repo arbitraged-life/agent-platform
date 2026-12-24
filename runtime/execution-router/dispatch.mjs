@@ -4,7 +4,9 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { validateTask, taskId, digest, contained, resolveProfile, workspaceFingerprint, doctorProfile, cleanEnvironment, exec, executableIdentity, VERSION } from './policy.mjs';
+// exec from policy.mjs wraps execFile and passes argv without a shell.
 import { codexAdapter, processSupervisor } from './codex.mjs';
+import { claudeArgs, claudeEnvironment, requireClaudeQuota, saveClaudeResult } from './claude.mjs';
 const now=()=>new Date().toISOString();
 const runDir=(policy,id)=>path.join(policy.state_dir,'runs',taskId(id));
 async function json(filename,value) {
@@ -204,7 +206,8 @@ export async function runPrepared(policy,id,approval={}) {
  if(digest(supervisor)!==digest(state.process_supervisor_identity))throw new Error('Prepared process supervisor changed; prepare a new handoff');
  const input=await readFile(path.join(dir,'HANDOFF.md'),'utf8');
  if(input!==renderHandoff(task))throw new Error('Rendered handoff changed; prepare a new handoff');
- if(profile.adapter!=='codex')throw new Error('Handoff-only profile: launch in the selected agent after approval');
+ const claude=profile.adapter==='claude';
+ if(!claude&&profile.adapter!=='codex')throw new Error('Handoff-only profile: launch in the selected agent after approval');
  if((await workspaceFingerprint(workspace,policy.state_dir)).digest!==state.workspace_fingerprint.digest)throw new Error('Prepared workspace changed; prepare a new handoff');
  if(task.review_context.kind==='pr-review' && state.workspace_fingerprint.head!==task.review_context.head_sha)
   throw new Error('PR review head differs from workspace HEAD; prepare a new handoff');
@@ -222,7 +225,7 @@ export async function runPrepared(policy,id,approval={}) {
   // Re-read under the exclusive workspace lock to prevent double submission.
   if((await readJson(path.join(dir,'status.json'))).status!=='prepared')throw new Error('Run is not prepared');
   const finalPath=path.join(dir,'agent-final.txt'),outputLimit=profile.max_output_bytes??10*1024*1024;
-  const args=codexAdapter.launchArgs(profile,workspace,finalPath);
+  const args=claude?claudeArgs:codexAdapter.launchArgs(profile,workspace,finalPath);
   // Recheck the approved branch, workspace and Q evidence under the exclusive lock before recording a launch.
   await resolveProfile(policy,task);
   if((await workspaceFingerprint(workspace,policy.state_dir)).digest!==state.workspace_fingerprint.digest)throw new Error('Prepared workspace changed before launch; prepare a new handoff');
@@ -232,12 +235,13 @@ export async function runPrepared(policy,id,approval={}) {
   const latestExecutable=await executableIdentity(profile),latestSupervisor=await processSupervisor.identity(profile);
   if(digest(latestExecutable)!==digest(state.executable_identity))throw new Error('Prepared executable changed; prepare a new handoff');
   if(digest(latestSupervisor)!==digest(state.process_supervisor_identity))throw new Error('Prepared process supervisor changed; prepare a new handoff');
+  if(claude)await requireClaudeQuota(profile.quota_file,workspace);
   if(pendingSignal)throw new Error('Launch cancelled before child creation');
   const running={...state,status:'running',started_at:now(),heartbeat_at:now(),approval_ref:approval.approval_ref,supervisor_pid:process.pid,verified:false};
   await json(path.join(dir,'status.json'),running);started=true;
   await event(dir,'started',{task_id:id,profile:task.profile,approval_ref:approval.approval_ref});
   const launch=processSupervisor.launch(latestSupervisor,latestExecutable.path,args,{statusChannel:true});
-  child=spawn(launch.path,launch.args,{cwd:workspace,env:cleanEnvironment(),shell:false,detached:true,stdio:['pipe','pipe','pipe',...(launch.statusChannel?['pipe']:[])]});
+  child=spawn(launch.path,launch.args,{cwd:workspace,env:claude?claudeEnvironment(cleanEnvironment()):cleanEnvironment(),shell:false,detached:true,stdio:['pipe','pipe','pipe',...(launch.statusChannel?['pipe']:[])]});
   let supervisorReport='';
   if(launch.statusChannel)child.stdio[3]?.on('data',chunk=>{if(supervisorReport.length<256)supervisorReport+=chunk.toString('utf8').slice(0,256-supervisorReport.length);});
   const finished=new Promise(resolve=>{child.on('error',err=>{closed=true;childError=err;resolve({code:null,signal:null});});child.on('close',(code,signal)=>{closed=true;const childSignal=processSupervisor.terminationSignal(supervisorReport);resolve(childSignal?{code:null,signal:childSignal}:{code,signal});});});
@@ -253,6 +257,9 @@ export async function runPrepared(policy,id,approval={}) {
   cancelPoll=setInterval(()=>{stat(path.join(dir,'cancel.request')).then(()=>terminate('cancelled')).catch(e=>{if(e.code!=='ENOENT')terminate('failed');});},100);
   outputPoll=setInterval(checkFinalOutput,100);
   const outcome=await finished;clearInterval(heartbeat);clearInterval(cancelPoll);clearInterval(outputPoll);clearTimeout(limit);clearTimeout(hardKill);await logChain;
+  if(claude&&!stopReason&&outcome.code===0){
+   try{await saveClaudeResult(dir,finalPath);}catch(error){ioError??=error;stopReason='failed';}
+  }
   let finalBytes=0;try{finalBytes=(await stat(finalPath)).size;}catch(error){ioError??=error;if(!stopReason)stopReason='failed';}
   if(buffered+finalBytes>outputLimit&&!stopReason)stopReason='output-limit';
   keepLock=true;const group=await stopRemainingGroup(child);keepLock=!group.stopped;
