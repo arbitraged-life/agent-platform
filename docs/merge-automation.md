@@ -108,10 +108,14 @@ On top of the generic protection, a labelled PR needs:
   rewritten history, ignore rule); comment `@cubic-dev-ai review` to retry;
 - no unresolved review threads, no hold label, and no draft state.
 
-A PR that edits workflows, actions, `.mergify.yml`, a cubic config,
-`scripts/setup`, `scripts/validate`, `scripts/trufflehog_gate.py`, or
-`scripts/pr/` also needs `ci-change-approved`, because a PR is checked by its own
-copy of CI. Renovate is exempt.
+A PR that edits workflows, actions, `.mergify.yml`, a cubic config, Qlty,
+actionlint or pre-commit settings, `scripts/setup`, `scripts/validate`, the
+validation helper scripts, or `scripts/pr/` also needs `ci-change-approved`,
+because a PR is checked by its own copy of CI. Renovate is exempt.
+
+`ci-change-approved` stays on after later pushes; remove it to require another
+look. cubic reports `success` on a merge commit without reviewing it, so updating
+the branch by hand can pass a head whose earlier commit cubic skipped.
 
 The labels record intent and are not an access control: anyone or any app with
 write access can add them, resolve threads, or merge directly. This path does not

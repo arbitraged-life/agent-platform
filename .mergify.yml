@@ -48,7 +48,7 @@ merge_protections:
     if:
       - base = main
       - -author = renovate[bot]
-      - files ~= ^(\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|scripts/(setup|validate|trufflehog_gate\.py)$|scripts/pr/)
+      - files ~= ^(\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|\.github/actionlint\.yaml$|\.qlty/|\.pre-commit-config\.yaml$|scripts/(setup|validate|trufflehog_gate\.py|ci_fixture_compatibility\.py|requirements-validation\.txt)$|scripts/pr/)
     success_conditions:
       - label = ci-change-approved
 

@@ -180,6 +180,7 @@ class MergePolicyTests(unittest.TestCase):
         self.assertIn("-author = renovate[bot]",
                       self.mergify["merge_protections_settings"]["auto_merge_conditions"])
         self.assertNotIn("priority_rules", self.mergify)
+        self.assertTrue(self.mergify["queue_rules"])
         for queue in self.mergify["queue_rules"]:
             self.assertIn("-author = renovate[bot]", queue["queue_conditions"])
         for rule in self.mergify["pull_request_rules"]:
@@ -213,7 +214,9 @@ class MergePolicyTests(unittest.TestCase):
         pattern = re.compile(files.removeprefix("files ~= "))
         for path in (".github/workflows/ci.yml", ".github/actions/x/action.yml", ".mergify.yml",
                      "cubic.yaml", ".cubic.yaml", "scripts/setup", "scripts/validate",
-                     "scripts/trufflehog_gate.py", "scripts/pr/lifecycle.py"):
+                     "scripts/trufflehog_gate.py", "scripts/pr/lifecycle.py",
+                     ".github/actionlint.yaml", ".qlty/qlty.toml", ".pre-commit-config.yaml",
+                     "scripts/ci_fixture_compatibility.py", "scripts/requirements-validation.txt"):
             self.assertIsNotNone(pattern.search(path), path)
         for path in ("docs/merge-automation.md", "scripts/validate-other",
                      ".github/published-release-pins.json", "runtime/router.py"):
