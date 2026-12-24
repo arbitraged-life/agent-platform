@@ -177,12 +177,50 @@ class MergePolicyTests(unittest.TestCase):
     def test_mergify_does_not_queue_or_housekeep_renovate(self):
         # auto_merge_conditions triggers autoqueue, not just a required check.
         # A required Mergify status can evaluate Renovate without queueing it.
-        self.assertNotIn("auto_merge_conditions", self.mergify["merge_protections_settings"])
+        self.assertIn("-author = renovate[bot]",
+                      self.mergify["merge_protections_settings"]["auto_merge_conditions"])
         self.assertNotIn("priority_rules", self.mergify)
-        self.assertNotIn("queue_rules", self.mergify)
+        self.assertTrue(self.mergify["queue_rules"])
+        for queue in self.mergify["queue_rules"]:
+            self.assertIn("-author = renovate[bot]", queue["queue_conditions"])
         for rule in self.mergify["pull_request_rules"]:
             self.assertFalse({"queue", "merge"} & set(rule["actions"]))
             self.assertIn("-author = renovate[bot]", rule["conditions"])
+
+    def test_auto_merge_is_labelled_reviewed_and_same_repository(self):
+        auto = self.mergify["merge_protections_settings"]["auto_merge_conditions"]
+        self.assertIn("label = merge-ready", auto)
+        [queue] = self.mergify["queue_rules"]
+        for condition in ("label = merge-ready", "-from-fork"):
+            self.assertIn(condition, queue["queue_conditions"])
+        # The strict up-to-date ruleset only works with serial in-place checks.
+        self.assertEqual(queue["batch_size"], 1)
+        self.assertEqual(self.mergify["merge_queue"]["max_parallel_checks"], 1)
+        gate = next(r for r in self.mergify["merge_protections"]
+                    if r["name"] == "labelled auto-merge review gate")
+        self.assertIn("label = merge-ready", gate["if"])
+        for condition in ("-draft", "-from-fork", "-label = sdlc:hold",
+                          "-label = review-remediation:hold", "-label = do-not-merge",
+                          "#review-threads-unresolved = 0",
+                          "check-success = @cubic-dev-ai/cubic · AI code reviewer"):
+            self.assertIn(condition, gate["success_conditions"])
+
+    def test_ci_changes_need_a_second_label(self):
+        gate = next(r for r in self.mergify["merge_protections"]
+                    if r["name"] == "CI changes need a second label")
+        self.assertEqual(gate["success_conditions"], ["label = ci-change-approved"])
+        self.assertIn("-author = renovate[bot]", gate["if"])
+        [files] = [c for c in gate["if"] if c.startswith("files ~= ")]
+        pattern = re.compile(files.removeprefix("files ~= "))
+        for path in (".github/workflows/ci.yml", ".github/actions/x/action.yml", ".mergify.yml",
+                     "cubic.yaml", ".cubic.yaml", "scripts/setup", "scripts/validate",
+                     "scripts/trufflehog_gate.py", "scripts/pr/lifecycle.py",
+                     ".github/actionlint.yaml", ".qlty/qlty.toml", ".pre-commit-config.yaml",
+                     "scripts/ci_fixture_compatibility.py", "scripts/requirements-validation.txt"):
+            self.assertIsNotNone(pattern.search(path), path)
+        for path in ("docs/merge-automation.md", "scripts/validate-other",
+                     ".github/published-release-pins.json", "runtime/router.py"):
+            self.assertIsNone(pattern.search(path), path)
 
     def test_actionlint_compatibility_is_one_exact_runner_label(self):
         config = yaml.safe_load((ROOT / ".github/actionlint.yaml").read_text())

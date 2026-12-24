@@ -6,10 +6,11 @@ Renovate owns dependency discovery, eligibility, PR updates, and housekeeping.
 It requests GitHub-native squash auto-merge under `renovate.json`; its restricted
 dependency classes and age gates are unchanged.
 
-The bounded PR lifecycle owns trusted owner-authored, same-repository PRs.
-Mergify supplies required Merge Protections and non-Renovate housekeeping,
-not a competing owner-PR queue. A title containing `security` is neither
-approval nor an indefinite queue exclusion: actual security review decides.
+Mergify squash-merges non-Renovate, same-repository PRs labelled `merge-ready`
+(see [labelled auto-merge](#labelled-auto-merge)), and supplies required Merge
+Protections and housekeeping. The bounded PR lifecycle remains available for
+owner PRs that are not handed to that queue. A title containing `security` is
+neither approval nor an indefinite queue exclusion: actual security review decides.
 
 The repository-local `renovate.json` extends official Renovate presets directly.
 The reusable `default.json` remains unchanged, so consuming repositories do not
@@ -94,9 +95,32 @@ job, Qlty, GitGuardian, Socket, no changes-requested reviews, and a Conventional
 Commit title. If a required check is absent, pending, failed, or produced by
 the wrong integration, the lifecycle refuses to merge. Mergify's required
 **Merge Protections** check evaluates every PR, including Renovate.
-`auto_merge_conditions`, queue rules, and queue/merge actions are deliberately
-absent so they cannot bypass the lifecycle's independent review receipts.
 Conflict and stale-PR housekeeping continue to exclude Renovate.
+
+### Labelled auto-merge
+
+Adding `merge-ready` to a same-repository PR lets Mergify queue and squash-merge
+it, updating a stale branch first. The queue never takes Renovate or fork PRs.
+On top of the generic protection, a labelled PR needs:
+
+- a successful `cubic · AI code reviewer` check on the current head. cubic reports
+  `neutral`, which does not count, when it did not review (quota reached,
+  rewritten history, ignore rule); comment `@cubic-dev-ai review` to retry;
+- no unresolved review threads, no hold label, and no draft state.
+
+A PR that edits workflows, actions, `.mergify.yml`, a cubic config, Qlty,
+actionlint or pre-commit settings, `scripts/setup`, `scripts/validate`, the
+validation helper scripts, or `scripts/pr/` also needs `ci-change-approved`,
+because a PR is checked by its own copy of CI. Renovate is exempt.
+
+`ci-change-approved` stays on after later pushes; remove it to require another
+look. cubic reports `success` on a merge commit without reviewing it, so updating
+the branch by hand can pass a head whose earlier commit cubic skipped.
+
+The labels record intent and are not an access control: anyone or any app with
+write access can add them, resolve threads, or merge directly. This path does not
+require the lifecycle's two independent review receipts. Run either the label or
+an enabled lifecycle automation as merge owner for a given PR, not both.
 
 The temporary `.github/actionlint.yaml` suppresses only the stale diagnostic
 `label "ubuntu-26.04" is unknown.` for workflow files. This hosted image is

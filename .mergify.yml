@@ -1,9 +1,16 @@
+merge_queue:
+  max_parallel_checks: 1
+  reset_on_external_merge: always
+
 merge_protections_settings:
   reporting_method: check-runs
   post_comment: false
-  # Check reporting is independent of merge execution. The bounded lifecycle
-  # controller owns owner PRs; Renovate retains native dependency auto-merge.
-  # auto_merge_conditions would create a competing merge executor.
+  # Mergify merges PRs labelled merge-ready once the protections below pass.
+  # Renovate keeps GitHub native auto-merge and is never queued.
+  auto_merge_conditions:
+    - base = main
+    - label = merge-ready
+    - -author = renovate[bot]
 
 merge_protections:
   - name: main branch validation
@@ -19,12 +26,54 @@ merge_protections:
       - check-success = @gitguardian/GitGuardian Security Checks
       - "check-success = @socket-security/Socket Security: Pull Request Alerts"
 
+  - name: labelled auto-merge review gate
+    description: A merge-ready PR needs a finished cubic review of this head with every finding resolved.
+    if:
+      - base = main
+      - label = merge-ready
+      - -author = renovate[bot]
+    success_conditions:
+      - -draft
+      - -conflict
+      - -from-fork
+      - -label = sdlc:hold
+      - -label = review-remediation:hold
+      - -label = do-not-merge
+      - "#review-threads-unresolved = 0"
+      # success only: cubic reports neutral when it did not review this head.
+      - "check-success = @cubic-dev-ai/cubic · AI code reviewer"
+
+  - name: CI changes need a second label
+    description: A PR is checked by its own copy of CI, so edits to it need an explicit second label.
+    if:
+      - base = main
+      - -author = renovate[bot]
+      - files ~= ^(\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|\.github/actionlint\.yaml$|\.qlty/|\.pre-commit-config\.yaml$|scripts/(setup|validate|trufflehog_gate\.py|ci_fixture_compatibility\.py|requirements-validation\.txt)$|scripts/pr/)
+    success_conditions:
+      - label = ci-change-approved
+
   - name: conventional pull request title
     description: The squash commit inherits the PR title, so main history must use Conventional Commits.
     if:
       - base = main
     success_conditions:
       - 'title ~= ^(fix|feat|docs|style|refactor|perf|test|build|ci|chore|revert)(?:\(.+\))?: .+'
+
+queue_rules:
+  - name: owner
+    batch_size: 1
+    merge_method: squash
+    # In-place update keeps the ruleset's up-to-date requirement satisfiable.
+    update_method: merge
+    commit_message_format:
+      title: pr-title
+      body: pr-body
+      trailers: []
+    queue_conditions:
+      - base = main
+      - label = merge-ready
+      - -author = renovate[bot]
+      - -from-fork
 
 pull_request_rules:
   - name: notify merge conflicts
