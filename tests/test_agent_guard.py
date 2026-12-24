@@ -157,7 +157,9 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("git loop"))
 
     def test_alias_payload_runs_in_the_tracked_directory(self):
-        in_sub = lambda cwd: bool(cwd) and cwd.endswith("/sub")
+        def in_sub(cwd):
+            return bool(cwd) and cwd.endswith("/sub")
+
         self.config.side_effect = lambda location, cwd, key: (
             "!git push origin HEAD" if key == "alias.ship" and in_sub(cwd) else None
         )
