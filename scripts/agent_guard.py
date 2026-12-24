@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import shlex
 import subprocess  # nosec B404 - fixed git argv lists only, never a shell
 import sys
@@ -173,11 +172,29 @@ UNKNOWN_TARGET_REASON = (
 
 
 SHELL_PUNCTUATION = ";&|()<>"
-# Innermost $(...) and `...` command substitutions.
-SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 # Private-use characters stand in for punctuation inside quotes while lexing.
 QUOTED = {char: chr(0xE000 + index) for index, char in enumerate(SHELL_PUNCTUATION)}
 UNQUOTED = {value: key for key, value in QUOTED.items()}
+
+
+def backticks_to_dollar(command: str) -> str:
+    """Rewrite `cmd` as $(cmd) outside single quotes, so one rule covers both."""
+    out, quote, opened, escaped = [], "", False, False
+    for char in command:
+        if escaped:
+            escaped = False
+        elif char == "\\" and quote != "'":
+            escaped = True
+        elif char == "'" and quote in {"", "'"}:
+            quote = "" if quote else "'"
+        elif char == '"' and quote in {"", '"'}:
+            quote = "" if quote else '"'
+        elif char == "`" and quote != "'":
+            out.append(")" if opened else "$(")
+            opened = not opened
+            continue
+        out.append(char)
+    return "".join(out)
 
 
 def mask_quoted(command: str) -> str:
@@ -202,7 +219,8 @@ def segments(command: str) -> list[list[str]]:
     """Split a shell command into simple commands on control operators."""
     # posix mode unquotes words, mid-word quotes too; punctuation inside quotes
     # is masked first, so a quoted ";" stays part of its argument.
-    text = mask_quoted(command.replace("\\\n", " ")).replace("\n", " ; ")
+    text = backticks_to_dollar(command.replace("\\\n", " "))
+    text = mask_quoted(text).replace("\n", " ; ")
     lexer = shlex.shlex(text, posix=True, punctuation_chars=True)
     lexer.whitespace_split = True
     parts: list[list[str]] = [[]]
@@ -564,6 +582,31 @@ def shell_payload(tokens: list[str], start: int) -> str | None:
     return None
 
 
+def substitutions(text: str) -> list[str]:
+    """Bodies of $(...) and `...` command substitutions in one word.
+
+    Words reach here unquoted, so a substitution that was inside quotes is
+    checked too (single-quoted ones err toward blocking).
+    """
+    bodies, index = [], 0
+    while index < len(text):
+        if text.startswith("$(", index):
+            depth, end = 1, index + 2
+            while end < len(text) and depth:
+                depth += {"(": 1, ")": -1}.get(text[end], 0)
+                end += 1
+            bodies.append(text[index + 2 : end - 1] if not depth else text[index + 2 :])
+            index = end
+        elif text[index] == "`":
+            end = text.find("`", index + 1)
+            end = len(text) if end < 0 else end
+            bodies.append(text[index + 1 : end])
+            index = end + 1
+        else:
+            index += 1
+    return bodies
+
+
 def check_command(command: str, state: dict | None = None) -> str | None:
     """Return the reason to block ``command``, or None to allow it.
 
@@ -575,13 +618,17 @@ def check_command(command: str, state: dict | None = None) -> str | None:
     except ValueError:
         return None
     state = state if state is not None else {"cwds": [None], "branch_known": True}
-    for inner in SUBSTITUTION.findall(command):  # runs even inside double quotes
-        reason = check_command(inner[0] or inner[1])
-        if reason:
-            return reason
     for tokens in parsed:
         if any("GIT_CONFIG" in t.upper() and "hookspath" in t.lower() for t in tokens):
             return "Setting core.hooksPath through GIT_CONFIG_* skips the git hooks."
+        for body in (body for token in tokens for body in substitutions(token)):
+            nested = {
+                "cwds": list(state["cwds"]),
+                "branch_known": state["branch_known"],
+            }
+            reason = check_command(body, nested)
+            if reason:
+                return reason
         start = command_start(tokens)
         if start >= len(tokens):
             continue
@@ -614,7 +661,11 @@ def check_command(command: str, state: dict | None = None) -> str | None:
             arg in {"-m", "-M"} or (len(arg) >= 4 and "--move".startswith(arg))
             for arg in call[2]
         )
-        if call[1] in BRANCH_CHANGING_COMMANDS or renames:
+        reads_ref = (
+            call[1] == "symbolic-ref"
+            and len([arg for arg in call[2] if not arg.startswith("-")]) < 2
+        )
+        if (call[1] in BRANCH_CHANGING_COMMANDS and not reads_ref) or renames:
             state["branch_known"] = False
     return None
 
@@ -661,19 +712,22 @@ def session_notes() -> str:
 
 def main(argv: list[str]) -> int:
     mode = argv[1] if len(argv) > 1 else ""
-    if mode == "hook":
-        command = hook_command(sys.stdin)
-        reason = check_command(command) if command else None
-    elif mode == "check":
-        reason = check_command(" ".join(argv[2:]))
-    elif mode == "session-start":
+    if mode == "session-start":
         notes = session_notes()
         if notes:
             print(notes)
         return 0
-    else:
+    if mode not in {"hook", "check"}:
         print(__doc__.strip(), file=sys.stderr)
         return 64
+    try:
+        if mode == "hook":
+            command = hook_command(sys.stdin)
+            reason = check_command(command) if command else None
+        else:
+            reason = check_command(" ".join(argv[2:]))
+    except RecursionError:  # e.g. an alias that runs itself through a shell
+        reason = "This command nests too deeply to check; run its parts directly."
     if reason:
         print(f"Blocked by agent_guard: {reason}", file=sys.stderr)
         return 2

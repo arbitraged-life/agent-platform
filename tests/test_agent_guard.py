@@ -113,6 +113,8 @@ class CheckCommandTest(unittest.TestCase):
             "if true; then git push origin main; fi",
             "git push origin ma'in'",
             'echo "$(git push origin main)"',
+            'echo "$( (git push origin main) )"',
+            'git switch main && echo "$(git push origin HEAD)"',
             "echo `git push origin main`",
             "git rebase --exe='git push origin main' feature/x",
             "git rebase -ix 'git push origin main' feature/x",
@@ -148,6 +150,18 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("git c --no-verify"))
         aliases["alias.loop"] = "loop"
         self.assertTrue(self.blocked("git loop"))
+
+    def test_shell_alias_loop_blocks_instead_of_crashing(self):
+        self.config.side_effect = lambda location, cwd, key: (
+            "!git loop" if key == "alias.loop" else None
+        )
+        with mock.patch.object(sys, "stderr", io.StringIO()):
+            self.assertEqual(guard.main(["agent_guard.py", "check", "git", "loop"]), 2)
+
+    def test_reading_symbolic_ref_keeps_branch_known(self):
+        self.assertFalse(
+            self.blocked("git symbolic-ref --short HEAD && git push origin HEAD")
+        )
 
     def test_push_default_modes(self):
         values = {"push.default": "matching"}
@@ -306,7 +320,11 @@ class GitConfigReadTest(unittest.TestCase):
     """Reads real git config, without the mocks above."""
 
     def test_configured_push_refspecs_reads_git_config(self):
-        with tempfile.TemporaryDirectory() as root:
+        isolated = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        with (
+            tempfile.TemporaryDirectory() as root,
+            mock.patch.dict(os.environ, isolated),
+        ):
             subprocess.run(["git", "init", "-q", root], check=True)  # nosec B603 B607
             subprocess.run(  # nosec B603 B607
                 ["git", "-C", root, "config", "remote.up.push", "HEAD:refs/heads/main"],
