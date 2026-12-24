@@ -634,6 +634,7 @@ def check_command(command: str, state: dict | None = None) -> str | None:
             reason = check_command(body, nested)
             if reason:
                 return reason
+            state["branch_known"] = nested["branch_known"]
         start = command_start(tokens)
         if start >= len(tokens):
             continue

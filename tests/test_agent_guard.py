@@ -157,6 +157,9 @@ class CheckCommandTest(unittest.TestCase):
         )
         self.assertTrue(self.blocked("git switch main && git ship"))
         self.assertTrue(
+            self.blocked('echo "$(git switch main)" && git push origin HEAD')
+        )
+        self.assertTrue(
             self.blocked("git switch main && git rebase -x 'git push origin HEAD' x")
         )
 
