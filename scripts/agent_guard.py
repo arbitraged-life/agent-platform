@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import subprocess  # nosec B404 - fixed git argv lists only, never a shell
 import sys
@@ -172,6 +173,8 @@ UNKNOWN_TARGET_REASON = (
 
 
 SHELL_PUNCTUATION = ";&|()<>"
+# Innermost $(...) and `...` command substitutions.
+SUBSTITUTION = re.compile(r"\$\(([^()]*)\)|`([^`]*)`")
 # Private-use characters stand in for punctuation inside quotes while lexing.
 QUOTED = {char: chr(0xE000 + index) for index, char in enumerate(SHELL_PUNCTUATION)}
 UNQUOTED = {value: key for key, value in QUOTED.items()}
@@ -453,12 +456,13 @@ def exec_payloads(args: list[str]) -> list[str]:
     """Shell commands that ``git rebase --exec``/``-x`` will run."""
     payloads = []
     for index, arg in enumerate(args):
-        if arg in {"-x", "--exec"} and index + 1 < len(args):
-            payloads.append(args[index + 1])
-        elif arg.startswith("--exec="):
-            payloads.append(arg.partition("=")[2])
-        elif arg.startswith("-x") and len(arg) > 2:
-            payloads.append(arg[2:])
+        following = args[index + 1] if index + 1 < len(args) else ""
+        name, equals, value = arg.partition("=")
+        if arg.startswith("--") and len(name) >= 4 and "--exec".startswith(name):
+            payloads.append(value if equals else following)
+        elif arg.startswith("-") and not arg.startswith("--") and "x" in arg:
+            rest = arg[arg.index("x") + 1 :]  # -x, -ix, -xCMD
+            payloads.append(rest or following)
     return payloads
 
 
@@ -468,8 +472,11 @@ def check_git(
     args: list[str],
     cwds: list[str | None] | None = None,
     branch_known: bool = True,
+    depth: int = 0,
 ) -> str | None:
     cwds = cwds or [None]
+    if depth > 8:
+        return "This git alias expands into itself; run the git command directly."
     lowered = [option.lower() for option in options]
     for option in lowered:
         if any(key in option for key in HOOK_BYPASS_KEYS):
@@ -479,8 +486,8 @@ def check_git(
     location = location_options(options)
     if subcommand not in GIT_BUILTINS:
         alias = git_config_get(location, cwds[-1], f"alias.{subcommand}")
-        if alias and alias.startswith("!"):
-            return check_command(alias[1:])
+        if alias and alias.startswith("!"):  # git appends the call's arguments
+            return check_command(" ".join([alias[1:], *map(shlex.quote, args)]))
         if alias:
             try:
                 expanded = shlex.split(alias)
@@ -488,7 +495,12 @@ def check_git(
                 return UNKNOWN_TARGET_REASON
             if expanded:
                 return check_git(
-                    options, expanded[0], expanded[1:] + args, cwds, branch_known
+                    options,
+                    expanded[0],
+                    expanded[1:] + args,
+                    cwds,
+                    branch_known,
+                    depth + 1,
                 )
     if subcommand == "rebase":
         for payload in exec_payloads(args):
@@ -563,6 +575,10 @@ def check_command(command: str, state: dict | None = None) -> str | None:
     except ValueError:
         return None
     state = state if state is not None else {"cwds": [None], "branch_known": True}
+    for inner in SUBSTITUTION.findall(command):  # runs even inside double quotes
+        reason = check_command(inner[0] or inner[1])
+        if reason:
+            return reason
     for tokens in parsed:
         if any("GIT_CONFIG" in t.upper() and "hookspath" in t.lower() for t in tokens):
             return "Setting core.hooksPath through GIT_CONFIG_* skips the git hooks."
@@ -594,7 +610,10 @@ def check_command(command: str, state: dict | None = None) -> str | None:
         )
         if reason:
             return reason
-        renames = call[1] == "branch" and {"-m", "-M", "--move"} & set(call[2])
+        renames = call[1] == "branch" and any(
+            arg in {"-m", "-M"} or (len(arg) >= 4 and "--move".startswith(arg))
+            for arg in call[2]
+        )
         if call[1] in BRANCH_CHANGING_COMMANDS or renames:
             state["branch_known"] = False
     return None

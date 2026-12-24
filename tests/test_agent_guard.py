@@ -112,6 +112,11 @@ class CheckCommandTest(unittest.TestCase):
             "git push \\\n  origin main",
             "if true; then git push origin main; fi",
             "git push origin ma'in'",
+            'echo "$(git push origin main)"',
+            "echo `git push origin main`",
+            "git rebase --exe='git push origin main' feature/x",
+            "git rebase -ix 'git push origin main' feature/x",
+            "git branch --mov main && git push origin HEAD",
             "bash -lc 'git push origin main'",
             "git rebase --exec='git push origin main' feature/x",
             "git rebase -x 'git push origin main' feature/x",
@@ -139,6 +144,10 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("git sh"))
         aliases["alias.p"] = "push origin feature/x"
         self.assertFalse(self.blocked("git p"))
+        aliases["alias.c"] = "!git commit -m x"
+        self.assertTrue(self.blocked("git c --no-verify"))
+        aliases["alias.loop"] = "loop"
+        self.assertTrue(self.blocked("git loop"))
 
     def test_push_default_modes(self):
         values = {"push.default": "matching"}
