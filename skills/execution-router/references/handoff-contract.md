@@ -69,9 +69,13 @@ No general shell command or arbitrary extra argv is accepted from the task packe
 No push, commit, deployment, dependency installation, or recursive delegation is
 part of the configured profiles. Model-provider requests still use subscription allowance;
 there is no verified hard dollar/token cap. Runtime/output/concurrency are bounded
-(the private profile may lower output using `max_output_bytes`). On Unix, the
-supervisor terminates remaining processes in its owned group before unlocking;
-if termination cannot be confirmed, it retains the lock for inspection.
+(the private profile may lower output using `max_output_bytes`). On Linux,
+automatic launch requires user/PID namespaces: a hashed trusted PID 1 helper
+outlives the approved executable so kernel namespace teardown also kills
+new-session descendants before unlock; Linux hosts without namespace support
+use manual handoff. On macOS, the supervisor terminates remaining processes in
+its owned group before unlocking; a descendant that calls `setsid` can escape
+that group. Uncertain termination retains the lock for inspection.
 
 Verification JSON:
 
