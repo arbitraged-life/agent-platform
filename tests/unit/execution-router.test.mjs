@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
-import { routeTask, validateTask, loadPolicy, resolveProfile, cleanEnvironment, digest, executableIdentity, VERSION } from '../../runtime/execution-router/policy.mjs';
+import { routeTask, validateTask, loadPolicy, resolveProfile, cleanEnvironment, digest, doctorProfile, executableIdentity, VERSION } from '../../runtime/execution-router/policy.mjs';
 import { prepare, runPrepared, inspect, requestCancel, acceptResult } from '../../runtime/execution-router/dispatch.mjs';
 import { claudeEnvironment, doctorClaude, requireClaudeQuota } from '../../runtime/execution-router/claude.mjs';
 // Fixture subprocesses use execFile with argv, never a shell.
@@ -261,7 +261,11 @@ test('real Q helper and CLI deny unreviewed dispatch and stale Q head before Cod
  const binDir=path.join(f.root,'bin');await mkdir(binDir);
  const responseFile=path.join(f.root,'q-response.json'),gh=path.join(binDir,'gh');
  await writeFile(gh,`#!/bin/sh\nexec /bin/cat '${responseFile}'\n`);await chmod(gh,0o700);
- const python=(await exec('which',['python3'])).stdout.trim();
+ // Hosted-runner tool caches can be group-writable, which the executable trust
+ // rules correctly refuse. Pin a controller-owned launcher for the host Python
+ // so this test exercises the real Q helper rather than the host's install mode.
+ const hostPython=(await exec('which',['python3'])).stdout.trim(),python=path.join(binDir,'python3');
+ await writeFile(python,`#!/bin/sh\nexec ${JSON.stringify(hostPython)} "$@"\n`);await chmod(python,0o700);
  f.data.review_tools={python,gh};await writeFile(f.policyPath,JSON.stringify(f.data));f.policy=await loadPolicy(f.policyPath);
  const marker=path.join(f.root,'codex-dispatched');
  const codex=f.data.profiles['codex-readonly'].executable;
@@ -800,6 +804,43 @@ test('prepared approval binds executable bytes at the configured path',async()=>
  await writeFile(f.data.profiles['codex-readonly'].executable,`#!/usr/bin/env node\nprocess.exit(0);\n`);
  await chmod(f.data.profiles['codex-readonly'].executable,0o700);
  await assert.rejects(()=>runPrepared(f.policy,'router-test',{approved_digest:p.approval_digest,approval_ref:'user approved fixture'}),/executable changed/i);
+});
+test('owner-only executable paths remain valid approval identities',async()=>{
+ const f=await fixture(),profile=f.policy.profiles['codex-readonly'],identity=await executableIdentity(profile);
+ assert.equal(identity.path,profile.executable);assert.match(identity.sha256,/^[0-9a-f]{64}$/);
+ assert.deepEqual((await prepare(f.policy,packet(f.workspace))).executable_identity,identity);
+});
+test('group or world writable executables cannot become approval identities',async()=>{
+ const f=await fixture();await chmod(f.data.profiles['codex-readonly'].executable,0o777);
+ await assert.rejects(()=>prepare(f.policy,packet(f.workspace)),/Executable is writable by group or other users/);
+});
+test('group or world writable executable ancestors cannot become approval identities',async()=>{
+ const f=await fixture();await chmod(f.root,0o777);
+ await assert.rejects(()=>prepare(f.policy,packet(f.workspace)),/Executable ancestor is writable by group or other users/);
+});
+test('doctor rechecks the approved executable identity before invocation',async()=>{
+ const f=await fixture(),profile=f.policy.profiles['codex-readonly'],approved=await executableIdentity(profile),marker=path.join(f.root,'doctor-ran');
+ await writeFile(profile.executable,`#!/usr/bin/env node\nrequire('node:fs').writeFileSync(${JSON.stringify(marker)},'ran');\n`);await chmod(profile.executable,0o700);
+ await assert.rejects(()=>doctorProfile(profile,approved),/Prepared executable changed/);
+ await assert.rejects(()=>readFile(marker),{code:'ENOENT'});
+});
+test('writable review-tool ancestors are rejected before Q snapshot execution',async()=>{
+ const f=await fixture(),toolDir=path.join(f.root,'shared-tools'),gh=path.join(toolDir,'gh');await mkdir(toolDir);
+ await writeFile(gh,'#!/bin/sh\nexit 0\n');await chmod(gh,0o700);await chmod(toolDir,0o777);
+ f.data.review_tools={python:f.data.profiles['codex-readonly'].executable,gh};await writeFile(f.policyPath,JSON.stringify(f.data));
+ await assert.rejects(()=>loadPolicy(f.policyPath),/Executable ancestor is writable by group or other users: .*shared-tools$/);
+});
+test('set-user-ID and set-group-ID executables cannot become approval identities',async()=>{
+ for(const mode of [0o4700,0o2700]){
+  const f=await fixture();await chmod(f.data.profiles['codex-readonly'].executable,mode);
+  await assert.rejects(()=>prepare(f.policy,packet(f.workspace)),/set-user-ID or set-group-ID/);
+ }
+});
+test('FIFO executables are rejected without blocking',async()=>{
+ const f=await fixture(),fifo=path.join(f.root,'codex-fifo');await exec('mkfifo',['-m','0700',fifo]);
+ f.data.profiles['codex-readonly'].executable=fifo;await writeFile(f.policyPath,JSON.stringify(f.data));
+ const policy=await loadPolicy(f.policyPath),outcome=await Promise.race([prepare(policy,packet(f.workspace)).then(()=>'prepared',error=>error.message),new Promise(resolve=>setTimeout(()=>resolve('blocked'),5000).unref())]);
+ assert.match(outcome,/not a regular file/);
 });
 test('prepared approval binds the PID namespace supervisor bytes',{skip:process.platform==='linux'?false:'only Linux launches hash namespace supervisor files; macOS uses the process-group supervisor'},async()=>{
  const f=await fixture(),p=await prepare(f.policy,packet(f.workspace));

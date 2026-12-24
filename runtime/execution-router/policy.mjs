@@ -351,9 +351,15 @@ export async function workspaceFingerprint(workspace,stateDir) {
  } catch(error) {budget.check();throw error;}
  finally {budget.close();}
 }
-export async function doctorProfile(profile) {
- if(profile.adapter==='claude')return {...await doctorClaude(profile,exec,cleanEnvironment()),...await processSupervisor.doctor(profile,exec,cleanEnvironment)};
+export async function doctorProfile(profile, expectedIdentity) {
+ if(profile.adapter==='claude') {
+  // Recheck the approved bytes before invoking Claude, as the Codex adapter does.
+  const executable=await codexAdapter.executableIdentity(profile);
+  if(expectedIdentity && (executable.path!==expectedIdentity.path || executable.sha256!==expectedIdentity.sha256))
+   throw new Error('Prepared executable changed; prepare a new handoff');
+  return {...await doctorClaude({...profile,executable:executable.path},exec,cleanEnvironment()),...await processSupervisor.doctor(profile,exec,cleanEnvironment)};
+ }
  check(profile.adapter==='codex','This profile is handoff-only; no validated launch adapter');
- const adapter=await codexAdapter.doctor(profile,exec,cleanEnvironment);
+ const adapter=await codexAdapter.doctor(profile,exec,cleanEnvironment,expectedIdentity);
  return {...adapter,...await processSupervisor.doctor(profile,exec,cleanEnvironment)};
 }

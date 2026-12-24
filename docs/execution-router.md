@@ -107,11 +107,17 @@ profiles need not. The policy approval digest covers the resolved executable,
 workspace roots, state directory and, on Linux, the fixed namespace launcher,
 Node runtime and trusted PID 1 helper, not just literal policy JSON. Moving
 a relative policy path to a different executable invalidates prior approval.
+Executable files and every canonical ancestor must be owned by root or the
+controller user and must not be group/world writable. A root-owned sticky
+temporary directory is allowed because other users cannot replace its
+controller-owned child entry. Platforms without POSIX ownership identity cannot
+approve executable profiles.
 An optional per-profile `max_output_bytes` can lower the default 10 MiB output
 ceiling; unsupported/unknown policy settings fail closed.
 PR review tasks also require `review_tools` with absolute executable paths for
 `python` and `gh`. Both binaries are resolved, hashed in the policy approval,
-and rechecked before every Q snapshot. The launcher invokes the bundled helper
+checked against the same ownership and mode rules, and rechecked before every Q
+snapshot. The launcher invokes the bundled helper
 through pinned Python with an isolated import path and constructs a child-only
 `PATH` starting at the pinned GitHub CLI directory; the helper runs only the
 fixed `gh` command, not a CLI-supplied executable. It does not trust the ambient
@@ -201,10 +207,12 @@ realpath escapes (including tracked and ignored symlinks), hard-linked regular
 files (which could alias files outside the workspace), stale or modified
 packets/policies/workspaces/executables, concurrent runs, API-key-authenticated Codex,
 dangerous sandbox modes, and reuse of launched tasks. The executable's resolved
-path and content digest are part of the approval and are rechecked after doctor
-checks immediately before launch. The workspace approval fingerprint includes
-Git HEAD, the raw bytes of the current branch/ref and worktree Git directory
-in its digest, index entries, raw bytes and executable bits of tracked files,
+path and content digest are part of the approval. Doctor remeasures that approved
+identity before its checks, and launch rechecks it immediately before spawning;
+the trusted ownership and mode rules prevent a lower-trust account from replacing
+the canonical path during intervening state writes. The workspace approval
+fingerprint includes Git HEAD, the raw bytes of the current branch/ref and
+worktree Git directory in its digest, index entries, raw bytes and executable bits of tracked files,
 plus untracked and ignored file bytes, executable bits, and empty-directory
 paths. Git paths that are not valid UTF-8 are rejected rather than ambiguously
 decoded; a leading U+FEFF remains part of the filename, not a removable text BOM.
