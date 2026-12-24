@@ -2,6 +2,8 @@
 
 For full details, see the [deliverability docs](https://developers.cloudflare.com/email-service/concepts/deliverability/) and [email authentication docs](https://developers.cloudflare.com/email-service/concepts/email-authentication/). All the monitoring endpoints below can be called via the [REST API](rest-api.md), [Wrangler CLI, or the Cloudflare MCP server](cli-and-mcp.md).
 
+**Authority boundary:** The dashboard, API, CLI, and MCP procedures below are operational reference. An implementation-only request does not authorize account access, analytics containing recipient data, DNS changes, suppression mutations, provider spending, or real delivery. Before using them, obtain explicit effect-specific confirmation of the exact account, domain, environment, data access, and intended effect; delivery must also name the sender, recipients, message content or approved template, and attachments.
+
 ## What Cloudflare Handles
 
 When you onboard a domain, Cloudflare auto-configures:

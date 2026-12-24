@@ -1,0 +1,14 @@
+[[hooks.SessionStart]]
+matcher = "^startup$"
+
+[[hooks.SessionStart.hooks]]
+type = "command"
+command = 'root=$(git rev-parse --show-toplevel) && exec python3 -I "$root/scripts/hook_canary.py" codex SessionStart'
+timeout = 3
+
+[[hooks.Stop]]
+
+[[hooks.Stop.hooks]]
+type = "command"
+command = 'root=$(git rev-parse --show-toplevel) && exec python3 -I "$root/scripts/hook_canary.py" codex Stop'
+timeout = 3

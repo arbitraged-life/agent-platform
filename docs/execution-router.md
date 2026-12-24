@@ -1,4 +1,4 @@
-# Execution Router v1.1.0
+# Execution Router v1.2.0
 
 A shared decision skill and dependency-free local handoff supervisor. Connected
 tools, CLI coding agents, and remote services are peer execution surfaces over
@@ -70,6 +70,15 @@ never dispatch host-bound work from an unverified result. Source publication
 does not establish this installed capability. The routing contract does not
 itself authorize a launch or bypass task, policy, or approval checks.
 
+V2 availability describes eligibility for the exact operation. A trusted host
+adapter applies the consumer's locality preference before calling `routeTask`.
+For example, a cloud-first adapter passes `local_available: false` for
+portable work even with a reachable local shell. An authorized managed task
+with an independent edit/test loop supplies `delegate_available: true` and a
+concrete delegation reason. Reserve `host_delegation_required` for a boundary
+the host actually enforces. Provider and environment selection stay with the
+adapter. See the [host procedure](../skills/execution-router/references/chatgpt-host.md#selecting-an-engineering-environment).
+
 ## Ownership
 
 - `skills/execution-router/`: portable workflow and contract.
@@ -94,8 +103,9 @@ protects `main` and `master`. Keep that list aligned with actual branch rules:
 only linked non-protected worktrees may be writable. Read-only packets cannot
 select a workspace-write profile, even when that profile also permits `read`.
 Codex profiles must specify a nonempty executable path; manual handoff-only
-profiles need not. The policy approval digest covers resolved executable,
-workspace roots, and state directory, not just literal policy JSON. Moving
+profiles need not. The policy approval digest covers the resolved executable,
+workspace roots, state directory and, on Linux, the fixed namespace launcher,
+Node runtime and trusted PID 1 helper, not just literal policy JSON. Moving
 a relative policy path to a different executable invalidates prior approval.
 Executable files and every canonical ancestor must be owned by root or the
 controller user and must not be group/world writable. A root-owned sticky
@@ -211,16 +221,17 @@ state is fingerprinted and its own run records invalidate launch. Writable
 profiles require state outside their writable worktree.
 For nested in-workspace state, preparation creates its parent directories
 before fingerprinting so the first launch does not invalidate its own approval.
-Git tracked-file metadata is streamed rather than limited by `execFile`'s
-4 MiB output buffer, but the entire index and file contents still require
-available memory; reading the
-tracked Git metadata must complete within 15 seconds. Tracked-file hashing
-starts after that Git process finishes and does not consume its transport deadline.
-Repositories with more than 512 untracked/ignored files or empty directories,
-more than 100,000 scanned directory entries, tracked/untracked/ignored inputs
-over 10 MiB, or unreadable/dangling symlinks cannot be prepared: use a smaller
-worktree instead of silently accepting
-an incomplete fingerprint. Preparation and launch recheck the fingerprint;
+Git metadata transport, directory traversal, alias validation, and streamed
+file hashing share one 30-second fingerprint deadline; Git metadata processes
+still running at the deadline are killed with `SIGKILL`. Fingerprinting rejects
+more than 32 MiB of Git metadata, 1 GiB of aggregate file contents, or 300,000
+aggregate work entries; the existing 100,000-entry physical directory-scan
+limit also remains. Each successfully validated canonical directory target is
+reused for later aliases instead of being traversed again. Repositories with
+more than 512 untracked/ignored files or empty directories,
+tracked/untracked/ignored inputs over 10 MiB, or unreadable/dangling symlinks
+cannot be prepared: use a smaller worktree instead of silently accepting an
+incomplete fingerprint. Preparation and launch recheck the fingerprint;
 launch repeats the worktree and protected-branch checks under the workspace
 lock after doctor and immediately before spawning. Concurrent filesystem
 changes after the final check require operational inspection; this is not a
@@ -257,11 +268,31 @@ Acceptance revalidates the packet digest against the approved packet before
 checking criteria, and compares the live workspace fingerprint with the one
 recorded when the child returned before recording `verified-complete`. Drift
 leaves the run `returned` for inspection; the acceptance lock is released.
-If a returned run cannot obtain its final workspace
-fingerprint, or leaves descendant processes in its owned Unix process group,
-it remains `needs-review`, not `verified-complete`. The supervisor terminates
-that process group before releasing the workspace lock; if it cannot confirm
-termination the lock remains for manual inspection. On macOS, a denied
+If a returned run cannot obtain its final workspace fingerprint, or leaves
+descendant processes in its owned Unix process group, it remains `needs-review`,
+not `verified-complete`. The supervisor terminates that process group before
+releasing the workspace lock; if it cannot confirm termination the lock remains
+for manual inspection.
+
+On Linux, every automatic launch also uses fixed `/usr/bin/unshare` flags to
+create a fresh unprivileged user and PID namespace. A trusted helper, verified
+by content hash like the executable, must start as PID 1 and remains alive while
+it runs the approved executable. When that executable returns, or
+timeout/cancellation terminates PID 1, Linux terminates every process in the
+namespace, including descendants that called `setsid`, changed process group,
+or created nested PID namespaces. If the executable dies from a signal, the
+helper reports that signal on a private status descriptor so the run records
+it rather than a synthesized exit code. The `doctor` command probes the complete
+namespace/helper path; on a Linux host without unprivileged user namespaces,
+automatic launch is blocked in favor of a manual handoff. Node cannot wait for
+processes it did not spawn, so orphans adopted by the PID 1 helper stay zombies
+until the namespace ends; `max_seconds` bounds that period. The launcher,
+runtime and helper are re-hashed under the workspace lock immediately before
+launch; a process running as the router's own user that replaces one of them in
+the remaining window is outside this boundary, as it could equally replace the
+approved Codex executable or the router itself.
+
+On macOS, automatic launch keeps the process-group supervisor. A denied
 signal-zero probe falls back to a bounded `/bin/ps` inspection with explicit
 Unix 2003 process-group selection, independent of inherited legacy command mode.
 The inspection includes detached members without a controlling terminal and
@@ -271,10 +302,13 @@ If the listing has no matches and no diagnostic, the supervisor probes the group
 once more. Only `ESRCH` on that probe confirms the group disappeared during
 inspection. Live members, mismatched groups and inconclusive results retain the lock.
 A denied termination signal is rechecked against the same evidence rather than
-ignored; unresolved permission failures still retain the lock.
-A pending cancellation poll cannot schedule another signal after the child
-closes or the run is released. Other process groups and Windows descendants
-are not confined by this mechanism. A successful child is `returned`; controller inspection with
+ignored; unresolved permission failures still retain the lock. A descendant
+that calls `setsid` (or otherwise leaves the owned process group) escapes this
+supervision on macOS and can outlive the run and the workspace lock; this is
+the accepted residual risk on macOS. Windows descendants are not confined.
+A pending cancellation poll
+cannot schedule another signal after the child closes or the run is released.
+A successful child is `returned`; controller inspection with
 artifact hashes and per-criterion evidence is required for
 `verified-complete`. A stale heartbeat becomes `unknown`; do not automatically
 restart or clear its workspace lock.
@@ -311,6 +345,6 @@ unrelated uncommitted changes. Do not silently grant additional permissions,
 upgrade running agents, create duplicate queues, or attach every transcript to
 memory. Existing maintenance workflows should report drift and unresolved runs.
 
-Automatic process execution supports POSIX process groups. Windows uses manual handoffs until process-tree supervision is available. Exceptional exits retain the workspace lock and report `cleanup-uncertain` if descendant termination cannot be confirmed.
+Automatic process execution uses Linux unprivileged user/PID namespaces with the fixed `/usr/bin/unshare` launcher on Linux, and POSIX process groups on macOS. Windows uses manual handoffs until process-tree supervision is available. Exceptional exits retain the workspace lock and report `cleanup-uncertain` if supervisor termination cannot be confirmed.
 
 A test-only task can use a writable sandbox because tests execute repository code, but any resulting workspace change requires review unless the task also authorizes `edit`. This includes generated test artifacts; acceptance does not silently widen task actions.

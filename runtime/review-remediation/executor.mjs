@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
-import { snapshot, changedFiles, runCommand, runBox, runWithInferenceProxy } from './sandbox.mjs';
+import { snapshot, runCommand, runBox, runWithInferenceProxy, createQuotaWorkspace,
+  removeQuotaWorkspace, changedQuotaFiles } from './sandbox.mjs';
 
 export function agentEnvironment(policy, proxyToken) {
   if (!proxyToken) throw new Error('Per-run inference proxy token is missing');
@@ -23,18 +24,32 @@ export function makePrompt(threads,policy) {
 export class DockerExecutor {
   constructor(api,policy,{image,verifierDir,outputDir}={}) {
     this.api=api;this.policy=policy;this.image=image??policy.image;this.verifierDir=verifierDir;this.outputDir=outputDir;
+    this.controllerDir=fileURLToPath(new URL('.',import.meta.url));
     if(typeof this.image!=='string' || !/^[a-z0-9][a-z0-9.-]*(?::[0-9]+)?\/[a-z0-9._/-]+@sha256:[a-f0-9]{64}$/.test(this.image))
       throw new Error('A fully qualified digest-pinned container image is required');
   }
   async prepare(pr) {
     const directory=await mkdtemp(join(tmpdir(),'review-remediation-'));
+    let root;
     try {
-      const archive=join(directory,'source.tar.gz'),root=join(directory,'workspace');
+      const archive=join(directory,'source.tar.gz'),baselineRoot=join(directory,'baseline');
       await writeFile(archive,await this.api.archive(this.policy.repository,pr.head.sha),{mode:0o600});
-      const result=await runCommand('python3',[fileURLToPath(new URL('./extract-archive.py',import.meta.url)),archive,root]);
+      const result=await runCommand('python3',[fileURLToPath(new URL('./extract-archive.py',import.meta.url)),archive,baselineRoot]);
       if(result.code!==0)throw new Error('Source extraction failed');
-      return {directory,root,before:await snapshot(root,{includeContent:false})};
-    } catch(error) {await rm(directory,{recursive:true,force:true});throw error;}
+      await snapshot(baselineRoot,{includeContent:false});
+      root=await createQuotaWorkspace(this.image,this.controllerDir);
+      const copied=await runBox(this.image,root,
+        ['python3','/controller/extract-archive.py','/input/source.tar.gz','/workspace'],
+        {network:'none',archivePath:archive,timeoutMs:30000});
+      if(copied.code!==0)throw new Error('Quota workspace extraction failed');
+      return {directory,root,baselineRoot};
+    } catch(error) {
+      const failures=[];
+      if(root)try {await removeQuotaWorkspace(root);} catch(cleanupError) {failures.push(cleanupError);}
+      try {await rm(directory,{recursive:true,force:true});} catch(cleanupError) {failures.push(cleanupError);}
+      if(failures.length)throw new AggregateError([error,...failures],'Workspace preparation and cleanup failed');
+      throw error;
+    }
   }
   async verify(workspace) {
     const result=await runBox(this.image,workspace.root,['python3','/verifier/verify.py','/workspace'],
@@ -67,7 +82,12 @@ export class DockerExecutor {
       const result=await runBox(this.image,workspace.root,command,{network:'none',timeoutMs:60000});
       if(result.code!==0)throw new Error('Deterministic generation failed');
     }
-    return changedFiles(workspace.before,await snapshot(workspace.root,{baseline:workspace.before}));
+    return changedQuotaFiles(this.image,workspace.root,workspace.baselineRoot);
   }
-  async cleanup(workspace) {await rm(workspace.directory,{recursive:true,force:true});}
+  async cleanup(workspace) {
+    const failures=[];
+    try {await removeQuotaWorkspace(workspace.root);} catch(error) {failures.push(error);}
+    try {await rm(workspace.directory,{recursive:true,force:true});} catch(error) {failures.push(error);}
+    if(failures.length)throw new AggregateError(failures,'Workspace cleanup failed');
+  }
 }

@@ -53,10 +53,28 @@ function verifierFor(thread, policy) {
   return policy.verifiers.find(v => new RegExp(v.path).test(thread.path) && new RegExp(v.body,'i').test(thread.comments[0].body));
 }
 
+async function revoke(api, threadId) {
+  try {await api.unresolve(threadId);return true;} catch {return false;}
+}
+
+function publicationStateMatches(pr, allThreads, expectedPr, expectedThreads, policy) {
+  if(!eligiblePR(pr,policy) || pr.head.sha!==expectedPr.head.sha || pr.head.ref!==expectedPr.head.ref)return false;
+  const expectedIds=new Set(expectedThreads.map(thread=>thread.id));
+  if(expectedIds.size!==expectedThreads.length || new Set(allThreads.map(thread=>thread.id)).size!==allThreads.length)return false;
+  const currentThreads=expectedThreads.map(thread=>allThreads.find(candidate=>candidate.id===thread.id));
+  if(currentThreads.some(thread=>!thread))return false;
+  // Publication may make the repaired diff threads outdated, but every other
+  // eligibility and discussion input must still match the authorized snapshot.
+  if(selectThreads(currentThreads.map(thread=>({...thread,isOutdated:false})),policy).length!==expectedThreads.length)return false;
+  if(fingerprint(pr,currentThreads)!==fingerprint(expectedPr,expectedThreads))return false;
+  return selectThreads(allThreads,policy).every(thread=>expectedIds.has(thread.id));
+}
+
 export async function remediate({api, policy, executor, number, apply=false}) {
   const {pr,identity,ledger} = await context(api,policy,number);
   if(ledger.some(entry=>entry.data.status==='pending-ci'))return {status:'pending-ci',selected:0};
-  if(ledger.some(entry=>entry.data.status==='reserved'||entry.data.stage==='publish'&&entry.data.status==='failed'))return {status:'reconciliation-required',selected:0};
+  if(ledger.some(entry=>entry.data.status==='reconciliation-required'||entry.data.status==='reserved'||
+      entry.data.stage==='publish'&&entry.data.status==='failed'))return {status:'reconciliation-required',selected:0};
   const all = (await api.threads(policy.repository,number)).map(t=>visibleThread(t,identity,api.signingKeys));
   const threads = selectThreads(all,policy);
   if (!threads.length) return {status:'no-feedback',selected:0};
@@ -111,8 +129,16 @@ export async function remediate({api, policy, executor, number, apply=false}) {
           record.stage='publish';
           const commit = await api.publish(policy.repository,current.head.ref,current.head.sha,changes);
           const published = {...current,head:{...current.head,sha:commit.oid}};
-          record.status='pending-ci';record.publishedSha=commit.oid;
-          record.proofs=proofs.map(p=>({...p,headSha:commit.oid,threadHash:fingerprint(published,[threads.find(t=>t.id===p.threadId)])}));
+          record.publishedSha=commit.oid;
+          const reconciledPR=await api.rest(`/repos/${policy.repository}/pulls/${number}`);
+          const reconciledThreads=(await api.threads(policy.repository,number)).map(t=>visibleThread(t,identity,api.signingKeys));
+          if(!publicationStateMatches(reconciledPR,reconciledThreads,published,matching,policy)) {
+            record.status='reconciliation-required';record.stage='reconcile-publish';
+          } else {
+            record.status='pending-ci';
+            record.proofs=proofs.map(p=>({...p,headSha:commit.oid,
+              threadHash:fingerprint(published,[matching.find(t=>t.id===p.threadId)])}));
+          }
         }
       }
     }
@@ -132,8 +158,8 @@ export async function remediate({api, policy, executor, number, apply=false}) {
 
 export async function finalize({api,policy,number}) {
   const {pr,identity,ledger}=await context(api,policy,number);
-  let checks;
   let resolved=0;
+  let reconciliation=false;
   for (const entry of ledger.filter(r=>r.verified && r.data.status==='pending-ci')) {
     const record=entry.data;
     if(record.publishedSha!==pr.head.sha) {
@@ -161,24 +187,50 @@ export async function finalize({api,policy,number}) {
           await update(api,policy.repository,entry.commentId,record);
           continue;
         }
-        checks??=await api.checks(policy.repository,pr.head.sha);
-        if(alreadyReplied && canResolve(current,{...thread,isResolved:false},proof,checks,policy)) {
+        const currentChecks=await api.checks(policy.repository,current.head.sha);
+        if(canResolve(current,{...thread,isResolved:false},proof,currentChecks,policy)) {
           proof.resolved=true;resolved++;
           await update(api,policy.repository,entry.commentId,record);
+        } else if(!await revoke(api,thread.id)) {
+          proof.resolution='reconciliation-required';record.status='reconciliation-required';reconciliation=true;
+          await update(api,policy.repository,entry.commentId,record);
+          break;
         }
         continue;
       }
-      checks??=await api.checks(policy.repository,pr.head.sha);
-      if(!canResolve(current,thread,proof,checks,policy))continue;
+      const currentChecks=await api.checks(policy.repository,current.head.sha);
+      if(!canResolve(current,thread,proof,currentChecks,policy))continue;
       if(!alreadyReplied)await api.rest(`/repos/${policy.repository}/pulls/${number}/comments/${proof.rootCommentId}/replies`,'POST',{body});
       const last=await api.rest(`/repos/${policy.repository}/pulls/${number}`);
       const lastThread=(await api.threads(policy.repository,number)).map(t=>visibleThread(t,identity,api.signingKeys)).find(t=>t.id===proof.threadId);
       const latestChecks=await api.checks(policy.repository,last.head.sha);
       if (!lastThread || !canResolve(last,lastThread,proof,latestChecks,policy)) continue;
-      await api.resolve(thread.id);proof.resolved=true;resolved++;
+      // A failed or ambiguous mutation still goes through the same reread and
+      // rollback, then surfaces its error instead of reporting a quiet pending run.
+      let mutationError;
+      try {await api.resolve(lastThread.id);} catch(error) {mutationError=error;}
+      let resolutionAuthorized=false;
+      try {
+        const reconciled=await api.rest(`/repos/${policy.repository}/pulls/${number}`);
+        const reconciledThread=(await api.threads(policy.repository,number)).map(t=>visibleThread(t,identity,api.signingKeys)).find(t=>t.id===proof.threadId);
+        const reconciledChecks=await api.checks(policy.repository,reconciled.head.sha);
+        resolutionAuthorized=Boolean(reconciledThread?.isResolved &&
+          canResolve(reconciled,{...reconciledThread,isResolved:false},proof,reconciledChecks,policy));
+      } catch(error) {mutationError??=error;}
+      if(!resolutionAuthorized) {
+        if(!await revoke(api,lastThread.id)) {
+          proof.resolution='reconciliation-required';record.status='reconciliation-required';reconciliation=true;
+          await update(api,policy.repository,entry.commentId,record);
+          break;
+        }
+        if(mutationError)throw mutationError;
+        continue;
+      }
+      proof.resolved=true;resolved++;
       await update(api,policy.repository,entry.commentId,record);
     }
-    if (record.proofs.every(p=>p.resolved)) {record.status='complete';await update(api,policy.repository,entry.commentId,record);}
+    if(reconciliation)break;
+    if (!reconciliation && record.proofs.every(p=>p.resolved)) {record.status='complete';await update(api,policy.repository,entry.commentId,record);}
   }
-  return {status:resolved?'resolved':'pending-or-unverified',resolved};
+  return {status:reconciliation?'reconciliation-required':resolved?'resolved':'pending-or-unverified',resolved};
 }
