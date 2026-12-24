@@ -164,20 +164,6 @@
         "domain-modeling": "skills/engineering/domain-modeling",
         "grilling": "skills/productivity/grilling"
       }
-    },
-    "desloppify": {
-      "commit": "3a7735d531a96b6a226bfbdc9fd662b14195f857",
-      "repository": "https://github.com/peteromallet/desloppify",
-      "license": "OSNL-0.2",
-      "license_files": {
-        "licenses/desloppify-LICENSE": {
-          "upstream_path": "LICENSE",
-          "sha256": "8e8bf71ab5b13b941ba1dc9ce903e02f06b50ddd181bfe780089d1893a0a1604"
-        }
-      },
-      "skills": {
-        "desloppify": "desloppify/data/global"
-      }
     }
   },
   "files": {
@@ -300,81 +286,6 @@
       "source": "awesome-copilot",
       "upstream_path": "skills/codeql/references/workflow-configuration.md",
       "sha256": "76ed214c3b7eb827fea7d0c283b04f627ac0e4c23ee090e04ef5681001d3f96f"
-    },
-    "skills/desloppify/AMP.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/AMP.md",
-      "sha256": "4535157cdc2eb697dcf0c2c31ce1ee236ddc9544d39ecca602db513cd75ef7cc"
-    },
-    "skills/desloppify/CLAUDE.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/CLAUDE.md",
-      "sha256": "1c042225dee3a35e8f9e3da428aa22bef4f05935ca4e2901a2f2676898772b8d"
-    },
-    "skills/desloppify/CODEX.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/CODEX.md",
-      "sha256": "56b9b3e6ad5a0b3f752a88f33a4e370c6cfece05d0180721b58ee80d02791293"
-    },
-    "skills/desloppify/COPILOT.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/COPILOT.md",
-      "sha256": "40d675853a73df53f264f4ead065919d30784c4ec287637c41d3b1071963d91c"
-    },
-    "skills/desloppify/CURSOR.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/CURSOR.md",
-      "sha256": "8dd33eb65bff7b87d8adf5b552176ff1410672b434b2fe270e4a71f3100afba5"
-    },
-    "skills/desloppify/DROID.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/DROID.md",
-      "sha256": "3e4225eafd2893d388f34af2cdc1508e2d46fa36d57a5059f6f4be483f5ea026"
-    },
-    "skills/desloppify/GEMINI.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/GEMINI.md",
-      "sha256": "bc06d2cd9ca50ee0fad8139f51e5dad8d6efb20a6632c249e1ba74d3d406248d"
-    },
-    "skills/desloppify/HERMES.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/HERMES.md",
-      "sha256": "9c19444dd313d00e9fe4ff864138e0bdb7cf01c7b5fea2b4c914b2e55700fab4"
-    },
-    "skills/desloppify/OPENCODE.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/OPENCODE.md",
-      "sha256": "3e2025075ad4a991e8eebe7496b09a6754047cccef0433ed53d5f7311863b6b9"
-    },
-    "skills/desloppify/QWEN.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/QWEN.md",
-      "sha256": "d50f3c5812d348881d65ac38a68887ea16008f4577bbab7dce9896c1666f4834"
-    },
-    "skills/desloppify/ROVODEV.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/ROVODEV.md",
-      "sha256": "ff560934f861981d03d128f5cdbdd86534115fa36cfee21071422eef5ac09383"
-    },
-    "skills/desloppify/SKILL.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/SKILL.md",
-      "sha256": "8a8ad97d4299f476205d68c84368235722007c3f76f336f9ec021efa96f4cacb"
-    },
-    "skills/desloppify/WINDSURF.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/WINDSURF.md",
-      "sha256": "0ee7d85457688cdc7cf3a3404e482c1c971345eace1b65e80ffad56f1bc93088"
-    },
-    "skills/desloppify/__init__.py": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/__init__.py",
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    "skills/desloppify/scoring.md": {
-      "source": "desloppify",
-      "upstream_path": "desloppify/data/global/scoring.md",
-      "sha256": "eeb9848fe8f7d2239c264709c62e49bec3736c18b1b8de3dc4644a3407138b61"
     },
     "skills/docx/LICENSE.txt": {
       "source": "anthropic-skills",

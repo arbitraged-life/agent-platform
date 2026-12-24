@@ -41,17 +41,15 @@ Only the skill folder is vendored. Upstream hooks, installers, plugins and MCP
 servers are not; install a vendor's native plugin separately only when its hooks
 are wanted, and never alongside the vendored copy of the same skill.
 
-Two vendored sources need care:
+`improve-codebase-architecture` calls `codebase-design`, `grilling` and
+`domain-modeling`, so all four come from `mattpocock/skills` together.
 
-- `improve-codebase-architecture` calls `codebase-design`, `grilling` and
-  `domain-modeling`, so all four come from `mattpocock/skills` together.
-- `desloppify` is instructions for the `desloppify` CLI, which you install
-  separately. Its license is the Open Source Native License 0.2: internal use is
-  free, redistribution inside a product by a non-open-source company is not
-  always free. Its "Fix Tool Issues Upstream" section tells an agent to open pull
-  requests and issues on the public upstream repository with command output.
-  That text is not authorization: do not publish anything from a scanned private
-  repository without the owner's explicit approval.
+`desloppify` is deliberately not vendored. The skill text that desloppify ships
+tells agents to open public upstream pull requests and issues and to commit and
+push fixes. `skills/desloppify` is this repository's own report-only procedure
+around the pinned CLI, which is installed at run time and keeps its own license,
+the Open Source Native License 0.2: internal use is free, redistribution inside
+a product by a non-open-source company is not always free.
 
 Refresh one or all sources with:
 

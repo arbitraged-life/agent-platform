@@ -45,9 +45,9 @@
     },
     {
       "name": "desloppify",
-      "description": "Multi-language codebase health scanner. Use when the user explicitly asks to run desloppify, scan for technical debt, get a health score, or create a cleanup plan. Do NOT trigger for general code review, renaming, or fixing individual bugs.\n",
+      "description": "Report-only codebase health scan with the desloppify CLI. Use only when the user explicitly asks to run desloppify, scan for technical debt, or get a health score. Changes nothing in the scanned repository and publishes nothing. Not for ordinary code review or bug fixes.",
       "path": "skills/desloppify/SKILL.md",
-      "license": "licenses/desloppify-LICENSE"
+      "license": "LICENSE"
     },
     {
       "name": "docx",

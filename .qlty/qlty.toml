@@ -35,7 +35,6 @@ exclude_patterns = [
   "skills/caveman/**",
   "skills/codebase-design/**",
   "skills/codeql/**",
-  "skills/desloppify/**",
   "skills/docx/**",
   "skills/domain-modeling/**",
   "skills/frontend-design/**",
