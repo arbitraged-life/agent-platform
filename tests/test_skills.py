@@ -225,6 +225,12 @@ class SkillTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Broken bundled skill reference'):
             validator['validate_skills'](self.root)
 
+    def test_links_inside_fenced_examples_are_not_bundle_references(self):
+        (self.root / 'README.md').write_text('')  # caveman's vendored README links to it
+        path = self.root / 'skills/repository-migration/SKILL.md'
+        path.write_text(path.read_text() + '\n```md\n[Sample](./src/sample/GLOSSARY.md)\n```\n')
+        runpy.run_path(str(ROOT / 'scripts/validate'))['validate_skills'](self.root)
+
     def test_catalog_duplicates_and_escape_are_rejected(self):
         self.edit('skills/catalog.json', lambda d: d['skills'].append(d['skills'][0]))
         with self.assertRaisesRegex(ValueError, 'duplicate'):

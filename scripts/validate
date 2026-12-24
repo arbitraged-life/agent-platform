@@ -154,7 +154,9 @@ def validate_skills(root):
     reference_files = set(lock['files']) | set(vendor['files']) | {row['path'] for row in rows}
     for name in sorted(reference_files):
         path = root / name
-        for target in re.findall(r'\]\(([^)\s]+)\)', path.read_text()):
+        # Links inside fenced code blocks are sample text, not bundle references.
+        prose = re.sub(r'(?ms)^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$', '', path.read_text())
+        for target in re.findall(r'\]\(([^)\s]+)\)', prose):
             target = target.split('#')[0]
             if target and ':' not in target and target.endswith('.md'):
                 resolved = (path.parent / target).resolve()

@@ -10,7 +10,7 @@
       "name": "review-skills",
       "source": "./",
       "strict": false,
-      "description": "Whole-codebase review: desloppify health scan and architecture deepening, with the skills the latter calls.",
+      "description": "Whole-codebase review: desloppify health scan and architecture deepening, with the skills the latter calls. The desloppify text is upstream's and tells agents to open public upstream issues and PRs; do not allow that for private code (docs/skills.md).",
       "skills": [
         "./skills/codebase-design",
         "./skills/desloppify",
