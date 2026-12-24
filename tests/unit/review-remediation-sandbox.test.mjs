@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, access, writeFile, symlink, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { snapshot, changedFiles, boxArgs, runCommand } from '../../runtime/review-remediation/sandbox.mjs';
+import { snapshot, changedFiles, boxArgs, runCommand, workspaceVolumeCreateArgs, workspaceQuotaReached,
+  runQuotaGuard, WORKSPACE_QUOTA_BYTES, WORKSPACE_QUOTA_INODES } from '../../runtime/review-remediation/sandbox.mjs';
 
 test('snapshot records symlinks without reading their targets', async () => {
   const dir=await mkdtemp(join(tmpdir(),'review-snapshot-'));
@@ -59,6 +60,59 @@ test('Docker arguments isolate verification and never mount home or Docker socke
   assert.ok(!args.join(' ').includes('docker.sock'));
   assert.ok(!args.join(' ').includes('GH_TOKEN'));
 });
+test('writable Docker workspaces use a guarded byte and inode quota volume', () => {
+  const id='00000000-0000-4000-8000-000000000001';
+  const name=`review-workspace-${id}`;
+  const create=workspaceVolumeCreateArgs(name,{uid:123,gid:456});
+  assert.equal(WORKSPACE_QUOTA_BYTES,512*1024*1024);
+  assert.equal(WORKSPACE_QUOTA_INODES,100000);
+  assert.ok(create.includes('type=tmpfs'));
+  assert.ok(create.includes('device=tmpfs'));
+  assert.ok(create.includes(`o=nodev,nosuid,size=${WORKSPACE_QUOTA_BYTES},nr_inodes=${WORKSPACE_QUOTA_INODES},uid=123,gid=456,mode=0700`));
+  assert.equal(workspaceQuotaReached({bavail:0n,bsize:4096n,ffree:10000n}),true);
+  assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:0n}),true);
+  assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:10000n}),false);
+  assert.equal(workspaceQuotaReached({bavail:2048n,bsize:4096n,ffree:10000n}),true);
+  assert.equal(workspaceQuotaReached({bavail:2049n,bsize:4096n,ffree:10000n}),false);
+  assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:1024n}),true);
+  assert.equal(workspaceQuotaReached({bavail:10000n,bsize:4096n,ffree:1025n}),false);
+  const root={type:'quota-volume',name,holder:`review-workspace-holder-${id}`,controllerDir:'/safe/controller'};
+  const writable=boxArgs('image:1',root,['sh','agent.sh'],{name:'run-2',network:'none'});
+  assert.ok(writable.includes(`type=volume,src=${name},dst=/workspace,volume-nocopy`));
+  assert.ok(writable.includes('type=bind,src=/safe/controller,dst=/controller,readonly'));
+  const image=writable.indexOf('image:1');
+  assert.deepEqual(writable.slice(image+1),['node','/controller/sandbox.mjs','quota-run','sh','agent.sh']);
+  const readonly=boxArgs('image:1',root,['verify'],{name:'run-3',readonly:true,network:'none'});
+  assert.ok(readonly.includes(`type=volume,src=${name},dst=/workspace,volume-nocopy,readonly`));
+  assert.deepEqual(readonly.slice(readonly.indexOf('image:1')+1),['verify']);
+});
+test('writable Docker workspaces refuse a host bind mount', () => {
+  assert.throws(()=>boxArgs('image:1','/safe/work',['sh','agent.sh'],{name:'run-4',network:'none'}),/quota volume/);
+});
+test('quota guard kills the command group once the workspace nears its ceiling', async () => {
+  const started=Date.now();
+  const code=await runQuotaGuard([process.execPath,'-e','setTimeout(()=>{},10000)'],
+    {probe:async()=>({bavail:0n,bsize:4096n,ffree:10000n})});
+  assert.equal(code,125);
+  assert.ok(Date.now()-started<5000);
+});
+test('quota guard keeps a command result that completes during a probe', async () => {
+  const code=await runQuotaGuard([process.execPath,'-e','process.exit(3)'],{probe:async()=>{
+    await new Promise(resolveDelay=>setTimeout(resolveDelay,2000));
+    throw new Error('probe unavailable');
+  }});
+  assert.equal(code,3);
+});
+test('quota guard reports an unavailable probe as a guard failure', async () => {
+  const code=await runQuotaGuard([process.execPath,'-e','setTimeout(()=>{},10000)'],
+    {probe:async()=>{throw new Error('probe unavailable');}});
+  assert.equal(code,126);
+});
+test('quota guard reports a command that cannot start', async () => {
+  const code=await runQuotaGuard(['review-remediation-missing-command'],
+    {probe:async()=>({bavail:10000n,bsize:4096n,ffree:10000n})});
+  assert.equal(code,127);
+});
 test('process timeout terminates the child rather than reporting success', async () => {
   const result=await runCommand(process.execPath,['-e','setTimeout(()=>{},10000)'],{timeoutMs:100});
   assert.equal(result.code,124);
@@ -76,6 +130,22 @@ with tarfile.open(sys.argv[1],'w:gz') as t:
       assert.equal(result.code,expected);
     }
   } finally { await rm(dir,{recursive:true,force:true}); }
+});
+
+test('archive extraction accepts an existing empty quota mount point', async () => {
+  const dir=await mkdtemp(join(tmpdir(),'review-archive-volume-'));
+  try {
+    const archive=join(dir,'input.tar.gz'),destination=join(dir,'mounted-volume');
+    await mkdir(destination);
+    const made=await runCommand('python3',['-c',`import tarfile,io,sys
+with tarfile.open(sys.argv[1],'w:gz') as t:
+ root=tarfile.TarInfo('root');root.type=tarfile.DIRTYPE;t.addfile(root)
+ item=tarfile.TarInfo('root/a.txt');item.size=2;t.addfile(item,io.BytesIO(b'ok'))`,archive]);
+    assert.equal(made.code,0);
+    const extracted=await runCommand('python3',['runtime/review-remediation/extract-archive.py',archive,destination]);
+    assert.equal(extracted.code,0);
+    assert.equal((await snapshot(destination)).get('a.txt').content,'ok');
+  } finally {await rm(dir,{recursive:true,force:true});}
 });
 
 test('archive rejects links nested below another link without creating outside files',async()=>{
