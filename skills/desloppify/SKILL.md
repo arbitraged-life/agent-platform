@@ -27,6 +27,7 @@ text that desloppify ships.
 Needs Python 3.11 or newer. Ask before installing if the host requires it.
 
 ```bash
+set -euo pipefail
 REPO=/path/to/repo
 WORK="$(mktemp -d)"
 mkdir "$WORK/src"
@@ -40,7 +41,8 @@ cd "$WORK/src"
 "$WORK/venv/bin/desloppify" status
 ```
 
-The copy holds committed files only. Drop vendored or generated code with
+The copy holds committed files only, without `export-ignore` paths or submodule
+contents; say so in the report if the repository uses either. Drop vendored or generated code with
 `--exclude <pattern>` before the command name, and inspect findings with
 `desloppify show <detector-or-path> --code`.
 
