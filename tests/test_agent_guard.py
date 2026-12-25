@@ -203,6 +203,10 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("bash -ec -c 'git push origin main'"))
         self.assertTrue(self.blocked("bash -o pipefail -c 'git push origin main'"))
         self.assertTrue(self.blocked("bash -eo pipefail -c 'git push origin main'"))
+        self.assertTrue(self.blocked("bash -oe pipefail -c 'git push origin main'"))
+        self.assertTrue(
+            self.blocked("bash -oO pipefail extglob -c 'git push origin main'")
+        )
         for read in ("for-each-ref", "rev-list HEAD", "ls-tree HEAD"):
             self.assertFalse(self.blocked(f"git {read} && git push origin HEAD"))
         self.assertTrue(

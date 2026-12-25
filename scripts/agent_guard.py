@@ -753,7 +753,8 @@ def shell_payload(tokens: list[str], start: int) -> str | None:
         if word.startswith(("-", "+")) and len(word) > 1:
             short = not word.startswith("--")
             has_c = has_c or (short and "c" in word[1:])
-            index += 2 if short and word[-1] in "oO" else 1  # -eo takes a value
+            # each o or O in a short cluster (-eo, -oe) takes the next word
+            index += 1 + (sum(char in "oO" for char in word[1:]) if short else 0)
             continue
         break
     return tokens[index] if has_c and index < len(tokens) else None
