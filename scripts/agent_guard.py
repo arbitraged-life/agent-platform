@@ -564,8 +564,14 @@ def push_targets(
     if any(pushes_every_ref(flag) for flag in flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
-    tag_flags = [flag for flag in flags if flag in {"--tags", "--no-tags"}]
-    if not refspecs and tag_flags[-1:] == ["--tags"]:
+    # git accepts unique prefixes such as --ta and --no-ta
+    tag_flags = [
+        flag
+        for flag in flags
+        if (len(flag) > 3 and "--tags".startswith(flag))
+        or (len(flag) > 6 and "--no-tags".startswith(flag))
+    ]
+    if not refspecs and tag_flags and not tag_flags[-1].startswith("--no-"):
         return [], None  # git pushes refs/tags/* only, not configured branches
     if not refspecs:
         if "--repo" in flags:

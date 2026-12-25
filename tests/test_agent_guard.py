@@ -164,6 +164,9 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("git push origin"))
         self.assertTrue(self.blocked("git push --tags origin main"))
         self.assertTrue(self.blocked("git push --tags --no-tags origin"))
+        self.assertTrue(self.blocked("git push --tags --no-tag origin"))
+        self.assertTrue(self.blocked("git push --tags --no-ta origin"))
+        self.assertFalse(self.blocked("git push --ta origin"))
 
         def push_default(location, cwd, key):
             if key != "push.default":
