@@ -32,6 +32,11 @@ class CheckCommandTest(unittest.TestCase):
         config = mock.patch.object(guard, "git_config_get", return_value=None)
         self.addCleanup(config.stop)
         self.config = config.start()
+        toplevel = mock.patch.object(
+            guard, "git_toplevel", side_effect=lambda location, cwd: cwd
+        )
+        self.addCleanup(toplevel.stop)
+        self.toplevel = toplevel.start()
 
     def blocked(self, command):
         return guard.check_command(command) is not None
@@ -150,6 +155,77 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("git c --no-verify"))
         aliases["alias.loop"] = "loop"
         self.assertTrue(self.blocked("git loop"))
+
+    def test_tag_only_push_ignores_push_default(self):
+        self.config.side_effect = lambda location, cwd, key: (
+            "matching" if key == "push.default" else None
+        )
+        self.assertFalse(self.blocked("git push --tags origin"))
+        self.assertTrue(self.blocked("git push origin"))
+        self.assertTrue(self.blocked("git push --tags origin main"))
+        self.assertTrue(self.blocked("git push --tags --no-tags origin"))
+        self.assertTrue(self.blocked("git push --tags --no-tag origin"))
+        self.assertTrue(self.blocked("git push --tags --no-ta origin"))
+        self.assertFalse(self.blocked("git push --ta origin"))
+
+        def push_default(location, cwd, key):
+            if key != "push.default":
+                return None
+            return "current" if "-c" in location else "matching"
+
+        self.config.side_effect = push_default
+        self.assertFalse(self.blocked("git -c push.default=current push origin"))
+
+    def test_alias_payload_runs_in_the_tracked_directory(self):
+        def in_sub(cwd):
+            return bool(cwd) and cwd.endswith("/sub")
+
+        self.config.side_effect = lambda location, cwd, key: (
+            "!git push origin HEAD" if key == "alias.ship" and in_sub(cwd) else None
+        )
+        self.branch.side_effect = lambda location, cwd: (
+            "main" if in_sub(cwd) else "feature/x"
+        )
+        self.assertFalse(self.blocked("git ship"))
+        self.assertTrue(self.blocked("cd /repo/sub && git ship"))
+
+    def test_alias_and_rebase_exec_keep_branch_state(self):
+        self.config.side_effect = lambda location, cwd, key: {
+            "alias.ship": "!git push origin HEAD",
+            "alias.p": "switch main",
+        }.get(key)
+        self.assertTrue(self.blocked("git p && git push origin HEAD"))
+        for command in (
+            "git for-each-repo --config=x switch main && git push origin HEAD",
+            "git for-each-repo --config x push origin HEAD",
+            "git for-each-repo --config=x -- push origin main",
+        ):
+            self.assertTrue(self.blocked(command))
+        self.assertFalse(self.blocked("git for-each-repo --config=x fetch"))
+        self.assertTrue(self.blocked("git for-each-repo --config=x ship"))
+        self.assertTrue(self.blocked("bash -ec -c 'git push origin main'"))
+        self.assertTrue(self.blocked("bash -o pipefail -c 'git push origin main'"))
+        self.assertTrue(self.blocked("bash -eo pipefail -c 'git push origin main'"))
+        self.assertTrue(self.blocked("bash -oe pipefail -c 'git push origin main'"))
+        self.assertTrue(
+            self.blocked("bash -oO pipefail extglob -c 'git push origin main'")
+        )
+        for read in ("for-each-ref", "rev-list HEAD", "ls-tree HEAD"):
+            self.assertFalse(self.blocked(f"git {read} && git push origin HEAD"))
+        self.assertTrue(
+            self.blocked("git rebase -x 'git switch main' -x 'git push origin HEAD' x")
+        )
+        self.assertTrue(self.blocked("git --git-dir=/other/.git ship"))
+        self.toplevel.side_effect = lambda location, cwd: "/other"
+        self.assertFalse(self.blocked("git -C /other ship"))
+        self.assertEqual(self.branch.call_args.args[1], "/other")
+        self.assertTrue(self.blocked("git switch main && git ship"))
+        self.assertTrue(
+            self.blocked('echo "$(git switch main)" && git push origin HEAD')
+        )
+        self.assertTrue(
+            self.blocked("git switch main && git rebase -x 'git push origin HEAD' x")
+        )
 
     def test_shell_alias_loop_blocks_instead_of_crashing(self):
         self.config.side_effect = lambda location, cwd, key: (
