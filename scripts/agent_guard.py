@@ -751,8 +751,9 @@ def shell_payload(tokens: list[str], start: int) -> str | None:
             index += 2  # these take a value
             continue
         if word.startswith(("-", "+")) and len(word) > 1:
-            has_c = has_c or (not word.startswith("--") and "c" in word[1:])
-            index += 1
+            short = not word.startswith("--")
+            has_c = has_c or (short and "c" in word[1:])
+            index += 2 if short and word[-1] in "oO" else 1  # -eo takes a value
             continue
         break
     return tokens[index] if has_c and index < len(tokens) else None
