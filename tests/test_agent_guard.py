@@ -163,6 +163,13 @@ class CheckCommandTest(unittest.TestCase):
         self.assertFalse(self.blocked("git push --tags origin"))
         self.assertTrue(self.blocked("git push origin"))
         self.assertTrue(self.blocked("git push --tags origin main"))
+        self.assertTrue(self.blocked("git push --tags --no-tags origin"))
+        self.config.side_effect = lambda location, cwd, key: (
+            ("current" if "-c" in location else "matching")
+            if key == "push.default"
+            else None
+        )
+        self.assertFalse(self.blocked("git -c push.default=current push origin"))
 
     def test_alias_payload_runs_in_the_tracked_directory(self):
         def in_sub(cwd):
@@ -190,6 +197,9 @@ class CheckCommandTest(unittest.TestCase):
         ):
             self.assertTrue(self.blocked(command))
         self.assertFalse(self.blocked("git for-each-repo --config=x fetch"))
+        self.assertTrue(self.blocked("git for-each-repo --config=x ship"))
+        self.assertTrue(self.blocked("bash -ec -c 'git push origin main'"))
+        self.assertTrue(self.blocked("bash -o pipefail -c 'git push origin main'"))
         for read in ("for-each-ref", "rev-list HEAD", "ls-tree HEAD"):
             self.assertFalse(self.blocked(f"git {read} && git push origin HEAD"))
         self.assertTrue(

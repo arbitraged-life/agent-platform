@@ -398,10 +398,10 @@ def git_call(tokens: list[str]) -> tuple[list[str], str | None, list[str]] | Non
 
 
 def location_options(options: list[str]) -> list[str]:
-    """The git global options that choose which repository a call acts on."""
+    """The git global options that choose the repository and config a call sees."""
     kept: list[str] = []
     for position, option in enumerate(options):
-        separate = option in {"-C", "--git-dir", "--work-tree"}
+        separate = option in {"-C", "-c", "--git-dir", "--work-tree"}
         if separate and position + 1 < len(options):
             kept += [option, options[position + 1]]
         elif option.startswith(("-C", "--git-dir=", "--work-tree=")) and not separate:
@@ -564,7 +564,8 @@ def push_targets(
     if any(pushes_every_ref(flag) for flag in flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
-    if not refspecs and "--tags" in flags:
+    tag_flags = [flag for flag in flags if flag in {"--tags", "--no-tags"}]
+    if not refspecs and tag_flags[-1:] == ["--tags"]:
         return [], None  # git pushes refs/tags/* only, not configured branches
     if not refspecs:
         if "--repo" in flags:
@@ -680,6 +681,8 @@ def check_git(
                 rest.pop(0)  # its value
         if not rest:
             return None
+        if rest[0] not in GIT_BUILTINS:  # an alias there can't be read from here
+            return "git for-each-repo runs an alias in other repositories; run it directly."
         # HEAD in those repositories is unknown here, so a HEAD push blocks.
         return check_git(options, rest[0], rest[1:], cwds, False, depth + 1)
     if subcommand == "rebase":
@@ -737,12 +740,22 @@ def changes_hooks_path(args: list[str]) -> bool:
 
 
 def shell_payload(tokens: list[str], start: int) -> str | None:
-    """The command a shell runs with -c, also in clusters such as -lc."""
-    for index in range(start + 1, len(tokens) - 1):
+    """The command a shell runs with -c (also -lc or -e -c): the first word after its options."""
+    has_c, index = False, start + 1
+    while index < len(tokens):
         token = tokens[index]
-        if token.startswith("-") and not token.startswith("--") and "c" in token:
-            return tokens[index + 1]
-    return None
+        if token == "--":
+            index += 1
+            break
+        if token in {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}:
+            index += 2  # these take a value
+            continue
+        if token.startswith(("-", "+")) and len(token) > 1:
+            has_c = has_c or (not token.startswith("--") and "c" in token[1:])
+            index += 1
+            continue
+        break
+    return tokens[index] if has_c and index < len(tokens) else None
 
 
 def substitutions(text: str) -> list[str]:
