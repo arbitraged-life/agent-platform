@@ -1,14 +1,16 @@
 name: Vendored skill updates
 
-# Weekly: move each source in skills/vendor-lock.json to its upstream HEAD and
-# open or refresh one pull request per source. Upstream files are fetched as Git
-# objects and written as data; nothing from upstream is checked out or executed.
+# Weekly: move each source in skills/vendor-lock.json to its upstream HEAD and,
+# when a vendored file changes, open or refresh one pull request per source.
+# Upstream files are fetched as Git objects and written as data; nothing from
+# upstream is checked out or executed.
 # Merging stays a reviewed, human decision.
 #
-# Pull requests opened with the default GITHUB_TOKEN do not trigger other
-# workflows. Set the SKILL_UPDATE_TOKEN secret (a fine-grained token limited to
-# this repository with contents and pull-requests write) so CI runs on them;
-# without it, PRs still open but need a manual push or re-run to start CI.
+# Set the SKILL_UPDATE_TOKEN secret (a fine-grained token limited to this
+# repository with contents and pull-requests write) to open pull requests that
+# run CI. Without it, the default GITHUB_TOKEN can open them only if the
+# repository allows GitHub Actions to create pull requests, and they do not
+# start other workflows.
 
 on:
   schedule:
@@ -96,8 +98,11 @@ jobs:
             git checkout --quiet --force -B "$branch" "$base_sha" || return 1
             git clean -ffdxq -- skills licenses || return 1
             untrusted scripts/skill_vendor.py --latest --catalog -- "$source" || return 1
-            if git diff --quiet && [ -z "$(git ls-files --others -- skills licenses)" ]; then
-              echo "::notice::$source is current"
+            # An upstream commit that leaves the vendored files alone only moves the
+            # pin in the lock file, which is not worth a pull request.
+            if git diff --quiet -- . ':(exclude)skills/vendor-lock.json' &&
+               [ -z "$(git ls-files --others -- skills licenses)" ]; then
+              echo "::notice::$source: vendored files are unchanged"
               return 0
             fi
             commit=$(lock_field "$source" commit)
@@ -129,7 +134,8 @@ jobs:
             open_pr=$(GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$REPOSITORY/pulls?state=open&base=$base&head=${REPOSITORY%%/*}:$branch" --jq '.[0].number // empty')
             if [ -z "$open_pr" ]; then
               GH_TOKEN="$UPDATE_TOKEN" gh api "repos/$REPOSITORY/pulls" -f title="chore(skills): update vendored $source" \
-                -f head="$branch" -f base="$base" -f body="$body" --jq .html_url
+                -f head="$branch" -f base="$base" -f body="$body" --jq .html_url ||
+                { echo "::error::could not open the $source pull request; check the SKILL_UPDATE_TOKEN secret" >&2; return 1; }
             else
               GH_TOKEN="$UPDATE_TOKEN" gh api -X PATCH "repos/$REPOSITORY/pulls/$open_pr" -f body="$body" --jq .html_url
             fi
