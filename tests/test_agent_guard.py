@@ -164,11 +164,13 @@ class CheckCommandTest(unittest.TestCase):
         self.assertTrue(self.blocked("git push origin"))
         self.assertTrue(self.blocked("git push --tags origin main"))
         self.assertTrue(self.blocked("git push --tags --no-tags origin"))
-        self.config.side_effect = lambda location, cwd, key: (
-            ("current" if "-c" in location else "matching")
-            if key == "push.default"
-            else None
-        )
+
+        def push_default(location, cwd, key):
+            if key != "push.default":
+                return None
+            return "current" if "-c" in location else "matching"
+
+        self.config.side_effect = push_default
         self.assertFalse(self.blocked("git -c push.default=current push origin"))
 
     def test_alias_payload_runs_in_the_tracked_directory(self):

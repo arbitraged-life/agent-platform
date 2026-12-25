@@ -743,15 +743,15 @@ def shell_payload(tokens: list[str], start: int) -> str | None:
     """The command a shell runs with -c (also -lc or -e -c): the first word after its options."""
     has_c, index = False, start + 1
     while index < len(tokens):
-        token = tokens[index]
-        if token == "--":
+        word = tokens[index]
+        if word == "--":
             index += 1
             break
-        if token in {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}:
+        if word in {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}:
             index += 2  # these take a value
             continue
-        if token.startswith(("-", "+")) and len(token) > 1:
-            has_c = has_c or (not token.startswith("--") and "c" in token[1:])
+        if word.startswith(("-", "+")) and len(word) > 1:
+            has_c = has_c or (not word.startswith("--") and "c" in word[1:])
             index += 1
             continue
         break
