@@ -113,57 +113,173 @@ BRANCH_CHANGING_COMMANDS = frozenset(
 SHELL_KEYWORDS = frozenset(
     {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}"}
 )
-# git builtins; git never lets an alias replace one, so these need no lookup.
+# git's own commands (`git --list-cmds=main`, git 2.43); git never lets an alias
+# replace one, so these need no lookup and don't hide a branch change.
 GIT_BUILTINS = frozenset(
     {
         "add",
         "am",
+        "annotate",
         "apply",
+        "archive",
         "bisect",
         "blame",
         "branch",
+        "bugreport",
+        "bundle",
         "cat-file",
+        "check-attr",
+        "check-ignore",
+        "check-mailmap",
+        "check-ref-format",
         "checkout",
+        "checkout--worker",
+        "checkout-index",
+        "cherry",
         "cherry-pick",
         "clean",
         "clone",
+        "column",
         "commit",
+        "commit-graph",
+        "commit-tree",
         "config",
+        "count-objects",
+        "credential",
+        "credential-cache",
+        "credential-cache--daemon",
+        "credential-store",
+        "daemon",
         "describe",
+        "diagnose",
         "diff",
+        "diff-files",
+        "diff-index",
+        "diff-tree",
+        "difftool",
+        "difftool--helper",
+        "fast-export",
+        "fast-import",
         "fetch",
+        "fetch-pack",
+        "filter-branch",
+        "fmt-merge-msg",
+        "for-each-ref",
+        "for-each-repo",
         "format-patch",
         "fsck",
+        "fsck-objects",
+        "fsmonitor--daemon",
         "gc",
+        "get-tar-commit-id",
         "grep",
+        "hash-object",
         "help",
+        "hook",
+        "http-backend",
+        "http-fetch",
+        "http-push",
+        "imap-send",
+        "index-pack",
         "init",
+        "init-db",
+        "instaweb",
+        "interpret-trailers",
         "log",
         "ls-files",
         "ls-remote",
+        "ls-tree",
+        "mailinfo",
+        "mailsplit",
+        "maintenance",
         "merge",
+        "merge-base",
+        "merge-file",
+        "merge-index",
+        "merge-octopus",
+        "merge-one-file",
+        "merge-ours",
+        "merge-recursive",
+        "merge-recursive-ours",
+        "merge-recursive-theirs",
+        "merge-resolve",
+        "merge-subtree",
+        "merge-tree",
+        "mergetool",
+        "mktag",
+        "mktree",
+        "multi-pack-index",
         "mv",
+        "name-rev",
         "notes",
+        "pack-objects",
+        "pack-redundant",
+        "pack-refs",
+        "patch-id",
+        "pickaxe",
+        "prune",
+        "prune-packed",
         "pull",
         "push",
+        "quiltimport",
+        "range-diff",
+        "read-tree",
         "rebase",
+        "receive-pack",
         "reflog",
         "remote",
+        "remote-ext",
+        "remote-fd",
+        "remote-ftp",
+        "remote-ftps",
+        "remote-http",
+        "remote-https",
+        "repack",
+        "replace",
+        "request-pull",
+        "rerere",
         "reset",
         "restore",
+        "rev-list",
         "rev-parse",
         "revert",
         "rm",
+        "send-pack",
+        "sh-i18n--envsubst",
+        "shell",
+        "shortlog",
         "show",
+        "show-branch",
+        "show-index",
+        "show-ref",
+        "sparse-checkout",
+        "stage",
         "stash",
         "status",
+        "stripspace",
         "submodule",
+        "submodule--helper",
+        "subtree",
         "switch",
         "symbolic-ref",
         "tag",
+        "unpack-file",
+        "unpack-objects",
+        "update-index",
         "update-ref",
+        "update-server-info",
+        "upload-archive",
+        "upload-archive--writer",
+        "upload-pack",
+        "var",
+        "verify-commit",
+        "verify-pack",
+        "verify-tag",
         "version",
+        "web--browse",
+        "whatchanged",
         "worktree",
+        "write-tree",
     }
 )
 UNKNOWN_TARGET_REASON = (
@@ -282,10 +398,10 @@ def git_call(tokens: list[str]) -> tuple[list[str], str | None, list[str]] | Non
 
 
 def location_options(options: list[str]) -> list[str]:
-    """The git global options that choose which repository a call acts on."""
+    """The git global options that choose the repository and config a call sees."""
     kept: list[str] = []
     for position, option in enumerate(options):
-        separate = option in {"-C", "--git-dir", "--work-tree"}
+        separate = option in {"-C", "-c", "--git-dir", "--work-tree"}
         if separate and position + 1 < len(options):
             kept += [option, options[position + 1]]
         elif option.startswith(("-C", "--git-dir=", "--work-tree=")) and not separate:
@@ -306,6 +422,35 @@ def current_branch(location: list[str], cwd: str | None) -> str | None:
     except (OSError, subprocess.SubprocessError):
         return None
     return result.stdout.strip() or None
+
+
+def git_toplevel(location: list[str], cwd: str | None) -> str | None:
+    """The worktree top that git runs shell aliases and rebase --exec from."""
+    try:
+        result = subprocess.run(  # nosec B603 B607 - fixed git argv, no shell
+            ["git", *location, "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() or None
+
+
+def payload_state(
+    location: list[str], cwds: list[str | None], branch_known: bool
+) -> dict:
+    """Starting state for a command git runs for us: a shell alias or rebase --exec.
+
+    git runs it from the selected worktree's top, and with --git-dir or
+    --work-tree it exports that repository, so HEAD there is treated as unknown.
+    """
+    tops = [git_toplevel(location, cwd) or cwd for cwd in cwds]
+    exported = any(o.startswith(("--git-dir", "--work-tree")) for o in location)
+    return {"cwds": tops, "branch_known": branch_known and not exported}
 
 
 def git_config_get(location: list[str], cwd: str | None, key: str) -> str | None:
@@ -419,6 +564,15 @@ def push_targets(
     if any(pushes_every_ref(flag) for flag in flags):
         return [], EVERY_REF_REASON
     refspecs = positional if "--repo" in flags else positional[1:]
+    # git accepts unique prefixes such as --ta and --no-ta
+    tag_flags = [
+        flag
+        for flag in flags
+        if (len(flag) > 3 and "--tags".startswith(flag))
+        or (len(flag) > 6 and "--no-tags".startswith(flag))
+    ]
+    if not refspecs and tag_flags and not tag_flags[-1].startswith("--no-"):
+        return [], None  # git pushes refs/tags/* only, not configured branches
     if not refspecs:
         if "--repo" in flags:
             remote = values.get("--repo") or None
@@ -505,7 +659,10 @@ def check_git(
     if subcommand not in GIT_BUILTINS:
         alias = git_config_get(location, cwds[-1], f"alias.{subcommand}")
         if alias and alias.startswith("!"):  # git appends the call's arguments
-            return check_command(" ".join([alias[1:], *map(shlex.quote, args)]))
+            return check_command(
+                " ".join([alias[1:], *map(shlex.quote, args)]),
+                payload_state(location, cwds, branch_known),
+            )
         if alias:
             try:
                 expanded = shlex.split(alias)
@@ -520,9 +677,24 @@ def check_git(
                     branch_known,
                     depth + 1,
                 )
+    if subcommand == "for-each-repo":  # runs a git command in each listed repo
+        rest = list(args)
+        while rest and rest[0].startswith("-"):
+            option = rest.pop(0)
+            if option == "--":
+                break
+            if option == "--config" and rest:
+                rest.pop(0)  # its value
+        if not rest:
+            return None
+        if rest[0] not in GIT_BUILTINS:  # an alias there can't be read from here
+            return "git for-each-repo runs an alias in other repositories; run it directly."
+        # HEAD in those repositories is unknown here, so a HEAD push blocks.
+        return check_git(options, rest[0], rest[1:], cwds, False, depth + 1)
     if subcommand == "rebase":
-        for payload in exec_payloads(args):
-            reason = check_command(payload)
+        nested = payload_state(location, cwds, branch_known)
+        for payload in exec_payloads(args):  # one shared state, run in order
+            reason = check_command(payload, nested)
             if reason:
                 return reason
     if subcommand == "config" and changes_hooks_path(args):
@@ -574,12 +746,24 @@ def changes_hooks_path(args: list[str]) -> bool:
 
 
 def shell_payload(tokens: list[str], start: int) -> str | None:
-    """The command a shell runs with -c, also in clusters such as -lc."""
-    for index in range(start + 1, len(tokens) - 1):
-        token = tokens[index]
-        if token.startswith("-") and not token.startswith("--") and "c" in token:
-            return tokens[index + 1]
-    return None
+    """The command a shell runs with -c (also -lc or -e -c): the first word after its options."""
+    has_c, index = False, start + 1
+    while index < len(tokens):
+        word = tokens[index]
+        if word == "--":
+            index += 1
+            break
+        if word in {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"}:
+            index += 2  # these take a value
+            continue
+        if word.startswith(("-", "+")) and len(word) > 1:
+            short = not word.startswith("--")
+            has_c = has_c or (short and "c" in word[1:])
+            # each o or O in a short cluster (-eo, -oe) takes the next word
+            index += 1 + (sum(char in "oO" for char in word[1:]) if short else 0)
+            continue
+        break
+    return tokens[index] if has_c and index < len(tokens) else None
 
 
 def substitutions(text: str) -> list[str]:
@@ -629,6 +813,7 @@ def check_command(command: str, state: dict | None = None) -> str | None:
             reason = check_command(body, nested)
             if reason:
                 return reason
+            state["branch_known"] = nested["branch_known"]
         start = command_start(tokens)
         if start >= len(tokens):
             continue
@@ -665,7 +850,15 @@ def check_command(command: str, state: dict | None = None) -> str | None:
             call[1] == "symbolic-ref"
             and len([arg for arg in call[2] if not arg.startswith("-")]) < 2
         )
-        if (call[1] in BRANCH_CHANGING_COMMANDS and not reads_ref) or renames:
+        # An alias or external git-* command may change branch without saying so.
+        unknown = call[1] is not None and (
+            call[1] not in GIT_BUILTINS or call[1] == "for-each-repo"
+        )
+        if (
+            (call[1] in BRANCH_CHANGING_COMMANDS and not reads_ref)
+            or renames
+            or unknown
+        ):
             state["branch_known"] = False
     return None
 

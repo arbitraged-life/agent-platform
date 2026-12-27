@@ -31,6 +31,7 @@ test('reported zero cost and cached usage remain explicit zeroes', () => {
   const { span } = opikRecords(event({ input: 0, output: 0, total: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, costUsd: 0 }), 'fixture');
   assert.equal(span.total_estimated_cost, 0);
   assert.equal(span.usage.cache_read_tokens, 0);
+  assert.equal(span.usage.cache_write_tokens, 0);
   assert.equal(span.usage.reasoning_tokens, 0);
 });
 

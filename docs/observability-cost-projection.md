@@ -4,10 +4,11 @@
 Opik's writable `total_estimated_cost` field. A real zero is preserved; unknown
 cost is omitted, not priced from incomplete usage or assigned zero.
 
-The span `usage` map carries `prompt_tokens`, `completion_tokens`, and reported
-`total_tokens`, plus available `reasoning_tokens`, `cache_read_tokens`, and
-`cache_write_tokens`. These are integer counts; the raw structured event is also
-preserved in metadata. Do not sum input and output to overwrite reported totals:
+The span `usage` map carries whichever of `prompt_tokens`, `completion_tokens`,
+reported `total_tokens`, `reasoning_tokens`, `cache_read_tokens`, and
+`cache_write_tokens` the producer reported. Each unknown count is omitted, and
+`usage` itself is omitted when all are unknown; a reported zero is kept. These
+are integer counts; the raw structured event is also preserved in metadata. Do not sum input and output to overwrite reported totals:
 provider totals may include cached or other token classes.
 
 Reference contracts:
