@@ -6,7 +6,7 @@ Renovate owns dependency discovery, eligibility, PR updates, and housekeeping.
 It requests GitHub-native squash auto-merge under `renovate.json`; its restricted
 dependency classes and age gates are unchanged.
 
-Mergify squash-merges non-Renovate, same-repository PRs labelled `merge-ready`
+Mergify squash-merges owner-authored, same-repository PRs labelled `merge-ready`
 (see [labelled auto-merge](#labelled-auto-merge)), and supplies required Merge
 Protections and housekeeping. The bounded PR lifecycle remains available for
 owner PRs that are not handed to that queue. A title containing `security` is
