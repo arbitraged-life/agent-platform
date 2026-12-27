@@ -218,7 +218,7 @@ class MergePolicyTests(unittest.TestCase):
                      "scripts/trufflehog_gate.py", "scripts/pr/lifecycle.py",
                      ".github/actionlint.yaml", ".qlty/qlty.toml", ".pre-commit-config.yaml",
                      "scripts/ci_fixture_compatibility.py", "scripts/requirements-validation.txt",
-                     "AGENTS.md", "SECURITY.md", "package.json",
+                     "AGENTS.md", "SECURITY.md", "package.json", "package-lock.json",
                      "scripts/audit_dependencies.py", "scripts/generate_architecture.py", "scripts/skills.py"):
             self.assertIsNotNone(pattern.search(path), path)
         for path in ("docs/merge-automation.md", "scripts/validate-other", "docs/AGENTS.md",

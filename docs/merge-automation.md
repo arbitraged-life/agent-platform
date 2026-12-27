@@ -108,7 +108,7 @@ On top of the generic protection, a labelled PR needs:
   rewritten history, ignore rule); comment `@cubic-dev-ai review` to retry;
 - no unresolved review threads, no hold label, and no draft state.
 
-A PR that edits workflows, actions, root `AGENTS.md`, `SECURITY.md` or `package.json`, `.mergify.yml`, a cubic config, Qlty,
+A PR that edits workflows, actions, root `AGENTS.md`, `SECURITY.md`, `package.json` or `package-lock.json`, `.mergify.yml`, a cubic config, Qlty,
 actionlint or pre-commit settings, `scripts/setup`, `scripts/validate`, the
 validation helper scripts, or `scripts/pr/` also needs `ci-change-approved`,
 because a PR is checked by its own copy of CI. Renovate is exempt.
