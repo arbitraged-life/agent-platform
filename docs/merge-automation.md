@@ -99,8 +99,8 @@ Conflict and stale-PR housekeeping continue to exclude Renovate.
 
 ### Labelled auto-merge
 
-Adding `merge-ready` to a same-repository PR lets Mergify queue and squash-merge
-it, updating a stale branch first. The queue never takes Renovate or fork PRs.
+Adding `merge-ready` to an owner-authored, same-repository PR lets Mergify queue and squash-merge
+it, updating a stale branch first. The queue never takes Renovate, other bot or fork PRs.
 On top of the generic protection, a labelled PR needs:
 
 - a successful `cubic · AI code reviewer` check on the current head. cubic reports
@@ -108,14 +108,16 @@ On top of the generic protection, a labelled PR needs:
   rewritten history, ignore rule); comment `@cubic-dev-ai review` to retry;
 - no unresolved review threads, no hold label, and no draft state.
 
-A PR that edits workflows, actions, `.mergify.yml`, a cubic config, Qlty,
+A PR that edits workflows, actions, root `AGENTS.md`, `SECURITY.md` or `package.json`, `.mergify.yml`, a cubic config, Qlty,
 actionlint or pre-commit settings, `scripts/setup`, `scripts/validate`, the
 validation helper scripts, or `scripts/pr/` also needs `ci-change-approved`,
 because a PR is checked by its own copy of CI. Renovate is exempt.
 
 `ci-change-approved` stays on after later pushes; remove it to require another
-look. cubic reports `success` on a merge commit without reviewing it, so updating
-the branch by hand can pass a head whose earlier commit cubic skipped.
+look. cubic reports `success` on any merge commit without reviewing it. A clean
+update adds only reviewed code from `main`, but a merge commit that resolves
+conflicts can carry new code that nothing reviewed. Take `merge-ready` off before
+resolving conflicts, and get that commit reviewed before putting it back.
 
 The labels record intent and are not an access control: anyone or any app with
 write access can add them, resolve threads, or merge directly. This path does not

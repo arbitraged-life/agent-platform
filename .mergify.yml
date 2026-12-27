@@ -10,6 +10,7 @@ merge_protections_settings:
   auto_merge_conditions:
     - base = main
     - label = merge-ready
+    - author = arbitraged-life
     - -author = renovate[bot]
 
 merge_protections:
@@ -40,7 +41,8 @@ merge_protections:
       - -label = review-remediation:hold
       - -label = do-not-merge
       - "#review-threads-unresolved = 0"
-      # success only: cubic reports neutral when it did not review this head.
+      # cubic reports neutral when it skips a review, but success without a review
+      # on any merge commit. Take merge-ready off before resolving conflicts by hand.
       - "check-success = @cubic-dev-ai/cubic · AI code reviewer"
 
   - name: CI changes need a second label
@@ -48,7 +50,7 @@ merge_protections:
     if:
       - base = main
       - -author = renovate[bot]
-      - files ~= ^(\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|\.github/actionlint\.yaml$|\.qlty/|\.pre-commit-config\.yaml$|scripts/(setup|validate|trufflehog_gate\.py|ci_fixture_compatibility\.py|requirements-validation\.txt)$|scripts/pr/)
+      - files ~= ^((?:AGENTS|SECURITY)\.md$|package\.json$|\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|\.github/actionlint\.yaml$|\.qlty/|\.pre-commit-config\.yaml$|scripts/(setup|validate|trufflehog_gate\.py|ci_fixture_compatibility\.py|audit_dependencies\.py|skills\.py|requirements-validation\.txt)$|scripts/pr/)
     success_conditions:
       - label = ci-change-approved
 
@@ -72,6 +74,7 @@ queue_rules:
     queue_conditions:
       - base = main
       - label = merge-ready
+      - author = arbitraged-life
       - -author = renovate[bot]
       - -from-fork
 

@@ -190,8 +190,9 @@ class MergePolicyTests(unittest.TestCase):
     def test_auto_merge_is_labelled_reviewed_and_same_repository(self):
         auto = self.mergify["merge_protections_settings"]["auto_merge_conditions"]
         self.assertIn("label = merge-ready", auto)
+        self.assertIn("author = arbitraged-life", auto)
         [queue] = self.mergify["queue_rules"]
-        for condition in ("label = merge-ready", "-from-fork"):
+        for condition in ("label = merge-ready", "author = arbitraged-life", "-from-fork"):
             self.assertIn(condition, queue["queue_conditions"])
         # The strict up-to-date ruleset only works with serial in-place checks.
         self.assertEqual(queue["batch_size"], 1)
@@ -216,9 +217,11 @@ class MergePolicyTests(unittest.TestCase):
                      "cubic.yaml", ".cubic.yaml", "scripts/setup", "scripts/validate",
                      "scripts/trufflehog_gate.py", "scripts/pr/lifecycle.py",
                      ".github/actionlint.yaml", ".qlty/qlty.toml", ".pre-commit-config.yaml",
-                     "scripts/ci_fixture_compatibility.py", "scripts/requirements-validation.txt"):
+                     "scripts/ci_fixture_compatibility.py", "scripts/requirements-validation.txt",
+                     "AGENTS.md", "SECURITY.md", "package.json",
+                     "scripts/audit_dependencies.py", "scripts/skills.py"):
             self.assertIsNotNone(pattern.search(path), path)
-        for path in ("docs/merge-automation.md", "scripts/validate-other",
+        for path in ("docs/merge-automation.md", "scripts/validate-other", "docs/AGENTS.md",
                      ".github/published-release-pins.json", "runtime/router.py"):
             self.assertIsNone(pattern.search(path), path)
 
