@@ -14,6 +14,12 @@
       "license": "licenses/cloudflare-skills-LICENSE"
     },
     {
+      "name": "burn-quota",
+      "description": "Use when the user explicitly asks to burn, use up or spend leftover agent quota or credit on their backlog, such as \"burn $20\". Clears the pull requests waiting on them first, then works GitHub issues, and reports once with at most five decisions.",
+      "path": "skills/burn-quota/SKILL.md",
+      "license": "LICENSE"
+    },
+    {
       "name": "caveman",
       "description": "Terse caveman voice: answer first, fluff gone, every technical fact kept. Use for /caveman, \"caveman mode\", \"talk like caveman\", \"be brief\", \"less tokens\". Stays on until \"stop caveman\" or \"normal mode\".\n",
       "path": "skills/caveman/SKILL.md",
