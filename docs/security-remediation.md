@@ -74,8 +74,11 @@ No deployed Worker or consumer installation is changed by this source fix.
 
 Security titles or labels neither authorize a merge nor exclude an owner PR from
 the native lifecycle. Actual security findings must be fixed or independently
-disproved before integration. Exact-head correctness and security receipts replace
-the former Mergify owner-queue approval condition, not GitHub review approvals.
+disproved before integration. In the lifecycle, exact-head correctness and security
+receipts replace the former Mergify owner-queue approval condition, not GitHub
+review approvals. The [labelled auto-merge](merge-automation.md#labelled-auto-merge)
+path does not use those receipts: the owner's `merge-ready` label authorizes the
+merge, including later pushes while it stays on, and the cubic review can only block it.
 Configured human, code-owner and last-push approval requirements remain additional
 mandatory gates. Draft transitions or green checks alone never authorize a merge.
 Automated repair cannot rewrite protected workflow/lifecycle policy, root `SECURITY.md`,
