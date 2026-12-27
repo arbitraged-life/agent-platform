@@ -27,6 +27,7 @@
       "skills": [
         "./skills/acquire-codebase-knowledge",
         "./skills/agents-sdk",
+        "./skills/burn-quota",
         "./skills/caveman",
         "./skills/cloudflare",
         "./skills/cloudflare-email-service",
