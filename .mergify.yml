@@ -50,7 +50,7 @@ merge_protections:
     if:
       - base = main
       - -author = renovate[bot]
-      - files ~= ^((?:AGENTS|SECURITY)\.md$|package\.json$|\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|\.github/actionlint\.yaml$|\.qlty/|\.pre-commit-config\.yaml$|scripts/(setup|validate|trufflehog_gate\.py|ci_fixture_compatibility\.py|audit_dependencies\.py|skills\.py|requirements-validation\.txt)$|scripts/pr/)
+      - files ~= ^((?:AGENTS|SECURITY)\.md$|package\.json$|\.github/(workflows|actions)/|\.mergify\.yml$|\.?cubic\.ya?ml$|\.github/actionlint\.yaml$|\.qlty/|\.pre-commit-config\.yaml$|scripts/(setup|validate|trufflehog_gate\.py|ci_fixture_compatibility\.py|audit_dependencies\.py|generate_architecture\.py|skills\.py|requirements-validation\.txt)$|scripts/pr/)
     success_conditions:
       - label = ci-change-approved
 
