@@ -38,7 +38,7 @@ CI and security checks are unchanged.
 The platform contains the execution router, bounded review and remediation,
 portable skills, deterministic evaluations, and reusable validation, review and
 stale-item workflows. Renovate owns dependency proposals and native auto-merge;
-Mergify supplies required checks. The [bounded owner-PR lifecycle](docs/merge-automation.md)
+Mergify supplies required checks and merges labelled PRs after review. The [bounded owner-PR lifecycle](docs/merge-automation.md)
 adds native repair, independent reviews, and protected integration, with the
 consuming project owning scheduling, provider selection, credentials, and state.
 Mend Bolt's configuration is committed in [`.whitesource`](.whitesource), but
