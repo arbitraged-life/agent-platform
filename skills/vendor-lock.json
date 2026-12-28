@@ -149,7 +149,7 @@
       }
     },
     "mattpocock": {
-      "commit": "688f28b1fffc493a91d0d92f4a41ec1a8a853194",
+      "commit": "558baad362af1352fb24c7998d758ba15ed8d581",
       "repository": "https://github.com/mattpocock/skills",
       "license": "MIT",
       "license_files": {
@@ -655,7 +655,7 @@
     "skills/improve-codebase-architecture/HTML-REPORT.md": {
       "source": "mattpocock",
       "upstream_path": "skills/engineering/improve-codebase-architecture/HTML-REPORT.md",
-      "sha256": "deb066baae18bfb513f42895e3a805e3937720cb7966b4f41923055f69abc6b4"
+      "sha256": "93f587c336652b10b7b9bcfebec5aa7b41f63230ef0f4ef38cc99e119a8e1a9c"
     },
     "skills/improve-codebase-architecture/SKILL.md": {
       "source": "mattpocock",
