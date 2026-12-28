@@ -121,7 +121,7 @@
       }
     },
     "skillspector": {
-      "commit": "87229b3e73177bf1970d27915b3716ecb3d78eb9",
+      "commit": "94770978f4a3d2301cc5aced8063e926f143a0b7",
       "repository": "https://github.com/NVIDIA/SkillSpector",
       "license": "Apache-2.0",
       "license_files": {
@@ -1025,7 +1025,7 @@
     "skills/skill-inspector/SKILL.md": {
       "source": "skillspector",
       "upstream_path": "skills/skill-inspector/SKILL.md",
-      "sha256": "c6101d8ea3303be32ec7efcb59de7821e6aec838cb34d117b931d93c37f34f38"
+      "sha256": "1b5262922244961cac999d4d4368a81f0809a4487940738d92476b8e790ed4d9"
     },
     "skills/turnstile-spin/README.md": {
       "source": "turnstile",
