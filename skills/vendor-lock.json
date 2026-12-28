@@ -14,7 +14,7 @@
       }
     },
     "awesome-copilot": {
-      "commit": "661f6a79af554bc8dde726805b757a35b3a6224a",
+      "commit": "72b50b3a8e3730d0d4f715cb8202740894414f74",
       "repository": "https://github.com/github/awesome-copilot",
       "license": "MIT",
       "license_files": {
@@ -170,7 +170,7 @@
     "skills/acquire-codebase-knowledge/SKILL.md": {
       "source": "awesome-copilot",
       "upstream_path": "skills/acquire-codebase-knowledge/SKILL.md",
-      "sha256": "a86527533d2ee4df27063af24402b9e1a345c33bba3cf423c96da7cdb3864a60"
+      "sha256": "7476ad6d0716ffc52afdbcdbf480bf0ac5491c05ba27352a799235c99ddafbc7"
     },
     "skills/acquire-codebase-knowledge/assets/templates/ARCHITECTURE.md": {
       "source": "awesome-copilot",
