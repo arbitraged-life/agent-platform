@@ -310,10 +310,12 @@ signal-zero probe falls back to a bounded `/bin/ps` inspection with explicit
 Unix 2003 process-group selection, independent of inherited legacy command mode.
 The inspection includes detached members without a controlling terminal and
 checks every reported process-group ID. A nonempty result for the owned group
-consisting entirely of zombies proves that no member can continue work.
+consisting entirely of zombies, with no diagnostic from `ps`, proves that no
+member can continue work.
 If the listing has no matches and no diagnostic, the supervisor probes the group
 once more. Only `ESRCH` on that probe confirms the group disappeared during
-inspection. Live members, mismatched groups and inconclusive results retain the lock.
+inspection. Live members, mismatched groups, any diagnostic and other inconclusive results
+retain the lock.
 A denied termination signal is rechecked against the same evidence rather than
 ignored; unresolved permission failures still retain the lock. A descendant
 that calls `setsid` (or otherwise leaves the owned process group) escapes this

@@ -955,6 +955,8 @@ test('Darwin denied group probes require evidence of a zombie-only or reaped gro
   {name:'no-match listing with accessible group',states:'',psExit:1,confirmation:'alive'},
   {name:'no-match listing with unexpected probe error',states:'',psExit:1,confirmation:'EINVAL'},
   {name:'inspection error with diagnostic',states:'',psExit:1,diagnostic:'ps failed'},
+  {name:'zombie-only listing with diagnostic',states:'Z\nZ+\n',diagnostic:'incomplete listing'},
+  {name:'empty listing with diagnostic',states:'',diagnostic:'incomplete listing'},
   {name:'malformed member',states:'? ?'},
   {name:'unreadable inspection',states:'unreadable'},
   {name:'zombie transition while polling',states:'Z\n',transition:'poll',status:'needs-review'},
@@ -976,7 +978,7 @@ cp.execFile=Object.assign((...args)=>realExec(...args),{[promisify.custom]:async
  pendingConfirmation=Boolean(confirmation);
  if(psExit)throw Object.assign(new Error('ps exited'),{code:psExit,stdout:'',stderr:diagnostic??'',signal:null,killed:false});
  if(states==='unreadable')throw new Error('process inspection unavailable');
- return {stdout:states.trim().split('\\n').filter(Boolean).map(state=>\`\${groupPid+(otherGroup?1:0)} \${state}\`).join('\\n'),stderr:''};
+ return {stdout:states.trim().split('\\n').filter(Boolean).map(state=>\`\${groupPid+(otherGroup?1:0)} \${state}\`).join('\\n'),stderr:diagnostic??''};
 }});
 syncBuiltinESMExports();Object.defineProperty(process,'platform',{value:'darwin'});
 let dead=!transition;
