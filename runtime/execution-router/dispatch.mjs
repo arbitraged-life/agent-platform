@@ -157,7 +157,8 @@ async function groupAlive(child) {
    try{
     const {stdout,stderr}=await exec('/bin/ps',['-x','-g',String(child.pid),'-o','pgid=,state='],{timeout:2000,maxBuffer:65536,env:{COMMAND_MODE:'unix2003'}});
     const listing=stdout.trim();
-    if(listing&&listing.split('\n').every(line=>{
+    // A diagnostic can mean a partial listing, which proves nothing about the group.
+    if(listing&&stderr===''&&listing.split('\n').every(line=>{
      const member=/^\s*(\d+)\s+(\S+)\s*$/.exec(line);
      return member&&Number(member[1])===child.pid&&member[2].startsWith('Z');
     }))return false;
