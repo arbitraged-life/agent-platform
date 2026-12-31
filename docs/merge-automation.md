@@ -23,7 +23,7 @@ inherit this repository's merge-executor change.
 | Low-risk stable minor/patch, pins/digests, lock maintenance | Automatic after required checks; npm updates also need mature release timestamps where supported. |
 | Major application/service updates | Review migration impact, test it, then select that PR. |
 | Pre-1.0 versions | Review-only; an exception needs package-specific build/smoke evidence. |
-| Security updates | Same version-specific policy; security labels are not approval. |
+| Security updates | Review-only. Renovate opens the PR at once and skips the release-age hold, so the owner merges it. |
 
 Development dependencies follow the same update-type rules: stable minor/patch
 updates are eligible, but being a development dependency never exempts a major
@@ -55,9 +55,10 @@ The unsuffixed `wrangler`, `miniflare`, and `workerd` npm packages are also clou
 The restricted package rules follow the generic minor/patch automerge rules,
 so they override the generic `automerge: true`. The restricted rules require
 Dependency Dashboard approval before ordinary PR creation; vulnerability
-alerts retain their existing immediate-PR exception and are never considered
-approved merely because an alert or the `security` label exists. Apply
-verified risk-based approval to those PRs explicitly.
+alerts retain their existing immediate-PR exception, which also skips the
+release-age hold. `vulnerabilityAlerts` therefore sets `automerge: false`: no
+security PR merges itself, and an alert or the `security` label is never approval.
+Apply verified risk-based approval to those PRs explicitly.
 
 The merge-policy tests assert each required review rule's complete matcher set,
 including the major-update approval rule, and reject exclusion keys and negated

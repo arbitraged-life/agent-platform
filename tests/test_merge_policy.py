@@ -29,7 +29,8 @@ class MergePolicyTests(unittest.TestCase):
                 self.assertEqual(rule.get("matchCurrentVersion"), "!/^0/")
         self.assertTrue(any(r.get("matchCurrentVersion") == "/^0/" and r.get("automerge") is False for r in rules))
         self.assertTrue(any(r.get("matchUpdateTypes") == ["major"] and r.get("automerge") is False for r in rules))
-        self.assertNotIn("automerge", self.policy["vulnerabilityAlerts"])
+        # Security PRs skip the release-age hold, so they must never merge themselves.
+        self.assertIs(self.policy["vulnerabilityAlerts"].get("automerge"), False)
 
     def test_npm_release_age_is_timestamp_required_and_fail_closed(self):
         rules = self.policy["packageRules"]

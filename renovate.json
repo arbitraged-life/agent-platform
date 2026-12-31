@@ -327,7 +327,8 @@
       "security"
     ],
     "schedule": [],
-    "prCreation": "immediate"
+    "prCreation": "immediate",
+    "automerge": false
   },
   "labels": [
     "dependencies"

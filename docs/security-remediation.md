@@ -53,8 +53,9 @@ consumer owns deployment, credentials, approvals and merging policy.
    merge writers; this is **not** a ban on GitHub-native auto-merge. Major,
    pre-1.0, and interpreter security-toolchain patch PRs remain review-only.
    The additive `renovate-automerge` label does not override an explicit
-   `automerge: false` or dependency-dashboard approval requirement. A security
-   label alone never approves an otherwise ineligible change.
+   `automerge: false` or dependency-dashboard approval requirement. Security
+   PRs are never eligible: `vulnerabilityAlerts` sets `automerge: false`, because
+   they skip the release-age hold. The owner reviews and merges them.
 
 
 ## Worker WebSocket advisory override (December 2026)
