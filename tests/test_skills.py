@@ -130,8 +130,14 @@ class SkillTests(unittest.TestCase):
             content = (self.root / f'skills/{name}/SKILL.md').read_text()
             self.assertIn('explicit confirmation of the account, environment and effect', content, name)
             self.assertRegex(content, r'(?i)never use a global install|do not use [^.]*a global install', name)
-        for name in ('cloudflare', 'durable-objects', 'sandbox-stable', 'workers-best-practices',
-                     'wrangler'):
+        for name in ('agents-sdk', 'sandbox-stable'):
+            self.assertIn('explicit confirmation of the account, environment and effect',
+                          entrypoints[name], name)
+        email = (self.root / 'skills/cloudflare-email-service/SKILL.md').read_text()
+        self.assertIn("Run Wrangler only as the project's reviewed local binary", email)
+        self.assertIn('exact version with expected integrity in a reviewed project lock', email)
+        for name in ('agents-sdk', 'cloudflare', 'durable-objects', 'sandbox-stable',
+                     'workers-best-practices', 'wrangler'):
             self.assertIn('they never approve an install, a sign-in, an account change or a deployment',
                           (self.root / f'skills/{name}/SKILL.md').read_text(), name)
         self.assertIn("The recommendation to move to `cf` is upstream advice", entrypoints['wrangler'])

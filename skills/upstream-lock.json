@@ -18,7 +18,7 @@
   "files": {
     "skills/agents-sdk/SKILL.md": {
       "upstream_sha256": "3743af1e8635a78255923fcf4c07e2124fb4bd9d3c1d97d416a54e6621e00da8",
-      "sha256": "ae2c849f2cbc4ce9477087646985333f979bcac4b547288391bd5f87cced7b5c"
+      "sha256": "fadd60ea0039c177ec8a3b684de325e0f200c6f5e62f6818f595ace1f73bc4fc"
     },
     "skills/agents-sdk/references/browse-the-web.md": {
       "upstream_sha256": "c78beb4ce000b40284f7fc90988471d06ac4db3c553878f29cc3276bbbfecfeb",
@@ -102,7 +102,7 @@
     },
     "skills/cloudflare-email-service/SKILL.md": {
       "upstream_sha256": "bbd70ddeea8b395489bb6a78d0df0d60c6d22a052682a16c4ffab94c1d1eda10",
-      "sha256": "5e829d18e25b492705e4125aeeb718ee6be6674bcd9446264b9f4c5cd3470aa2"
+      "sha256": "a907956426f4e8d25babe157463d8f5e249e939e2bf53a41eba0b0bff778c761"
     },
     "skills/cloudflare-email-service/references/cli-and-mcp.md": {
       "upstream_sha256": "a7b4115514ca685fd664afaa54fe27240e87ce268b854beaf9aa26a16d41e65f",
@@ -130,7 +130,7 @@
     },
     "skills/cloudflare/SKILL.md": {
       "upstream_sha256": "b0fe2717858521a8e20b24dfe1a88087dee83577a897ac09c999f5746aa32703",
-      "sha256": "a1073ca4c8605abbe256f763baa4c759230e4e97764716480190065837687202"
+      "sha256": "0745cc7ba0cf098016ee24192c4106ba73458908b9ff2f21028d0c51cb70c552"
     },
     "skills/cloudflare/references/ai-gateway/README.md": {
       "upstream_sha256": "87498b44d8f22ef991b426b8d779ab58ab40f781bbcf917c8224ecb348caee80",
@@ -670,7 +670,7 @@
     },
     "skills/sandbox-stable/SKILL.md": {
       "upstream_sha256": "be65d5c94fc2baf862b5025a9782188af226778e1a2126dfe8681e2501d8ae0a",
-      "sha256": "98e058ac93cb987dec3505cee97ae1beea09f4a377bce381169c139bac758293"
+      "sha256": "7a68db112d999c53347b5a8e1bb3d1fc43acbbe1be97b7185698066d03b9bf08"
     },
     "skills/sandbox-stable/references/skill-feedback.md": {
       "upstream_sha256": "4714fe1e2695aff4182fa6eac6b2f0c1e1a7f3b248a08e32a68b64d7cc33f296",
@@ -706,7 +706,7 @@
     },
     "skills/wrangler/SKILL.md": {
       "upstream_sha256": "b9640d33242a454ea1bdf007175e49e5419c6ba16f6b998e6ca0995d2bef5b7b",
-      "sha256": "6325931e3353a6ce192483a5d22ee5e89dd2b00c57cd1a64f6ca71503d8bedfd"
+      "sha256": "8946262a8294dbce7c9838756274dbd84c5a5109ec3907e5265f2f79f78eead4"
     },
     "skills/wrangler/references/skill-feedback.md": {
       "upstream_sha256": "f24d02c8beebbc7484c7c9d42e957e7b58c92bcf80798e8b86111b850913a57a",
@@ -716,11 +716,11 @@
   "overlays": {
     "skills/agents-sdk/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "ae2c849f2cbc4ce9477087646985333f979bcac4b547288391bd5f87cced7b5c"
+      "sha256": "fadd60ea0039c177ec8a3b684de325e0f200c6f5e62f6818f595ace1f73bc4fc"
     },
     "skills/wrangler/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "6325931e3353a6ce192483a5d22ee5e89dd2b00c57cd1a64f6ca71503d8bedfd"
+      "sha256": "8946262a8294dbce7c9838756274dbd84c5a5109ec3907e5265f2f79f78eead4"
     },
     "skills/web-perf/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
@@ -728,11 +728,11 @@
     },
     "skills/sandbox-stable/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "98e058ac93cb987dec3505cee97ae1beea09f4a377bce381169c139bac758293"
+      "sha256": "7a68db112d999c53347b5a8e1bb3d1fc43acbbe1be97b7185698066d03b9bf08"
     },
     "skills/cloudflare/SKILL.md": {
       "reason": "Preserve specific-skill routing, gate package adoption and account effects, and unlink skills that are not imported",
-      "sha256": "a1073ca4c8605abbe256f763baa4c759230e4e97764716480190065837687202"
+      "sha256": "0745cc7ba0cf098016ee24192c4106ba73458908b9ff2f21028d0c51cb70c552"
     },
     "skills/cloudflare/references/tunnel/patterns.md": {
       "reason": "Require reviewed immutable cloudflared image digests before exposing tunnel credentials",
@@ -760,7 +760,7 @@
     },
     "skills/cloudflare-email-service/SKILL.md": {
       "reason": "Separate code guidance from effect-specific provider authorization",
-      "sha256": "5e829d18e25b492705e4125aeeb718ee6be6674bcd9446264b9f4c5cd3470aa2"
+      "sha256": "a907956426f4e8d25babe157463d8f5e249e939e2bf53a41eba0b0bff778c761"
     },
     "skills/cloudflare-email-service/references/cli-and-mcp.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",

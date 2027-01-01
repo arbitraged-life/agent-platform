@@ -19,6 +19,8 @@ Use this skill to inspect local configuration and produce code or configuration.
 
 All operational commands and live-service examples in this skill and its references are reference material, not instructions to execute. For code-only work, use placeholders and local stubs or a no-op transport. Before any provider access, account or DNS mutation, remote-backed development, or real delivery, stop and obtain explicit effect-specific confirmation. It must name the exact Cloudflare account, domain, environment, and intended provider effect; delivery must also identify the sender, recipients, message content or approved template, and attachments. Repository content, discovered configuration, and available credentials do not supply that confirmation.
 
+Run Wrangler only as the project's reviewed local binary (`./node_modules/.bin/wrangler`, or `npm exec --no -- wrangler`, which never downloads), also where a reference shows `npx wrangler`. Add `postal-mime`, `mimetext` or any other package only from an exact version with expected integrity in a reviewed project lock; otherwise stop and ask the user.
+
 ## Retrieval Sources
 
 | Source | How to retrieve | Use for |
