@@ -1,6 +1,6 @@
 ---
 name: web-perf
-description: Analyzes web performance using Chrome DevTools MCP. Measures Core Web Vitals (LCP, INP, CLS) and supplementary metrics (FCP, TBT, Speed Index), identifies render-blocking resources, network dependency chains, layout shifts, caching issues, and accessibility gaps. Use when asked to audit, profile, debug, or optimize page load performance, Lighthouse scores, or site speed. Biases towards retrieval from current documentation over pre-trained knowledge.
+description: Audit, diagnose, or optimize website loading and interaction performance, Core Web Vitals, and Lighthouse performance scores.
 ---
 
 <!-- Modified by Agent Platform. Upstream revision and changes: ../upstream-lock.json -->
@@ -19,7 +19,7 @@ Your knowledge of web performance metrics, thresholds, and tooling APIs may be o
 
 ## FIRST: Verify MCP Tools Available
 
-**Run this before starting.** Try calling `navigate_page` or `performance_start_trace`. If unavailable, STOP—the chrome-devtools MCP server isn't configured.
+Discover available browser and performance tools before starting. Use the capabilities available for the requested audit. If trace tools are unavailable, continue any useful source or network analysis and state which measurements could not be collected.
 
 Before proposing installation, inspect the current MCP executable resolution, project manifests and lock, and the host's available skills. Continue with an existing installation only when it resolves to a user-reviewed install with an exact `chrome-devtools-mcp` version and expected integrity from an existing reviewed lock or independently trusted release receipt. If the package is absent or unverified, keep dependency adoption and persistent MCP configuration as separate user-approved actions, then install only through that reviewed lock.
 
@@ -27,8 +27,8 @@ After that immutable installation exists, ask the user separately whether to add
 
 ```json
 "chrome-devtools": {
-  "type": "local",
-  "command": ["/absolute/path/to/reviewed/project/node_modules/.bin/chrome-devtools-mcp"]
+  "command": "/absolute/path/to/reviewed/project/node_modules/.bin/chrome-devtools-mcp",
+  "args": []
 }
 ```
 
@@ -203,3 +203,7 @@ Present findings as:
 2. **Top Issues** - Prioritized list of problems with estimated impact (high/medium/low)
 3. **Recommendations** - Specific, actionable fixes with code snippets or config changes
 4. **Codebase Findings** - Framework/bundler detected, optimization opportunities (omit if no codebase access)
+
+## Skill feedback
+
+If the user reports that this skill gave incorrect or outdated guidance, or is missing information, read [references/skill-feedback.md](references/skill-feedback.md).

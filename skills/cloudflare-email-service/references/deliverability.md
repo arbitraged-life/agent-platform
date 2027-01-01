@@ -1,8 +1,10 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../upstream-lock.json -->
+
 # Email Deliverability & Best Practices
 
-For full details, see the [deliverability docs](https://developers.cloudflare.com/email-service/concepts/deliverability/) and [email authentication docs](https://developers.cloudflare.com/email-service/concepts/email-authentication/). All the monitoring endpoints below can be called via the [REST API](rest-api.md), [Wrangler CLI, or the Cloudflare MCP server](cli-and-mcp.md).
-
 **Authority boundary:** The dashboard, API, CLI, and MCP procedures below are operational reference. An implementation-only request does not authorize account access, analytics containing recipient data, DNS changes, suppression mutations, provider spending, or real delivery. Before using them, obtain explicit effect-specific confirmation of the exact account, domain, environment, data access, and intended effect; delivery must also name the sender, recipients, message content or approved template, and attachments.
+
+For full details, see the [deliverability docs](https://developers.cloudflare.com/email-service/concepts/deliverability/index.md) and [email authentication docs](https://developers.cloudflare.com/email-service/concepts/email-authentication/index.md). All the monitoring endpoints below can be called via the [REST API](rest-api.md), [Wrangler CLI, or the Cloudflare MCP server](cli-and-mcp.md).
 
 ## What Cloudflare Handles
 
@@ -27,7 +29,7 @@ Consider adding a **DMARC** record if you don't have one: `v=DMARC1; p=quarantin
 
 **Account list** (your account) — spam complaints from recipients. Cloudflare integrates with Postmasters to auto-suppress. You can manually add/remove addresses in the Dashboard.
 
-See the [suppressions docs](https://developers.cloudflare.com/email-service/concepts/suppressions/) for details.
+See the [suppressions docs](https://developers.cloudflare.com/email-service/concepts/suppressions/index.md) for details.
 
 ## Your Responsibilities
 
@@ -142,11 +144,9 @@ curl -X DELETE "https://api.cloudflare.com/client/v4/accounts/{account_id}/email
   --header "Authorization: Bearer <API_TOKEN>"
 ```
 
-Zone-level suppressions are also available at `/zones/{zone_id}/email/sending/suppression` with the same interface.
-
 ### GraphQL Analytics API
 
-Email Service exposes two zone-level datasets via the [GraphQL Analytics API](https://developers.cloudflare.com/analytics/graphql-api/). You can explore the schema interactively at [graphql.cloudflare.com/explorer](https://graphql.cloudflare.com/explorer). Metrics are retained for 31 days.
+Email Service exposes two zone-level datasets via the [GraphQL Analytics API](https://developers.cloudflare.com/analytics/graphql-api/index.md). You can explore the schema interactively at [graphql.cloudflare.com/explorer](https://graphql.cloudflare.com/explorer). Metrics are retained for 31 days.
 
 | Dataset | Description |
 |---------|-------------|

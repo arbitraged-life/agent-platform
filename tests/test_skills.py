@@ -11,6 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = runpy.run_path(str(ROOT / 'scripts/skills.py'))
 
 
+def lock_overlays(root):
+    return json.loads((root / 'skills/upstream-lock.json').read_text())['overlays']
+
+
 class SkillTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -31,8 +35,8 @@ class SkillTests(unittest.TestCase):
         self.assertEqual({row['path'] for row in rows},
                          {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
-        self.assertEqual(len(lock['files']), 358)
-        self.assertEqual(len(lock['overlays']), 21)
+        self.assertEqual(len(lock['files']), 174)
+        self.assertEqual(len(lock['overlays']), 17)
 
     def test_cloudflare_email_code_tasks_do_not_authorize_provider_effects(self):
         directory = self.root / 'skills/cloudflare-email-service'
@@ -79,12 +83,12 @@ class SkillTests(unittest.TestCase):
         self.assertIn('path: `/accounts/${accountId}/email/sending/send`', cli)
         self.assertIn('npx wrangler email sending send', cli)
         self.assertIn('${CLOUDFLARE_ACCOUNT_ID}/email/sending/send', cli)
-        self.assertIn('await env.EMAIL.send', references['sending.md'])
+        self.assertIn('email-service/api/send-emails/workers-api/', references['sending.md'])
 
     def test_cloudflare_executable_guidance_requires_immutable_inputs(self):
         entrypoints = {
             name: (self.root / f'skills/{name}/SKILL.md').read_text()
-            for name in ('agents-sdk', 'sandbox-sdk', 'web-perf', 'wrangler')
+            for name in ('agents-sdk', 'sandbox-stable', 'web-perf', 'wrangler')
         }
         combined = '\n'.join(entrypoints.values())
         # Any npx invocation, npm install/add form (any flag order), or
@@ -105,25 +109,46 @@ class SkillTests(unittest.TestCase):
             self.assertIn('integrity', content)
         self.assertIn('wrangler --version', entrypoints['wrangler'])
         self.assertIn('npm ls agents --depth=0', entrypoints['agents-sdk'])
-        self.assertIn('docker info', entrypoints['sandbox-sdk'])
+        self.assertIn('docker info', entrypoints['sandbox-stable'])
         self.assertIn('node_modules/.bin/chrome-devtools-mcp', entrypoints['web-perf'])
 
         tunnel = '\n'.join(
-            (self.root / path).read_text()
-            for path in ('skills/cloudflare/references/tunnel/api.md',
-                         'skills/cloudflare/references/tunnel/patterns.md')
-        )
-        self.assertNotIn('cloudflare/cloudflared:latest', tunnel)
-        images = re.findall(r'cloudflare/cloudflared(?:@sha256:\$\{[^}]*\}|\S*)', tunnel)
-        self.assertEqual(len(images), 4)
-        for image in images:
-            self.assertRegex(
-                image,
-                r'^cloudflare/cloudflared@sha256:'
-                r'(\$\{CLOUDFLARED_IMAGE_DIGEST:\?[^}]+\}|<REVIEWED_64_HEX_MANIFEST_DIGEST>)$')
-        self.assertIn('--token ${TUNNEL_TOKEN}', tunnel)
-        self.assertIn('credentials.json:/etc/cloudflared/credentials.json:ro', tunnel)
-        self.assertIn('secretKeyRef:', tunnel)
+            path.read_text()
+            for path in sorted((self.root / 'skills/cloudflare/references/tunnel').glob('*.md')))
+        self.assertNotIn('cloudflare/cloudflared:', tunnel)
+        self.assertEqual(
+            re.findall(r'cloudflare/cloudflared\b(?!/)[^`\s]*', tunnel),
+            ['cloudflare/cloudflared@sha256:<REVIEWED_64_HEX_MANIFEST_DIGEST>'])
+        self.assertIn('never a mutable tag', tunnel)
+
+        fallback = (self.root / 'skills/cloudflare/SKILL.md').read_text()
+        for expected in ('does not authorize adopting it', 'exact version and expected integrity',
+                         'Never use a global install, a floating tag, or an auto-download',
+                         "user's explicit confirmation of the account, environment and effect"):
+            self.assertIn(expected, fallback)
+        for name in ('README.md', 'api.md'):
+            self.assertIn('image-digest rule in [patterns.md](./patterns.md)',
+                          (self.root / 'skills/cloudflare/references/tunnel' / name).read_text())
+        self.assertIn('by its reviewed manifest digest, not by a tag', entrypoints['sandbox-stable'])
+        self.assertIn('never use a global install, a floating tag or an auto-download',
+                      entrypoints['sandbox-stable'])
+        for name in lock_overlays(self.root):
+            self.assertIn('Modified by Agent Platform', (self.root / name).read_text(), name)
+        for name in ('cloudflare', 'durable-objects', 'workers-best-practices', 'wrangler'):
+            content = (self.root / f'skills/{name}/SKILL.md').read_text()
+            self.assertIn('explicit confirmation of the account, environment and effect', content, name)
+            self.assertRegex(content, r'(?i)never use a global install|do not use [^.]*a global install', name)
+        for name in ('agents-sdk', 'sandbox-stable'):
+            self.assertIn('explicit confirmation of the account, environment and effect',
+                          entrypoints[name], name)
+        email = (self.root / 'skills/cloudflare-email-service/SKILL.md').read_text()
+        self.assertIn("Run Wrangler only as the project's reviewed local binary", email)
+        self.assertIn('exact version with expected integrity in a reviewed project lock', email)
+        for name in ('agents-sdk', 'cloudflare', 'durable-objects', 'sandbox-stable',
+                     'workers-best-practices', 'wrangler'):
+            self.assertIn('they never approve an install, a sign-in, an account change or a deployment',
+                          (self.root / f'skills/{name}/SKILL.md').read_text(), name)
+        self.assertIn("The recommendation to move to `cf` is upstream advice", entrypoints['wrangler'])
 
     def test_q_first_is_discoverable_and_helper_has_no_embedded_api_key(self):
         rows = {row["name"]: row for row in MODULE["catalog"](self.root)}

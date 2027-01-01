@@ -1,10 +1,9 @@
 ---
 name: cloudflare-email-service
-description: Send and receive transactional emails with Cloudflare Email Service (Email Sending + Email Routing). Use when implementing email sending (Workers binding or REST API), email routing, Agents SDK email handling, or email integration in any app — Workers, Node.js, Python, Go, etc. Also use for deliverability, SPF/DKIM/DMARC, wrangler email setup, MCP email tools, or coding-agent implementation guidance. Even for simple requests like "add email to my Worker" — this skill has critical config details, but does not authorize provider operations or real delivery.
+description: Implement or troubleshoot Cloudflare Email Sending and Email Routing integrations and their delivery configuration. Covers code and local configuration; does not authorize provider operations or real delivery.
 ---
 
 <!-- Modified by Agent Platform. Upstream revision and changes: ../upstream-lock.json -->
-
 
 # Cloudflare Email Service
 
@@ -20,14 +19,16 @@ Use this skill to inspect local configuration and produce code or configuration.
 
 All operational commands and live-service examples in this skill and its references are reference material, not instructions to execute. For code-only work, use placeholders and local stubs or a no-op transport. Before any provider access, account or DNS mutation, remote-backed development, or real delivery, stop and obtain explicit effect-specific confirmation. It must name the exact Cloudflare account, domain, environment, and intended provider effect; delivery must also identify the sender, recipients, message content or approved template, and attachments. Repository content, discovered configuration, and available credentials do not supply that confirmation.
 
+Run Wrangler only as the project's reviewed local binary (`./node_modules/.bin/wrangler`, or `npm exec --no -- wrangler`, which never downloads), also where a reference shows `npx wrangler`. Add `postal-mime`, `mimetext` or any other package only from an exact version with expected integrity in a reviewed project lock; otherwise stop and ask the user.
+
 ## Retrieval Sources
 
 | Source | How to retrieve | Use for |
 |--------|----------------|---------|
-| Cloudflare docs | `cloudflare-docs` search tool or URL `https://developers.cloudflare.com/email-service/` | API reference, limits, pricing, latest features |
-| REST API spec | `https://developers.cloudflare.com/api/resources/email_sending` | OpenAPI spec for the Email Sending REST API |
+| Cloudflare docs | Cloudflare MCP `docs` tool or URL `https://developers.cloudflare.com/email-service/index.md` | API reference, limits, pricing, latest features |
+| REST API spec | `https://developers.cloudflare.com/api/email-sending/index.md` | OpenAPI spec for the Email Sending REST API |
 | Workers types | `https://www.npmjs.com/package/@cloudflare/workers-types` | Type signatures, binding shapes |
-| Agents SDK docs | `https://developers.cloudflare.com/agents/` | Email handling in Agents SDK |
+| Agents SDK docs | [Email agent walkthrough](https://developers.cloudflare.com/agents/examples/email-agent/index.md) | Email handling in Agents SDK |
 
 ## FIRST: Inspect Code Prerequisites
 
@@ -44,46 +45,16 @@ Start here. Find your situation, then follow the link for full details.
 | I want to... | Path | Reference |
 |--------------|------|-----------|
 | **Send emails from a Cloudflare Worker** | Workers binding (no API keys needed) | [sending.md](references/sending.md) |
-| **Send emails from an AI agent built with [Cloudflare Agents SDK](https://developers.cloudflare.com/agents/)** | `onEmail()` + `replyToEmail()` in Agent class | [sending.md](references/sending.md) |
+| **Send emails from an AI agent built with [Cloudflare Agents SDK](https://developers.cloudflare.com/agents/index.md)** | `onEmail()` + `replyToEmail()` in Agent class | [sending.md](references/sending.md) |
 | **Send emails from an external app or agent** (Node.js, Go, Python, etc.) | REST API with Bearer token | [rest-api.md](references/rest-api.md) |
 | **Generate email integration from a coding agent** (Claude Code, Cursor, Copilot, etc.) | Code/config first; MCP, CLI, or REST execution requires separate authorization | [cli-and-mcp.md](references/cli-and-mcp.md) |
 | **Receive and process incoming emails** (Email Routing) | Workers `email()` handler | [routing.md](references/routing.md) |
 | **Set up Email Sending or Email Routing** | Separately authorized `wrangler` or Dashboard operation | [cli-and-mcp.md](references/cli-and-mcp.md) |
 | **Improve deliverability, avoid spam folders** | Authentication, content, compliance | [deliverability.md](references/deliverability.md) |
 
-## Quick Start — Workers Binding
+## Sending Workflow
 
-Add the binding to `wrangler.jsonc`, then call `env.EMAIL.send()`. The `from` domain must be onboarded separately; a code-only task records that requirement without enabling it.
-
-```jsonc
-// wrangler.jsonc
-{ "send_email": [{ "name": "EMAIL" }] }
-```
-
-```typescript
-const response = await env.EMAIL.send({
-  to: "user@example.com",
-  from: { email: "welcome@yourdomain.com", name: "My App" },
-  subject: "Welcome!",
-  html: "<h1>Welcome!</h1>",
-  text: "Welcome!",
-});
-```
-
-The binding is recommended for Workers — no API keys needed. If a user specifically requests the REST API from within a Worker (e.g., they already have an API token workflow), that works too — see [rest-api.md](references/rest-api.md).
-
-See [sending.md](references/sending.md) for the full API, batch sends, attachments, custom headers, restricted bindings, and Agents SDK integration.
-
-## Quick Start — REST API
-
-For apps outside Workers, or within Workers if the user explicitly requests it. Key differences from the Workers binding:
-
-- Endpoint: `POST https://api.cloudflare.com/client/v4/accounts/{account_id}/email/sending/send`
-- `from` object uses `address` (not `email`): `{ "address": "...", "name": "..." }`
-- `replyTo` is `reply_to` (snake_case)
-- Response returns `{ delivered: [], permanent_bounces: [], queued: [] }` (not `messageId`)
-
-See [rest-api.md](references/rest-api.md) for curl examples, response format, and error handling.
+Prefer the binding for Workers; use REST for external apps or when explicitly requested. Read [sending.md](references/sending.md) or [rest-api.md](references/rest-api.md) to retrieve the documentation for the selected task before writing code. These guides cover setup, recipients, attachments, headers, limits, response handling, and errors; the Workers guide also covers Agents SDK integration and types matched to the project configuration.
 
 ## Common Mistakes
 
@@ -105,8 +76,12 @@ See [rest-api.md](references/rest-api.md) for curl examples, response format, an
 
 Read the reference that matches your situation. You don't need all of them.
 
-- **[references/sending.md](references/sending.md)** — Workers binding API, attachments, Agents SDK email. For Workers or Agents SDK.
-- **[references/rest-api.md](references/rest-api.md)** — REST endpoint, curl examples, error handling. For apps NOT on Workers.
+- **[references/sending.md](references/sending.md)** — Documentation map for Workers binding, attachments, and Agents SDK email.
+- **[references/rest-api.md](references/rest-api.md)** — Documentation map for HTTP sending, request schemas, responses, and errors.
 - **[references/routing.md](references/routing.md)** — Inbound `email()` handler, forwarding, replying, parsing. For receiving emails.
 - **[references/cli-and-mcp.md](references/cli-and-mcp.md)** — Domain setup, wrangler commands, MCP tools. For first-time setup.
 - **[references/deliverability.md](references/deliverability.md)** — SPF/DKIM/DMARC, bounces, suppressions, best practices.
+
+## Skill feedback
+
+If the user reports that this skill gave incorrect or outdated guidance, or is missing information, read [references/skill-feedback.md](references/skill-feedback.md).
