@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../upstream-lock.json -->
+
 # Sending Emails — Workers Binding & Agents SDK
 
 **Authority boundary:** This file provides code-generation reference. An implementation-only request does not authorize deployment, provider access, remote-backed development, or real delivery. Generate examples with placeholders and use a local stub or no-op transport during code work. Before invoking any send or reply against Cloudflare, obtain explicit effect-specific confirmation of the exact account, domain, environment, sender, recipients, content or approved template, and attachments.

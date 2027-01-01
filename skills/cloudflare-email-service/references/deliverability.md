@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../upstream-lock.json -->
+
 # Email Deliverability & Best Practices
 
 **Authority boundary:** The dashboard, API, CLI, and MCP procedures below are operational reference. An implementation-only request does not authorize account access, analytics containing recipient data, DNS changes, suppression mutations, provider spending, or real delivery. Before using them, obtain explicit effect-specific confirmation of the exact account, domain, environment, data access, and intended effect; delivery must also name the sender, recipients, message content or approved template, and attachments.

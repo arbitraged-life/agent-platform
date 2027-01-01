@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../upstream-lock.json -->
+
 # Sending Emails — REST API
 
 **Authority boundary:** These requests are code-generation reference and perform real delivery when executed with credentials. An implementation-only request authorizes producing code with placeholders, not using an account or token. Before any request is executed, obtain explicit effect-specific confirmation of the exact account, domain, environment, sender, recipients, message content or approved template, and attachments.

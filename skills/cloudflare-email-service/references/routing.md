@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../upstream-lock.json -->
+
 # Receiving & Routing Inbound Email
 
 **Authority boundary:** These handlers are code-generation reference. An implementation-only request does not authorize routing-rule or destination changes, deployment, provider access, forwarding, replies to real recipients, or rejecting live inbound email. Use placeholders and local stubs while coding. Before any provider routing change, obtain explicit effect-specific confirmation of the exact account, domain, environment, routing address or rule, destination, and intended routing action; before any real forward or reply, obtain explicit effect-specific confirmation of the exact account, domain, environment, sender, recipients, content or approved template, and attachments; before rejecting live inbound email with `setReject()`, obtain explicit effect-specific confirmation of the exact account, domain, environment, affected routing address, and intended rejection behavior.

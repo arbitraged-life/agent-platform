@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../upstream-lock.json -->
+
 # CLI, MCP, and Project Setup
 
 Manage Cloudflare Email Service from the command line and coding agents.

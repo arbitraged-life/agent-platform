@@ -18,7 +18,7 @@
   "files": {
     "skills/agents-sdk/SKILL.md": {
       "upstream_sha256": "3743af1e8635a78255923fcf4c07e2124fb4bd9d3c1d97d416a54e6621e00da8",
-      "sha256": "fadd60ea0039c177ec8a3b684de325e0f200c6f5e62f6818f595ace1f73bc4fc"
+      "sha256": "531e072add2be0239ede42d884a8207ddd61ed4e3838a3ce88984a210e6edc9b"
     },
     "skills/agents-sdk/references/browse-the-web.md": {
       "upstream_sha256": "c78beb4ce000b40284f7fc90988471d06ac4db3c553878f29cc3276bbbfecfeb",
@@ -106,23 +106,23 @@
     },
     "skills/cloudflare-email-service/references/cli-and-mcp.md": {
       "upstream_sha256": "a7b4115514ca685fd664afaa54fe27240e87ce268b854beaf9aa26a16d41e65f",
-      "sha256": "fc779ac361ac95ffbed13668960926296880a6c5813382e4fcff7d913c3348be"
+      "sha256": "e6f0500cf6b43d4484a4598b934b2aa495efd445692764876c762fb639ba7c0f"
     },
     "skills/cloudflare-email-service/references/deliverability.md": {
       "upstream_sha256": "16fac60424f90fdeeb2081eb844e79b0f3f535202778b0a5b0b1c06691eb233a",
-      "sha256": "651be83c70f94a93880222c01bfb9baf3a97c7e63f1fbe27fade074a0bdf92d9"
+      "sha256": "ed1ee0d664881158f75893332ef16396d885832b75e86f8ee4195e835261a911"
     },
     "skills/cloudflare-email-service/references/rest-api.md": {
       "upstream_sha256": "b3c512d0e76a30dd51c6f131488c438cd3975aa0f14f42bad00ef2d442721083",
-      "sha256": "116beb6ee40f6cd2e7b4ab40f6ff4ec363f380bbd15cd9bea4977ebf5e78923c"
+      "sha256": "8d6f80ddaaed4020d61e4f7bf9d77095e92a4f5e702af7996a0af593e1b847d8"
     },
     "skills/cloudflare-email-service/references/routing.md": {
       "upstream_sha256": "22e42f3b60a4c256e79c865c2c8fb0512e656e95b2b9ee206d5e7f18d9de92ec",
-      "sha256": "2f4acf7d275debc893b2463e8e5dcca7abccb6c20815b376adb72e65d5725f8b"
+      "sha256": "fce675813e7b9a1d63cdae482722b30e74704c150015cdd69739f538d517833a"
     },
     "skills/cloudflare-email-service/references/sending.md": {
       "upstream_sha256": "1ab24af4014abbc62c770724198f14d9b4d9042befcd9bd75a4299ef12ff8f38",
-      "sha256": "dd6238d7217e933f178bb18b03a011b2afa7084c1b576fd0ec9e137d3c0648c9"
+      "sha256": "cc7b414fdce81931bafade5f33132d50b9bbdfba0f8dcf92c32b36887f4034bb"
     },
     "skills/cloudflare-email-service/references/skill-feedback.md": {
       "upstream_sha256": "52c094d21cf15b8749c46fcaf57385fb3e7055ea51a75f6ffc6ba7ab3f3e3bf3",
@@ -546,11 +546,11 @@
     },
     "skills/cloudflare/references/tunnel/README.md": {
       "upstream_sha256": "587de0ca649e3ceb123c4076ee17f71b1e87a82384306cc5cd2fda95b1bd26b2",
-      "sha256": "c7fac9d9eaf71bcc515a8511bb967f907472804611df40f2ab51323b8eaea68f"
+      "sha256": "1466110a5dc34b21a380aed7aaa9199373161f626d54cd4bcfc43f6201d48e93"
     },
     "skills/cloudflare/references/tunnel/api.md": {
       "upstream_sha256": "34ddb754f12197ff8275c05a47c2e0a73ae8f083969f293849b6303c1af8ff6a",
-      "sha256": "ce047782daefb769d22018b1da7b2b6868c3096dfe040258739e0fb38c28f772"
+      "sha256": "3e2938586377b72fa4d197a261b6eb192f0b7f6d672f83ef3523fa17f1969b62"
     },
     "skills/cloudflare/references/tunnel/configuration.md": {
       "upstream_sha256": "9e1af9503876caffe91a773b4c4ad7d0767e130db46b020334b1aeb6e9eb3371",
@@ -650,7 +650,7 @@
     },
     "skills/durable-objects/SKILL.md": {
       "upstream_sha256": "ef690603d7d998a25ba9748c79f399bb75d943fe1955ba258167116c101ef98c",
-      "sha256": "f6f9f5eb940185900b4b26c267404cab3f1c8fc809ecd8f7e46c0f71836f1960"
+      "sha256": "fe1833a8d7dd0b6c14386cc95fb1dcbfdb9f363c40c0bcd9f16fbce3b8a01377"
     },
     "skills/durable-objects/references/rules.md": {
       "upstream_sha256": "8ec51f1270d6014763139236c3fb9f3a21a3bed4054c99b101f392eb5cb363bf",
@@ -670,7 +670,7 @@
     },
     "skills/sandbox-stable/SKILL.md": {
       "upstream_sha256": "be65d5c94fc2baf862b5025a9782188af226778e1a2126dfe8681e2501d8ae0a",
-      "sha256": "7a68db112d999c53347b5a8e1bb3d1fc43acbbe1be97b7185698066d03b9bf08"
+      "sha256": "6aa3fff76a32c8ff12a1881e8e626ffdb4e40870fc049ab4db7ef29d8168f7f2"
     },
     "skills/sandbox-stable/references/skill-feedback.md": {
       "upstream_sha256": "4714fe1e2695aff4182fa6eac6b2f0c1e1a7f3b248a08e32a68b64d7cc33f296",
@@ -686,7 +686,7 @@
     },
     "skills/workers-best-practices/SKILL.md": {
       "upstream_sha256": "9d536f865544f4bb91e5f98efdffe9f66318d40e50876fd65076ba157fca6557",
-      "sha256": "9c5583544149d765aa2d69f033bf55ce2a125399762b89de6a21bbaf4847c03a"
+      "sha256": "976e388c01ca47b6ca6aadfb9cf27800a3c8dcb754319d4c512bbfaf16c17914"
     },
     "skills/workers-best-practices/references/configuration.md": {
       "upstream_sha256": "d6153120cb3b5301652ca3dcafe5f729be1723a7d8b099c866e66be314c78de0",
@@ -716,7 +716,7 @@
   "overlays": {
     "skills/agents-sdk/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "fadd60ea0039c177ec8a3b684de325e0f200c6f5e62f6818f595ace1f73bc4fc"
+      "sha256": "531e072add2be0239ede42d884a8207ddd61ed4e3838a3ce88984a210e6edc9b"
     },
     "skills/wrangler/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
@@ -728,7 +728,7 @@
     },
     "skills/sandbox-stable/SKILL.md": {
       "reason": "Require discovery and reviewed immutable package evidence before executable adoption",
-      "sha256": "7a68db112d999c53347b5a8e1bb3d1fc43acbbe1be97b7185698066d03b9bf08"
+      "sha256": "6aa3fff76a32c8ff12a1881e8e626ffdb4e40870fc049ab4db7ef29d8168f7f2"
     },
     "skills/cloudflare/SKILL.md": {
       "reason": "Preserve specific-skill routing, gate package adoption and account effects, and unlink skills that are not imported",
@@ -740,19 +740,19 @@
     },
     "skills/cloudflare/references/tunnel/README.md": {
       "reason": "Require reviewed immutable cloudflared image digests before exposing tunnel credentials",
-      "sha256": "c7fac9d9eaf71bcc515a8511bb967f907472804611df40f2ab51323b8eaea68f"
+      "sha256": "1466110a5dc34b21a380aed7aaa9199373161f626d54cd4bcfc43f6201d48e93"
     },
     "skills/cloudflare/references/tunnel/api.md": {
       "reason": "Require reviewed immutable cloudflared image digests before exposing tunnel credentials",
-      "sha256": "ce047782daefb769d22018b1da7b2b6868c3096dfe040258739e0fb38c28f772"
+      "sha256": "3e2938586377b72fa4d197a261b6eb192f0b7f6d672f83ef3523fa17f1969b62"
     },
     "skills/workers-best-practices/SKILL.md": {
       "reason": "Gate CLI adoption, deployments and account effects",
-      "sha256": "9c5583544149d765aa2d69f033bf55ce2a125399762b89de6a21bbaf4847c03a"
+      "sha256": "976e388c01ca47b6ca6aadfb9cf27800a3c8dcb754319d4c512bbfaf16c17914"
     },
     "skills/durable-objects/SKILL.md": {
       "reason": "Gate CLI adoption, deployments and account effects",
-      "sha256": "f6f9f5eb940185900b4b26c267404cab3f1c8fc809ecd8f7e46c0f71836f1960"
+      "sha256": "fe1833a8d7dd0b6c14386cc95fb1dcbfdb9f363c40c0bcd9f16fbce3b8a01377"
     },
     "skills/workers-best-practices/references/configuration.md": {
       "reason": "Replace credential-shaped documentation examples with environment references or explicit non-secret placeholders",
@@ -764,23 +764,23 @@
     },
     "skills/cloudflare-email-service/references/cli-and-mcp.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",
-      "sha256": "fc779ac361ac95ffbed13668960926296880a6c5813382e4fcff7d913c3348be"
+      "sha256": "e6f0500cf6b43d4484a4598b934b2aa495efd445692764876c762fb639ba7c0f"
     },
     "skills/cloudflare-email-service/references/rest-api.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",
-      "sha256": "116beb6ee40f6cd2e7b4ab40f6ff4ec363f380bbd15cd9bea4977ebf5e78923c"
+      "sha256": "8d6f80ddaaed4020d61e4f7bf9d77095e92a4f5e702af7996a0af593e1b847d8"
     },
     "skills/cloudflare-email-service/references/routing.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",
-      "sha256": "2f4acf7d275debc893b2463e8e5dcca7abccb6c20815b376adb72e65d5725f8b"
+      "sha256": "fce675813e7b9a1d63cdae482722b30e74704c150015cdd69739f538d517833a"
     },
     "skills/cloudflare-email-service/references/sending.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",
-      "sha256": "dd6238d7217e933f178bb18b03a011b2afa7084c1b576fd0ec9e137d3c0648c9"
+      "sha256": "cc7b414fdce81931bafade5f33132d50b9bbdfba0f8dcf92c32b36887f4034bb"
     },
     "skills/cloudflare-email-service/references/deliverability.md": {
       "reason": "Separate operational examples from effect-specific provider authorization",
-      "sha256": "651be83c70f94a93880222c01bfb9baf3a97c7e63f1fbe27fade074a0bdf92d9"
+      "sha256": "ed1ee0d664881158f75893332ef16396d885832b75e86f8ee4195e835261a911"
     }
   }
 }

@@ -11,6 +11,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = runpy.run_path(str(ROOT / 'scripts/skills.py'))
 
 
+def lock_overlays(root):
+    return json.loads((root / 'skills/upstream-lock.json').read_text())['overlays']
+
+
 class SkillTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -126,6 +130,10 @@ class SkillTests(unittest.TestCase):
             self.assertIn('image-digest rule in [patterns.md](./patterns.md)',
                           (self.root / 'skills/cloudflare/references/tunnel' / name).read_text())
         self.assertIn('by its reviewed manifest digest, not by a tag', entrypoints['sandbox-stable'])
+        self.assertIn('never use a global install, a floating tag or an auto-download',
+                      entrypoints['sandbox-stable'])
+        for name in lock_overlays(self.root):
+            self.assertIn('Modified by Agent Platform', (self.root / name).read_text(), name)
         for name in ('cloudflare', 'durable-objects', 'workers-best-practices', 'wrangler'):
             content = (self.root / f'skills/{name}/SKILL.md').read_text()
             self.assertIn('explicit confirmation of the account, environment and effect', content, name)

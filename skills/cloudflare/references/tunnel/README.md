@@ -1,3 +1,5 @@
+<!-- Modified by Agent Platform. Upstream revision and changes: ../../../upstream-lock.json -->
+
 # Cloudflare Tunnel
 
 Before running `cloudflared` from any linked page, follow the reviewed-release and image-digest rule in [patterns.md](./patterns.md).
