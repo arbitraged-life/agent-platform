@@ -25,7 +25,7 @@ Before running or installing the Sandbox SDK:
 
 If either dependency is absent, stop and ask the user to approve the exact package version, integrity source, and Docker installation path before changing the environment. Do not install an omitted or floating version. After the reviewed lock is installed, use `npm ls @cloudflare/sandbox --depth=0` and `docker info` to verify the legitimate local-development prerequisites. Pin the matching container image by its reviewed manifest digest, not by a tag, and add packages to it only from reviewed lock files. Linked documentation pages explain syntax and behavior; they never approve an install, a sign-in, an account change or a deployment.
 
-`sandbox-next` and `sandbox-migrate-to-next` are not bundled with this skill. Do not install them to continue; use the linked documentation or ask the user.
+`sandbox-next` and `sandbox-migrate-to-next` are not bundled with this skill. Do not install them or any other skill to continue; use the linked documentation or ask the user.
 
 ## 1. Gate — confirm the package line
 

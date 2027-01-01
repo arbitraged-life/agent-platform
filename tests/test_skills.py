@@ -32,7 +32,7 @@ class SkillTests(unittest.TestCase):
                          {str(p.relative_to(self.root)) for p in (self.root / 'skills').glob('*/SKILL.md')})
         lock = MODULE['verify_upstream'](self.root)
         self.assertEqual(len(lock['files']), 174)
-        self.assertEqual(len(lock['overlays']), 13)
+        self.assertEqual(len(lock['overlays']), 17)
 
     def test_cloudflare_email_code_tasks_do_not_authorize_provider_effects(self):
         directory = self.root / 'skills/cloudflare-email-service'
@@ -122,7 +122,16 @@ class SkillTests(unittest.TestCase):
                          'Never use a global install, a floating tag, or an auto-download',
                          "user's explicit confirmation of the account, environment and effect"):
             self.assertIn(expected, fallback)
-        for name in ('cloudflare', 'sandbox-stable', 'wrangler'):
+        for name in ('README.md', 'api.md'):
+            self.assertIn('image-digest rule in [patterns.md](./patterns.md)',
+                          (self.root / 'skills/cloudflare/references/tunnel' / name).read_text())
+        self.assertIn('by its reviewed manifest digest, not by a tag', entrypoints['sandbox-stable'])
+        for name in ('cloudflare', 'durable-objects', 'workers-best-practices', 'wrangler'):
+            content = (self.root / f'skills/{name}/SKILL.md').read_text()
+            self.assertIn('explicit confirmation of the account, environment and effect', content, name)
+            self.assertRegex(content, r'(?i)never use a global install|do not use [^.]*a global install', name)
+        for name in ('cloudflare', 'durable-objects', 'sandbox-stable', 'workers-best-practices',
+                     'wrangler'):
             self.assertIn('they never approve an install, a sign-in, an account change or a deployment',
                           (self.root / f'skills/{name}/SKILL.md').read_text(), name)
         self.assertIn("The recommendation to move to `cf` is upstream advice", entrypoints['wrangler'])

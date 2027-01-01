@@ -27,7 +27,7 @@
     },
     {
       "name": "cloudflare",
-      "description": "Use as the fallback Cloudflare reference when no more specific Cloudflare skill matches the task, for choosing Cloudflare products, for products not covered by installed Workers, Wrangler, Durable Objects, Agents SDK, Sandbox, Email, or Turnstile skills, and for Cloudflare error pages (`52x`, 1xxx, or a Cloudflare `403`).",
+      "description": "Use as the fallback Cloudflare reference when no more specific Cloudflare skill matches the task, especially for products not covered by installed Workers, Wrangler, Durable Objects, Agents SDK, Sandbox, Email, or Turnstile skills, for product selection, and for Cloudflare error pages (`52x`, 1xxx, or a Cloudflare `403`).",
       "path": "skills/cloudflare/SKILL.md",
       "license": "licenses/cloudflare-skills-LICENSE"
     },

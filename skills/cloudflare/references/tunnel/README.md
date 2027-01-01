@@ -1,5 +1,7 @@
 # Cloudflare Tunnel
 
+Before running `cloudflared` from any linked page, follow the reviewed-release and image-digest rule in [patterns.md](./patterns.md).
+
 Use Tunnel to connect origin services to Cloudflare. Inspect the existing tunnel, management mode, and intended audience before choosing a setup. Fetch current docs for commands, configuration, and limits.
 
 | Task | Documentation |

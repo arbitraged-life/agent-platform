@@ -1,5 +1,7 @@
 # Tunnel APIs and Commands
 
+Before running `cloudflared` from any linked page, follow the reviewed-release and image-digest rule in [patterns.md](./patterns.md).
+
 Fetch current operation schemas, permissions, and examples before automating tunnel changes.
 
 | Task | Documentation |

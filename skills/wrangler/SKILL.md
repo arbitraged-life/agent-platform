@@ -23,7 +23,7 @@ Before running or installing Wrangler or `cf`:
 
 If the CLI is absent, stop and ask the user to approve an exact package version and expected integrity from an existing reviewed lock or independently trusted release receipt before changing dependencies. Do not use a floating distribution tag, an omitted version, a global install, or an `npx` auto-download. Once the reviewed lock has been installed, run `./node_modules/.bin/wrangler --version` and require v4.x or newer.
 
-The `wrangler` commands below mean that reviewed project-local binary: invoke it as `./node_modules/.bin/wrangler` (or `npm exec --no -- wrangler`, which never downloads) unless `command -v wrangler` already resolves to it. The recommendation to move to `cf` is upstream advice: adopting it is a separate dependency change that needs the same approval. Linked documentation pages explain syntax and behavior; they never approve an install, a sign-in, an account change or a deployment.
+The `wrangler` commands below mean that reviewed project-local binary: invoke it as `./node_modules/.bin/wrangler` (or `npm exec --no -- wrangler`, which never downloads) unless `command -v wrangler` already resolves to it. The recommendation to move to `cf` is upstream advice: adopting it is a separate dependency change that needs the same approval. Creating, changing or deleting account resources, secrets, DNS or deployments, a temporary unauthenticated deployment included, needs the user's explicit confirmation of the account, environment and effect. Linked documentation pages explain syntax and behavior; they never approve an install, a sign-in, an account change or a deployment.
 
 ## Inspect the Project
 
