@@ -4,7 +4,7 @@ Manage Cloudflare Email Service from the command line and coding agents.
 
 **Authority boundary:** This file is operational reference material. An implementation-only request authorizes code and local configuration work, not Cloudflare account access, domain or DNS changes, `"remote": true`, MCP execution, CLI/REST calls, provider spending, or real email. Keep code-only work on placeholders and local stubs. Before any listed operation, obtain explicit effect-specific confirmation naming the exact account, domain, environment, and intended effect; a delivery must also name its sender, recipients, content or approved template, and attachments. Existing configuration or credentials are not confirmation.
 
-For full CLI reference, run `npx wrangler email --help`. For Dashboard setup, see the [getting started docs](https://developers.cloudflare.com/email-service/get-started/).
+For full CLI reference, run `npx wrangler email --help`. For Dashboard setup, see the [getting started docs](https://developers.cloudflare.com/email-service/get-started/index.md).
 
 ## Wrangler Email Commands
 
@@ -82,8 +82,8 @@ async () => {
 After effect-specific confirmation for the exact account and operation, `execute` can call them. Sending additionally requires confirmation of the exact delivery details:
 
 ```javascript
-// OPERATIONAL EXAMPLE — execute only for the confirmed account and read.
 // execute tool — check sending quota
+// OPERATIONAL EXAMPLE — execute only for the confirmed account and read.
 async () => {
   return cloudflare.request({
     method: "GET",
@@ -91,8 +91,8 @@ async () => {
   });
 }
 
-// OPERATIONAL EXAMPLE — this sends real email; require confirmed delivery details.
 // execute tool — send an email
+// OPERATIONAL EXAMPLE — this sends real email; require confirmed delivery details.
 async () => {
   return cloudflare.request({
     method: "POST",
